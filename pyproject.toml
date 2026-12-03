@@ -23,6 +23,7 @@ dependencies = [
     "vivarium-public-health>=6.6.4",
     "jinja2",
     "pyyaml",
+    "ruamel.yaml",
 ]
 
 [project.optional-dependencies]

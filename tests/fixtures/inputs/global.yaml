@@ -1,0 +1,11 @@
+wheat_hb_effect:
+  reason: Meta-analysis of wheat flour iron fortification trials
+  decider: research team
+  date_of_decision: 2026-09-15
+  compute_strategy: identity
+  parameters:
+    value: meta_analysis
+  sources:
+    meta_analysis:
+      citation: Fortification effect meta-analysis, Table 2
+      value: 2.08

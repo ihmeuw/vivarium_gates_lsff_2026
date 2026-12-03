@@ -1,0 +1,407 @@
+"""Each case breaks one thing in the valid sample inputs and returns where the error should
+point: the file, the line (None when it is not checked) and a fragment of the message."""
+
+import pytest
+
+from lsff_utils.data_prep.inputs import Arm
+from tests.conftest import NIGERIA_WHEAT, edit, line_of, load_error
+
+pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
+
+WHEAT = "nigeria/wheat.yaml"
+CASES = []
+
+
+def case(function):
+    CASES.append(pytest.param(function, id=function.__name__))
+    return function
+
+
+def append(path, text):
+    path.write_text(path.read_text() + text)
+
+
+# Structure
+
+
+@case
+def duplicate_key(inputs):
+    path = inputs / WHEAT
+    append(path, "\nfortifiability:\n  reason: again\n")
+    return WHEAT, line_of(path, "fortifiability:", 2), "duplicate key 'fortifiability'"
+
+
+@case
+def invalid_yaml(inputs):
+    edit(inputs / WHEAT, "    value: assumed_all", "    value: [assumed_all")
+    return WHEAT, None, "is not valid YAML"
+
+
+@case
+def top_level_not_a_mapping(inputs):
+    (inputs / "global.yaml").write_text("- wheat_hb_effect\n- 2.08\n")
+    return "global.yaml", 1, "must be a mapping of data needs"
+
+
+@case
+def unknown_data_need(inputs):
+    path = inputs / WHEAT
+    edit(path, "fortifiability:", "fortifyability:")
+    return WHEAT, line_of(path, "fortifyability:"), "unknown data need 'fortifyability'"
+
+
+@case
+def data_need_in_the_wrong_file(inputs):
+    path = inputs / WHEAT
+    append(path, "\nwheat_hb_effect:\n  reason: misplaced\n")
+    return (
+        WHEAT,
+        line_of(path, "wheat_hb_effect:"),
+        "'wheat_hb_effect' belongs in global.yaml",
+    )
+
+
+@case
+def unknown_data_need_field(inputs):
+    path = inputs / WHEAT
+    edit(path, "  reason: All wheat flour", "  resaon: All wheat flour")
+    return (
+        WHEAT,
+        line_of(path, "resaon:"),
+        "unknown field 'resaon' in data need 'fortifiability'",
+    )
+
+
+@case
+def unknown_source_field(inputs):
+    path = inputs / WHEAT
+    edit(
+        path,
+        "      citation: Research team assumption",
+        "      cite: Research team assumption",
+    )
+    return WHEAT, line_of(path, "cite:"), "unknown field 'cite' in source 'assumed_all'"
+
+
+@case
+def missing_data_need_field(inputs):
+    path = inputs / WHEAT
+    edit(path, "  reason: All wheat flour in Nigeria is industrially milled\n", "")
+    return (
+        WHEAT,
+        line_of(path, "fortifiability:"),
+        "data need 'fortifiability' is missing 'reason'",
+    )
+
+
+@case
+def missing_citation(inputs):
+    path = inputs / WHEAT
+    edit(path, "      citation: Research team assumption\n", "")
+    return WHEAT, line_of(path, "assumed_all:"), "source 'assumed_all' is missing 'citation'"
+
+
+@case
+def parameters_not_a_mapping(inputs):
+    path = inputs / WHEAT
+    edit(path, "  parameters:\n    value: assumed_all", "  parameters: assumed_all")
+    return (
+        WHEAT,
+        line_of(path, "parameters: assumed_all"),
+        "'parameters' of data need 'fortifiability' must be a mapping",
+    )
+
+
+# Sources
+
+
+@case
+def source_with_no_kind(inputs):
+    path = inputs / WHEAT
+    edit(path, "      value: 1.0\n", "")
+    return (
+        WHEAT,
+        line_of(path, "assumed_all:"),
+        "source 'assumed_all' needs exactly one of value, file, gates_foundation, lit, hces, dhs",
+    )
+
+
+@case
+def source_with_two_kinds(inputs):
+    path = inputs / WHEAT
+    edit(path, "      value: 1.0", "      value: 1.0\n      file: data/nigeria_u5_mean.csv")
+    return (
+        WHEAT,
+        line_of(path, "assumed_all:"),
+        "source 'assumed_all' needs exactly one of value, file, gates_foundation, lit, hces, dhs",
+    )
+
+
+@case
+def lookup_source_not_supported_yet(inputs):
+    path = inputs / WHEAT
+    edit(path, "      value: 1.0", "      lit:\n        data_source: NFCMS, Table 12")
+    return WHEAT, line_of(path, "assumed_all:"), "'lit' sources are not supported yet"
+
+
+# Parameters
+
+
+@case
+def unknown_compute_strategy(inputs):
+    path = inputs / WHEAT
+    edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
+    return WHEAT, line_of(path, "consumer_cvv"), "unknown compute strategy 'consumer_cvv'"
+
+
+@case
+def parameters_do_not_match_strategy(inputs):
+    path = inputs / WHEAT
+    edit(path, "    survey_sd: nfcms_2021.sd\n", "")
+    return (
+        WHEAT,
+        line_of(path, "parameters:"),
+        "compute strategy 'consumer_cv' takes parameters ['mean', 'share', 'survey_sd'], "
+        "got ['mean', 'share']",
+    )
+
+
+@case
+def identity_parameters_do_not_match_values(inputs):
+    path = inputs / WHEAT
+    edit(path, "    sd: nfcms_u5_sd\n", "")
+    return (
+        WHEAT,
+        line_of(path, "parameters:", 2),
+        "identity parameters must be the value names of 'u5_consumption': ['mean', 'sd']",
+    )
+
+
+@case
+def parameter_names_missing_source(inputs):
+    path = inputs / WHEAT
+    edit(path, "    value: assumed_all", "    value: assumed")
+    return (
+        WHEAT,
+        line_of(path, "value: assumed"),
+        "parameter 'value' names source 'assumed' that does not exist",
+    )
+
+
+@case
+def parameter_names_whole_named_set(inputs):
+    path = inputs / WHEAT
+    edit(path, "    mean: nfcms_2021.mean", "    mean: nfcms_2021")
+    return (
+        WHEAT,
+        line_of(path, "mean: nfcms_2021"),
+        "parameter 'mean' names the named set 'nfcms_2021'; name one of its values, "
+        "such as 'nfcms_2021.mean'",
+    )
+
+
+@case
+def dot_on_single_value_source(inputs):
+    path = inputs / WHEAT
+    edit(path, "    value: assumed_all", "    value: assumed_all.share")
+    return (
+        WHEAT,
+        line_of(path, "value: assumed_all.share"),
+        "source 'assumed_all' has no named values",
+    )
+
+
+@case
+def unknown_named_value(inputs):
+    path = inputs / WHEAT
+    edit(path, "    survey_sd: nfcms_2021.sd", "    survey_sd: nfcms_2021.median")
+    return (
+        WHEAT,
+        line_of(path, "nfcms_2021.median"),
+        "source 'nfcms_2021' has no value 'median'",
+    )
+
+
+# Required data needs and arms
+
+
+@case
+def missing_required_data_need(inputs):
+    path = inputs / WHEAT
+    text = path.read_text()
+    start = text.index("fortifiability:")
+    end = text.index("iron_baseline_concentration:")
+    path.write_text(text[:start] + text[end:])
+    return WHEAT, 1, "missing data need 'fortifiability', required for nigeria wheat"
+
+
+@case
+def missing_arm_file(inputs):
+    (inputs / WHEAT).unlink()
+    return WHEAT, 1, "does not exist; it is required for arm nigeria wheat"
+
+
+@case
+def yaml_for_unlisted_arm(inputs):
+    (inputs / "nigeria" / "maize.yaml").write_text("")
+    return "nigeria/maize.yaml", 1, "no configured arm nigeria maize"
+
+
+# Units and values
+
+
+@case
+def unknown_unit(inputs):
+    path = inputs / WHEAT
+    edit(path, "      value: 1.0", "      units: furlongs\n      value: 1.0")
+    return WHEAT, line_of(path, "assumed_all:"), "unknown unit 'furlongs'"
+
+
+@case
+def unit_that_cannot_convert(inputs):
+    path = inputs / WHEAT
+    edit(path, 'units: {share: "%"}', 'units: {share: "%", mean: "%"}')
+    return (
+        WHEAT,
+        line_of(path, "nfcms_2021:"),
+        "gives 'mean' in %, but compute strategy 'consumer_cv' expects g/day for parameter 'mean'",
+    )
+
+
+@case
+def units_mapping_names_missing_value(inputs):
+    path = inputs / WHEAT
+    edit(path, 'units: {share: "%"}', 'units: {share: "%", median: "%"}')
+    return (
+        WHEAT,
+        line_of(path, "nfcms_2021:"),
+        "units names 'median', which source 'nfcms_2021' does not have",
+    )
+
+
+@case
+def mapping_keys_are_not_a_full_dimension(inputs):
+    path = inputs / WHEAT
+    edit(path, "value: {female: 54.8, male: 56.0}", "value: {female: 54.8, other: 56.0}")
+    return WHEAT, line_of(path, "nfcms_u5_sd:"), "not one dimension's full set"
+
+
+@case
+def proportion_out_of_range(inputs):
+    path = inputs / WHEAT
+    edit(path, "      value: 1.0", "      value: 1.2")
+    return WHEAT, line_of(path, "assumed_all:"), "out of range for proportion"
+
+
+@case
+def negative_amount(inputs):
+    path = inputs / WHEAT
+    edit(path, "value: {female: 54.8, male: 56.0}", "value: {female: -54.8, male: 56.0}")
+    return WHEAT, line_of(path, "nfcms_u5_sd:"), "out of range for g/day"
+
+
+@case
+def dimension_not_allowed(inputs):
+    path = inputs / WHEAT
+    edit(path, "      value: 1.0", "      value: {female: 1.0, male: 1.0}")
+    return WHEAT, line_of(path, "value: assumed_all"), "'fortifiability' does not vary by sex"
+
+
+@case
+def parameters_disagree_on_a_dimension(inputs):
+    path = inputs / WHEAT
+    edit(path, "value: {female: 54.8, male: 56.0}", "file: data/female_sd.csv")
+    (inputs / "data" / "female_sd.csv").write_text(
+        "sex,age_group,value\nfemale,0_to_5,54.8\nfemale,5_to_15,54.8\n"
+    )
+    return (
+        WHEAT,
+        line_of(path, "sd: nfcms_u5_sd"),
+        "'sd' has sex entries ['female'] but 'mean' has ['female', 'male']",
+    )
+
+
+# Files
+
+
+def _point_u5_mean_at(inputs, relative_path, contents=None):
+    path = inputs / WHEAT
+    edit(path, "file: data/nigeria_u5_mean.csv", f"file: {relative_path}")
+    if contents is not None:
+        target = inputs / relative_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(contents)
+    return line_of(path, "nfcms_u5_mean:")
+
+
+@case
+def file_does_not_exist(inputs):
+    line = _point_u5_mean_at(inputs, "data/missing.csv")
+    return WHEAT, line, "file 'data/missing.csv' does not exist"
+
+
+@case
+def file_outside_data_folder(inputs):
+    line = _point_u5_mean_at(inputs, "elsewhere/u5.csv", "sex,value\nfemale,1\nmale,1\n")
+    return WHEAT, line, "file must be under data/"
+
+
+@case
+def file_without_value_column(inputs):
+    line = _point_u5_mean_at(inputs, "data/x.csv", "sex,age_group,mean\nfemale,0_to_5,27.1\n")
+    return WHEAT, line, "file 'data/x.csv' has no 'value' column"
+
+
+@case
+def file_with_unknown_dimension(inputs):
+    line = _point_u5_mean_at(inputs, "data/x.csv", "sex,age,value\nfemale,0_to_5,27.1\n")
+    return WHEAT, line, "file 'data/x.csv' has unknown dimension columns ['age']"
+
+
+@case
+def file_missing_combinations(inputs):
+    contents = (
+        "sex,age_group,value\nfemale,0_to_5,27.1\nfemale,5_to_15,32.7\nmale,0_to_5,28.0\n"
+    )
+    line = _point_u5_mean_at(inputs, "data/x.csv", contents)
+    return WHEAT, line, "file 'data/x.csv' is missing combinations"
+
+
+@case
+def file_repeating_combinations(inputs):
+    contents = "sex,value\nfemale,27.1\nfemale,27.2\nmale,28.0\n"
+    line = _point_u5_mean_at(inputs, "data/x.csv", contents)
+    return WHEAT, line, "file 'data/x.csv' repeats combinations"
+
+
+@case
+def file_with_non_numeric_values(inputs):
+    contents = "sex,value\nfemale,27.1\nmale,high\n"
+    line = _point_u5_mean_at(inputs, "data/x.csv", contents)
+    return WHEAT, line, "file 'data/x.csv' has non-numeric values"
+
+
+@pytest.mark.parametrize("break_inputs", CASES)
+def test_bad_inputs_report_file_line_and_fix(inputs_dir, break_inputs):
+    path, line, fragment = break_inputs(inputs_dir)
+    message = load_error(inputs_dir)
+    assert fragment in message
+    location = f"{path}:{line}: " if line is not None else f"{path}:"
+    matching = [problem for problem in message.splitlines() if fragment in problem]
+    assert any(problem.startswith(location) for problem in matching), message
+
+
+def test_every_problem_is_reported_at_once(inputs_dir):
+    path = inputs_dir / WHEAT
+    edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
+    edit(path, "      value: 1.0", "      value: 1.2")
+    message = load_error(inputs_dir)
+    assert "unknown compute strategy 'consumer_cvv'" in message
+    assert "out of range for proportion" in message
+
+
+def test_rice_arm_switched_off_still_needs_no_file(inputs_dir):
+    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
+    (inputs_dir / "nigeria" / "maize.yaml").write_text("")
+    message = load_error(inputs_dir, arms=(NIGERIA_WHEAT, rice))
+    assert "rice" not in message

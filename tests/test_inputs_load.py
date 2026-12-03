@@ -1,0 +1,114 @@
+import pytest
+
+from lsff_utils.data_prep.inputs import SPEC, Arm, configured_arms
+from lsff_utils.data_prep.inputs.spec import DIMENSIONS, expand_spec
+from lsff_utils.data_prep.strategies import UNITS
+from tests.conftest import NIGERIA_WHEAT, edit, load, make_registry
+
+pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
+
+
+def test_sample_inputs_load_into_tables_the_registry_accepts(inputs_dir):
+    inputs = load(inputs_dir)
+
+    arm = inputs.arms[("nigeria", "wheat")]
+    assert set(arm) == {
+        "consumption",
+        "u5_consumption",
+        "fortifiability",
+        "iron_baseline_concentration",
+        "folate_baseline_concentration",
+    }
+    assert set(inputs.shared) == {"wheat_hb_effect"}
+    assert inputs.locations == {"nigeria": {}}
+
+    consumption = arm["consumption"]
+    result = make_registry().call(consumption.compute_strategy, consumption.parameters)
+    assert set(result.value_name) == {"share", "mean", "sd"}
+    assert len(result) == 18
+
+    concentration = arm["iron_baseline_concentration"]
+    result = make_registry().call(concentration.compute_strategy, concentration.parameters)
+    assert result.value.tolist() == [40.0]
+
+
+def test_resolved_need_points_at_its_yaml(inputs_dir):
+    consumption = load(inputs_dir).arms[("nigeria", "wheat")]["consumption"]
+    assert consumption.path == "nigeria/wheat.yaml"
+    assert consumption.line == 1
+
+
+def test_arm_that_does_not_run_data_prep_is_ignored(inputs_dir):
+    (inputs_dir / "nigeria" / "rice.yaml").write_text("not: [valid")
+    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
+    inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
+    assert ("nigeria", "rice") not in inputs.arms
+
+
+def test_unused_sources_are_not_checked(inputs_dir):
+    edit(
+        inputs_dir / "nigeria" / "wheat.yaml",
+        "    other_survey:\n      citation: Example survey, Table 4\n",
+        "    other_survey:\n      units: furlongs\n",
+    )
+    load(inputs_dir)
+
+
+def test_empty_file_has_no_data_needs(inputs_dir):
+    assert (inputs_dir / "nigeria" / "location.yaml").read_text().startswith("#")
+    assert load(inputs_dir).locations["nigeria"] == {}
+
+
+def test_real_spec_is_well_formed():
+    names = {need.name for need in SPEC}
+    assert {
+        "consumption",
+        "u5_consumption",
+        "fortifiability",
+        "{fortificant}_baseline_coverage",
+        "{fortificant}_baseline_effectiveness",
+        "{fortificant}_baseline_concentration",
+        "{fortificant}_intervention_coverage",
+        "{fortificant}_intervention_effectiveness",
+        "{fortificant}_intervention_concentration",
+        "{vehicle}_hb_effect",
+        "bw_effect",
+    } <= names
+    for need in SPEC:
+        assert need.level in ("arm", "location", "global")
+        assert set(need.values.values()) <= UNITS, need.name
+        assert need.dimensions <= DIMENSIONS, need.name
+
+
+def test_real_spec_expands_for_every_configured_arm():
+    arms = [arm for arm in configured_arms() if arm.run_through != "none"]
+    expanded = expand_spec(SPEC, arms)
+    for arm in arms:
+        assert expanded[f"{arm.location}/{arm.vehicle}.yaml"]["consumption"].required
+
+
+def test_expand_spec_names_files_and_needs():
+    expanded = expand_spec(
+        SPEC, [Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))]
+    )
+    assert "iron_baseline_concentration" in expanded["nigeria/wheat.yaml"]
+    assert "folate_intervention_coverage" in expanded["nigeria/wheat.yaml"]
+    assert "u5_consumption" in expanded["nigeria/wheat.yaml"]
+    assert expanded["nigeria/wheat.yaml"]["consumption"].required
+    assert "wheat_hb_effect" in expanded["global.yaml"]
+    assert expanded["global.yaml"]["bw_effect"].required
+    assert "nigeria/location.yaml" in expanded
+
+
+def test_configured_arms_come_from_the_arm_list():
+    arms = {(arm.location, arm.vehicle): arm for arm in configured_arms()}
+    wheat = arms[("nigeria", "wheat")]
+    assert set(wheat.fortificants) == {"iron", "folate"}
+    assert wheat.scenarios == ("intervention",)
+    assert wheat.run_through == "data_prep"
+    assert arms[("india", "salt")].fortificants == ("iron",)
+    assert arms[("ethiopia", "salt")].scenarios == (
+        "intervention_25_nrv",
+        "intervention_100_nrv",
+        "intervention_45_ppm",
+    )

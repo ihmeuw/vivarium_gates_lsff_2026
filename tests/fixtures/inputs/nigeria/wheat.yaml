@@ -1,0 +1,72 @@
+consumption:
+  reason: NFCMS share and mean; NFCMS SD applied to consumers
+  decider: research team
+  date_of_decision: 2026-10-02
+  compute_strategy: consumer_cv
+  parameters:
+    share: nfcms_2021.share
+    mean: nfcms_2021.mean
+    survey_sd: nfcms_2021.sd
+  sources:
+    nfcms_2021:
+      citation: NFCMS 2021, Tables 146 and 147
+      units: {share: "%"}
+      value:
+        share: {1: 19.1, 2: 25.3, 3: 30.5, 4: 33.3, 5: 35.3, total: 28.2}
+        mean: {1: 16.1, 2: 23.4, 3: 38.2, 4: 49.3, 5: 62.4, total: 39.0}
+        sd: {1: 13.26, 2: 18.96, 3: 27.48, 4: 31.33, 5: 32.96, total: 32.44}
+    other_survey:
+      citation: Example survey, Table 4
+      value: 30.1
+
+u5_consumption:
+  reason: NFCMS under-5 means by age group; one SD per sex
+  decider: research team
+  date_of_decision: 2026-10-02
+  compute_strategy: identity
+  parameters:
+    mean: nfcms_u5_mean
+    sd: nfcms_u5_sd
+  sources:
+    nfcms_u5_mean:
+      citation: NFCMS 2021, Table 150
+      file: data/nigeria_u5_mean.csv
+    nfcms_u5_sd:
+      citation: NFCMS 2021, Table 151
+      value: {female: 54.8, male: 56.0}
+
+fortifiability:
+  reason: All wheat flour in Nigeria is industrially milled
+  decider: research team
+  date_of_decision: 2026-10-01
+  compute_strategy: identity
+  parameters:
+    value: assumed_all
+  sources:
+    assumed_all:
+      citation: Research team assumption
+      value: 1.0
+
+iron_baseline_concentration:
+  reason: National survey measurement of flour iron
+  decider: research team
+  date_of_decision: 2026-10-01
+  compute_strategy: identity
+  parameters:
+    value: nfcms_2021
+  sources:
+    nfcms_2021:
+      citation: NFCMS 2021, Table 177
+      value: 40
+
+folate_baseline_concentration:
+  reason: National standard for folic acid in flour
+  decider: research team
+  date_of_decision: 2026-10-01
+  compute_strategy: identity
+  parameters:
+    value: national_standard
+  sources:
+    national_standard:
+      citation: Nigeria flour fortification standard
+      value: 2.6

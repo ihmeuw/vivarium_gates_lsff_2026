@@ -1,0 +1,106 @@
+import pandas as pd
+import pytest
+
+from lsff_utils.data_prep.inputs.resolve import convert_units, resolve_file, resolve_value
+from tests.conftest import edit, load
+
+pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
+
+QUINTILES = ["1", "2", "3", "4", "5", "total"]
+
+
+def as_dict(table, dimension):
+    return dict(zip(table[dimension], table["value"]))
+
+
+def test_single_number_is_one_row_with_no_dimensions():
+    table = resolve_value(2.6, scenarios=["intervention"])
+    assert list(table.columns) == ["value"]
+    assert table["value"].tolist() == [2.6]
+
+
+def test_quintile_mapping_has_six_string_labels():
+    table = resolve_value(
+        {1: 16.1, 2: 23.4, 3: 38.2, 4: 49.3, 5: 62.4, "total": 39.0},
+        scenarios=["intervention"],
+    )
+    assert list(table.columns) == ["wealth_quintile", "value"]
+    assert as_dict(table, "wealth_quintile") == dict(
+        zip(QUINTILES, [16.1, 23.4, 38.2, 49.3, 62.4, 39.0])
+    )
+
+
+def test_sex_mapping_has_two_rows():
+    table = resolve_value({"female": 54.8, "male": 56.0}, scenarios=["intervention"])
+    assert as_dict(table, "sex") == {"female": 54.8, "male": 56.0}
+
+
+def test_scenario_mapping_uses_the_arm_scenarios():
+    ethiopia_salt = {
+        "intervention_25_nrv": 0.9,
+        "intervention_100_nrv": 0.9,
+        "intervention_45_ppm": 0.8,
+    }
+    table = resolve_value(ethiopia_salt, scenarios=list(ethiopia_salt))
+    assert as_dict(table, "scenario") == ethiopia_salt
+
+
+def test_file_rows_are_unchanged_with_string_labels(tmp_path):
+    (tmp_path / "data").mkdir()
+    pd.DataFrame(
+        {
+            "wealth_quintile": [1, 2, 1, 2],
+            "sex": ["female"] * 2 + ["male"] * 2,
+            "value": [1, 2, 3, 4],
+        }
+    ).to_csv(tmp_path / "data" / "example.csv", index=False)
+
+    table = resolve_file(tmp_path, "data/example.csv")
+    assert set(table.columns) == {"wealth_quintile", "sex", "value"}
+    assert sorted(table.wealth_quintile.unique()) == ["1", "2"]
+    male_two = table[(table.sex == "male") & (table.wealth_quintile == "2")]
+    assert male_two.value.item() == 4
+
+
+def test_percent_converts_to_proportion():
+    table = pd.DataFrame({"value": [19.1]})
+    assert convert_units(table, "%", "proportion")["value"].tolist() == pytest.approx([0.191])
+
+
+def test_no_units_passes_through_unchanged():
+    table = pd.DataFrame({"value": [16.1]})
+    assert convert_units(table, None, "g/day")["value"].tolist() == [16.1]
+
+
+def test_loaded_need_uses_dotted_parameters_and_per_value_units(inputs_dir):
+    consumption = load(inputs_dir).arms[("nigeria", "wheat")]["consumption"]
+    assert consumption.compute_strategy == "consumer_cv"
+    assert set(consumption.parameters) == {"share", "mean", "survey_sd"}
+
+    share = as_dict(consumption.parameters["share"], "wealth_quintile")
+    mean = as_dict(consumption.parameters["mean"], "wealth_quintile")
+    survey_sd = as_dict(consumption.parameters["survey_sd"], "wealth_quintile")
+    assert share["1"] == pytest.approx(0.191)
+    assert mean["1"] == 16.1
+    assert survey_sd["total"] == 32.44
+
+
+def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
+    u5 = load(inputs_dir).arms[("nigeria", "wheat")]["u5_consumption"]
+    sd = u5.parameters["sd"]
+    assert set(sd.columns) == {"sex", "age_group", "value"}
+    assert len(sd) == 4
+    assert set(sd[sd.sex == "female"].value) == {54.8}
+    assert set(sd[sd.sex == "male"].value) == {56.0}
+    mean = u5.parameters["mean"]
+    assert len(mean) == 4
+
+
+def test_identity_uses_the_spec_unit(inputs_dir):
+    edit(
+        inputs_dir / "global.yaml",
+        "      value: 2.08",
+        "      units: g/dL\n      value: 0.208",
+    )
+    hb = load(inputs_dir).shared["wheat_hb_effect"]
+    assert hb.parameters["value"]["value"].tolist() == pytest.approx([2.08])
