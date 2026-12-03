@@ -16,7 +16,7 @@ authors = [{name = "The vivarium developers", email = "vivarium.dev@gmail.com"}]
 version = "0.0.1"
 dependencies = [
     "vivarium-dependencies[pandas,numpy,scipy,click,tables,loguru]",
-    "vivarium-build-utils>=4.4.2,<5.0.0",
+    "vivarium-build-utils>=4.16.0,<5.0.0",
     "vivarium-artifact>=1.1.1",
     "vivarium-gbd-mapping>=6.0.7",
     "vivarium-engine>=6.0.0,<7.0.0",
@@ -35,8 +35,8 @@ test = [
 # a plain install yields a psimulate that dies with
 # "ModuleNotFoundError: No module named 'jobmon'".
 cluster = [
-    "vivarium-cluster-tools[cluster]>=5.0.0,<6.0.0",
-    "vivarium-psimulate[cluster]>=1.0.0,<2.0.0",
+    "vivarium-cluster-tools[cluster]>=5.2.0,<6.0.0",
+    "vivarium-psimulate[cluster]>=1.1.6,<2.0.0",
     "jobmon_installer_ihme>=10.12.2",
 ]
 # Packages that read GBD. They are only on the IHME package index or in ihme-internal
@@ -49,7 +49,7 @@ data = [
 # Dependencies of the notebooks Snakemake runs through papermill (0100_data_prep,
 # 0400, 0500 and 5000_analyze_results). These were previously listed in
 # requirements.txt and installed into a Snakemake-built venv; the pipeline now runs
-# in the environment environment.sh builds, so they have to be declared here to be
+# in the .venv that make build-env builds, so they have to be declared here to be
 # installed at all.
 notebooks = [
     "papermill",
@@ -93,11 +93,41 @@ simulation = [
 ]
 dev = ["vivarium_gates_lsff_2026[test,cluster,interactive,lint,docs,simulation,notebooks,workflow,validation,data]"]
 
+[dependency-groups]
+# uv installs the dev group by default, so a bare `uv sync` (and `make build-env`)
+# installs the dev extra and both simulation packages from this checkout.
+# `make build-env extras=<names>` installs other extras of this package.
+dev = [
+    "vivarium_gates_lsff_2026[dev]",
+    "vivarium_gates_lsff_2026_maternal[dev]",
+    "vivarium_gates_lsff_2026_child[dev]",
+]
+
 [project.urls]
 Homepage = "https://github.com/ihmeuw/vivarium_gates_lsff_2026"
 
 [project.scripts]
 make_artifacts = "vivarium_gates_lsff_2026.tools.cli:make_artifacts"
+
+[tool.uv]
+# Keep in step with UV_VERSION in vivarium-build-utils and in the Makefile.
+required-version = "==0.13.6"
+# Consider every version on both indexes. The artifactory holds stale copies of some
+# public packages (vivarium-cluster-tools 1.0.x), and uv's default first-index
+# strategy would take only those.
+index-strategy = "unsafe-best-match"
+
+[tool.uv.workspace]
+# The two simulation packages lock with this one and install from this checkout.
+members = ["0200_pregnancy_sim", "0300_child_sim"]
+
+[[tool.uv.index]]
+name = "ihme-artifactory"
+url = "https://artifactory.ihme.washington.edu/artifactory/api/pypi/pypi-shared/simple/"
+
+[tool.uv.sources]
+vivarium_gates_lsff_2026_maternal = { workspace = true }
+vivarium_gates_lsff_2026_child = { workspace = true }
 
 [tool.setuptools.packages.find]
 where = ["src"]

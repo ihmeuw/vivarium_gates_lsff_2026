@@ -1,7 +1,6 @@
 [build-system]
-# NOTE: No setuptools_scm -- build-env installs this with '--no-build-isolation', so these
-# requirements must already exist in the env. setuptools does; setuptools_scm does not.
-# Hence the static version below.
+# NOTE: No setuptools_scm. This repo carries no git tags, so it would only ever hit its
+# fallback. Hence the static version below.
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
@@ -31,8 +30,8 @@ test = [
     "jupyterlab",
 ]
 cluster = [
-    "vivarium-cluster-tools[cluster]>=5.0.0,<6.0.0",
-    "vivarium-psimulate[cluster]>=1.0.0,<2.0.0",
+    "vivarium-cluster-tools[cluster]>=5.2.0,<6.0.0",
+    "vivarium-psimulate[cluster]>=1.1.6,<2.0.0",
 ]
 validation = ["vivarium-validation>=0.5.0"]
 lint = ["vivarium-dependencies[lint]"]
