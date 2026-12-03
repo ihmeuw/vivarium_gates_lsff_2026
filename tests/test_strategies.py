@@ -151,9 +151,14 @@ def test_call_whole_mapping(registry):
         """Each quintile's amount as a share of the total."""
         return {"share": amount / amount.sum()}
 
-    result = registry.call("share_of_total", {"amount": by_quintile([1, 1, 1, 1, 1, 5])})
+    reversed_rows = by_quintile([1, 1, 1, 1, 1, 5]).iloc[::-1]
+    result = registry.call("share_of_total", {"amount": reversed_rows})
     assert list(result.columns) == ["wealth_quintile", "value_name", "value"]
-    assert result.set_index("wealth_quintile").value["total"] == pytest.approx(0.5)
+    shares = result.set_index("wealth_quintile").value.to_dict()
+    assert shares == pytest.approx(dict(zip(QUINTILES, [0.1] * 5 + [0.5])))
+
+    no_dimensions = registry.call("share_of_total", {"amount": scalar(2.0)})
+    assert no_dimensions.to_dict("records") == [{"value_name": "share", "value": 1.0}]
 
 
 # Call errors
@@ -198,22 +203,43 @@ def test_strategy_returning_different_keys_fails(registry):
         registry.call("flaky", {"amount": by_quintile([0.5, 2.0])})
 
 
-@pytest.mark.parametrize("bad", ["0.5", None, float("nan"), True])
-def test_strategy_returning_non_numbers_fails(registry, bad):
+@pytest.mark.parametrize(
+    "returned, message",
+    [
+        ({"amount": "0.5"}, "non-number"),
+        ({"amount": None}, "non-number"),
+        ({"amount": True}, "non-number"),
+        ({"amount": float("nan")}, "returned nan"),
+        ({"amount": float("inf")}, "returned inf"),
+        ({}, "non-empty dict of values"),
+        ([1.0], "non-empty dict of values"),
+    ],
+)
+def test_strategy_returning_bad_values_fails(registry, returned, message):
     @registry.compute_strategy(units={"amount": "ratio"})
     def broken(amount: float) -> dict[str, float]:
         """Returns a bad value."""
-        return {"amount": bad}
+        return returned
 
-    with pytest.raises(ComputeStrategyError, match="broken"):
+    with pytest.raises(ComputeStrategyError, match=message):
         registry.call("broken", {"amount": scalar(1.0)})
 
 
-def test_whole_mapping_must_return_series(registry):
+@pytest.mark.parametrize(
+    "returned, message",
+    [
+        (lambda amount: {}, "non-empty dict of Series"),
+        (lambda amount: {"total": float(amount.sum())}, "must return a Series"),
+        (lambda amount: {"share": amount.reset_index(drop=True)}, "indexed by"),
+        (lambda amount: {"share": amount.drop("total")}, "every entry"),
+        (lambda amount: {"share": amount * float("nan")}, "non-finite"),
+    ],
+)
+def test_whole_mapping_returning_bad_values_fails(registry, returned, message):
     @registry.compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
-    def summed(amount: pd.Series) -> dict[str, float]:
-        """Total amount."""
-        return {"total": float(amount.sum())}
+    def broken(amount: pd.Series) -> dict[str, pd.Series]:
+        """Returns a bad value."""
+        return returned(amount)
 
-    with pytest.raises(ComputeStrategyError, match="must return a Series"):
-        registry.call("summed", {"amount": by_quintile([1, 2, 3])})
+    with pytest.raises(ComputeStrategyError, match=message):
+        registry.call("broken", {"amount": by_quintile([1, 2, 3, 4, 5, 3])})

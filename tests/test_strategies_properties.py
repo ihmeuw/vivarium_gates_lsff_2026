@@ -77,7 +77,9 @@ def test_result_does_not_depend_on_row_order(drawn, random):
     dimensions, tables = drawn
     registry = _consumer_registry()
     shuffled = {
-        name: table.sample(frac=1, random_state=random.randint(0, 2**31))
+        name: table.sample(frac=1, random_state=random.randint(0, 2**31)).sample(
+            frac=1, axis="columns", random_state=random.randint(0, 2**31)
+        )
         for name, table in tables.items()
     }
 

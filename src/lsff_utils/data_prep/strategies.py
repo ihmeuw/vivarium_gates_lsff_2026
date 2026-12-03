@@ -99,10 +99,10 @@ class StrategyRegistry:
             raise ComputeStrategyError(f"{where} was called with no parameters.")
 
         dims, table = _align(parameters, where)
-        if strategy.whole_mapping and dims:
+        if strategy.whole_mapping:
             series = {name: table[name] for name in table.columns}
             result = strategy.function(**series)
-            return _long_from_mapping(result, dims, where)
+            return _long_from_mapping(result, table.index, dims, where)
 
         rows = []
         keys = None
@@ -217,20 +217,28 @@ def _check_values(result: Any, where: str) -> None:
             raise ComputeStrategyError(f"{where} returned {value} for '{key}'.")
 
 
-def _long_from_mapping(result: Any, dims: list[str], where: str) -> pd.DataFrame:
+def _long_from_mapping(
+    result: Any, index: pd.Index, dims: list[str], where: str
+) -> pd.DataFrame:
     if not isinstance(result, dict) or not result:
         raise ComputeStrategyError(f"{where} must return a non-empty dict of Series.")
     frames = []
     for value_name, series in result.items():
-        if not isinstance(series, pd.Series) or list(series.index.names) != dims:
+        if not isinstance(series, pd.Series) or series.index.names != index.names:
             raise ComputeStrategyError(
                 f"{where} must return a Series indexed by {dims} for '{value_name}'."
+            )
+        if not series.index.sort_values().equals(index):
+            raise ComputeStrategyError(
+                f"{where} must return a value for every entry of its parameters for "
+                f"'{value_name}'."
             )
         if not pd.api.types.is_numeric_dtype(series) or not series.map(math.isfinite).all():
             raise ComputeStrategyError(
                 f"{where} returned non-finite values for '{value_name}'."
             )
-        frame = series.rename(VALUE).astype(float).reset_index()
+        frame = series.rename(VALUE).astype(float).to_frame()
+        frame = frame.reset_index() if dims else frame.reset_index(drop=True)
         frame.insert(len(dims), VALUE_NAME, value_name)
         frames.append(frame)
     return pd.concat(frames, ignore_index=True)
