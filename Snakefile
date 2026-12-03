@@ -7,10 +7,10 @@ configfile: "0050_config/config.yaml"
 
 # Use the Snakemake config as a way to pass "globals" through all Snakefiles.
 #
-# Every rule runs in the one environment `environment.sh` builds. Snakemake does
+# Every rule runs in the `.venv` that `make build-env` builds. Snakemake does
 # not build it; it activates it. Override it with
 #
-#   snakemake --config env=<name or venv path>
+#   snakemake --config env=<venv path>
 #   snakemake --config env_setup='<shell that activates something else>'
 #
 # See lsff_utils.snakemake_utils.resolve_environment.
