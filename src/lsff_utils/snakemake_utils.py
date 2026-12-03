@@ -23,50 +23,40 @@ def dict_to_papermill(d):
 # Environments
 # ---------------------------------------------------------------------------
 #
-# Every rule runs in the one environment `environment.sh` builds. There is no
-# Snakemake-managed environment and no lockfile -- `environment.sh` and
-# `pyproject.toml` are the single source of truth for what is installed.
+# Every rule runs in the one `.venv` that `make build-env` builds from `uv.lock`.
+# There is no Snakemake-managed environment -- `pyproject.toml` and `uv.lock` are
+# the single source of truth for what is installed.
 #
-# A rule cannot depend on a conda environment the way the old rules depended on
-# `.venv/bin/activate`, because an environment is not a file with a useful
-# mtime. That is deliberate: Snakemake no longer builds environments, so it has
-# nothing to rebuild them from, and treating one as an input would only make
-# every rule rerun whenever a package was installed.
+# A rule does not declare the venv as an input, because an environment is not a
+# file with a useful mtime. That is deliberate: Snakemake does not build
+# environments, so it has nothing to rebuild them from, and treating one as an
+# input would only make every rule rerun whenever a package was installed.
 
-#: Name `environment.sh` gives the environment (the repo name).
-DEFAULT_ENVIRONMENT = "vivarium_gates_lsff_2026"
+#: The `.venv` that `make build-env` builds in this checkout.
+DEFAULT_ENVIRONMENT = str(paths.REPO_ROOT / ".venv")
 
 
 def env_setup(environment: str) -> str:
-    """Render the shell that activates `environment` at the top of a rule.
+    """Render the shell that activates the venv at `environment` at the top of a rule.
 
-    `environment` is either a conda environment name (the default) or a path to
-    a venv, which is how `environment.sh -s` builds the shared-environment
-    overlay. A path is anything containing a separator, so
-    `--config env=.venv/vivarium_gates_lsff_2026` is
-    enough to switch a run over to one.
+    `environment` is the path to a venv directory or to its `bin/activate`. A
+    relative path is resolved against the repository root, because rules `cd`
+    into their stage's directory after this runs.
     """
-    if "/" in environment:
-        activate = Path(environment)
-        if activate.name != "activate":
-            activate = activate / "bin" / "activate"
-        return f"source {quote(str(activate))}"
-
-    # `conda activate` needs the shell hook, which a non-interactive Snakemake
-    # shell has not sourced. Deriving the base rather than hardcoding it keeps
-    # this working for whichever conda install is on PATH.
-    return (
-        'source "$(conda info --base)/etc/profile.d/conda.sh"\n'
-        f"conda activate {quote(environment)}"
-    )
+    activate = Path(environment)
+    if not activate.is_absolute():
+        activate = paths.REPO_ROOT / activate
+    if activate.name != "activate":
+        activate = activate / "bin" / "activate"
+    return f"source {quote(str(activate))}"
 
 
 def resolve_environment(config: dict) -> dict:
     """Fill in the environment settings a run did not override.
 
     Two levels of override, both via `--config`: `env` names a different
-    environment or venv, and `env_setup` replaces the activation shell
-    outright for anything the first cannot express.
+    venv, and `env_setup` replaces the activation shell outright for anything
+    the first cannot express.
     """
     environment = config.get("env", DEFAULT_ENVIRONMENT)
     setup = config.get("env_setup") or env_setup(environment)

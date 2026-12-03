@@ -16,15 +16,40 @@ Setup
 
 ::
 
+  curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh   # install uv, once
   git clone https://github.com/ihmeuw/vivarium_gates_lsff_2026.git
   cd vivarium_gates_lsff_2026
-  source environment.sh                # build the environment and activate it
+  make build-env                       # build .venv from uv.lock
+  source .venv/bin/activate
   snakemake --version                  # check it works
 
-* Add ``-f`` to rebuild the environment, for example ``source environment.sh -f``.
-* On the cluster, add ``-s`` to use the shared environment.
-* Off the IHME network, the ``data`` (or ``dev``) extra cannot be installed. Without
-  it, the environment can run simulations but cannot make artifacts or run data prep.
+* The environment is a ``.venv`` directory in your checkout, built by
+  `uv <https://docs.astral.sh/uv/>`_ from the committed ``uv.lock``. It includes the
+  maternal (``0200_pregnancy_sim``) and child (``0300_child_sim``) packages from this
+  checkout. Every checkout and worktree gets its own ``.venv``.
+* Run ``make build-env`` again whenever you switch branches or pull. Pass
+  ``force=yes`` to reinstall every package. Pass ``extras=<extra,...>`` to install
+  only those extras of this package from ``pyproject.toml``, for example
+  ``extras=test,lint``. A plain ``make build-env`` goes back to the full
+  environment. To deactivate, run ``deactivate``.
+* ``make build-env`` installs packages from the IHME artifactory, so it needs the
+  IHME network.
+* This repo does not use conda. ``make build-env`` stops if a named conda environment
+  is active, and warns if conda's ``base`` environment is active. Run
+  ``conda deactivate`` before you activate ``.venv``.
+* We do not support ``uv run`` for this repository. A plain ``uv run`` updates
+  ``uv.lock`` when it does not match ``pyproject.toml``, where ``make build-env`` stops.
+* To change dependencies, edit ``pyproject.toml``, run ``make lock-versions``, and
+  commit ``uv.lock``. ``make upgrade-versions`` moves every locked version to the
+  newest that fits, and ``make upgrade-versions package=<name>`` moves one.
+* To test an unreleased framework change, point the package at a git commit in the
+  ``[tool.uv.sources]`` table of ``pyproject.toml`` and run ``make lock-versions``.
+  Such a source must never reach main, and a check fails any pull request into main
+  that has a git or path source.
+* Older checkouts have a ``.venv`` directory that holds the shared-environment
+  overlays. ``make build-env`` stops and prints the command to remove it. The old
+  conda environment, ``vivarium_gates_lsff_2026``, is no longer used. Remove it with
+  ``conda env remove -n vivarium_gates_lsff_2026``.
 
 Running the model
 -----------------
