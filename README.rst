@@ -56,8 +56,9 @@ Running the model
 
 1. Set ``MODEL_NUMBER`` in ``src/lsff_utils/paths.py``. The run is written to the
    team drive under this label.
-2. Start ``tmux`` and an ``srun``. Request enough time for the whole run, because
-   the simulations stop early without an error if the ``srun`` runs out of time.
+2. Start ``tmux`` and an ``srun`` with archive access. Request enough time for the
+   whole run, because the simulations stop early without an error if the ``srun``
+   runs out of time.
 3. Dry run, and check the job table::
 
      snakemake -n --quiet rules -c1 --config full_scale=true skip_data_prep=true
@@ -174,6 +175,13 @@ file of the arms that run (finite, non-negative values, shares in [0, 1], all fi
 wealth quintiles) and stops the run if one fails. Arms listed under
 ``hces_consumption`` in ``config.yaml`` take their consumption from the HCES notebook
 instead of the extraction tables.
+
+If you change the scenarios in ``config.yaml`` or the arms in
+``location_fortificant_vehicles.csv``, run ``build_extraction.py`` by hand and
+commit the regenerated tables (see ``0100_data_prep/extraction/README.md``).
+Then run without ``skip_data_prep=true`` so data prep is rebuilt from the new
+tables. Snakemake doesn't run the build. Its ``check_extraction`` rule stops the
+run if the committed tables are out of date.
 
 Snakemake flags
 ~~~~~~~~~~~~~~~
