@@ -244,7 +244,7 @@ def missing_arm_file(inputs):
 @case
 def yaml_for_unlisted_arm(inputs):
     (inputs / "nigeria" / "maize.yaml").write_text("")
-    return "nigeria/maize.yaml", 1, "no configured arm nigeria maize"
+    return "nigeria/maize.yaml", 1, "is not the file of any configured arm"
 
 
 # Units and values
@@ -372,6 +372,17 @@ def file_repeating_combinations(inputs):
     contents = "sex,value\nfemale,27.1\nfemale,27.2\nmale,28.0\n"
     line = _point_u5_mean_at(inputs, "data/x.csv", contents)
     return WHEAT, line, "file 'data/x.csv' repeats combinations"
+
+
+@case
+def file_missing_wealth_quintiles(inputs):
+    contents = "wealth_quintile,value\n1,16.1\n2,23.4\n"
+    line = _point_u5_mean_at(inputs, "data/x.csv", contents)
+    return (
+        WHEAT,
+        line,
+        "file 'data/x.csv' is missing wealth quintiles ['3', '4', '5', 'total']",
+    )
 
 
 @case

@@ -6,9 +6,9 @@ import tempfile
 
 import pandas as pd
 import pytest
+import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as gen
-from ruamel.yaml import YAML
 
 from lsff_utils.data_prep.inputs import InputError
 from lsff_utils.data_prep.inputs.resolve import broadcast, convert_units, resolve_value
@@ -123,16 +123,15 @@ def test_broadcast_fails_when_shared_dimension_entries_disagree(drawn):
 
 @given(gen.one_of(proportions, gen.lists(proportions, min_size=6, max_size=6)))
 @settings(deadline=None, max_examples=30)
-def test_values_written_with_ruamel_resolve_to_themselves(drawn):
+def test_values_written_as_yaml_resolve_to_themselves(drawn):
     value = drawn if isinstance(drawn, float) else dict(zip([1, 2, 3, 4, 5, "total"], drawn))
     with SampleCopy() as inputs:
         path = inputs / "nigeria" / "wheat.yaml"
-        yaml = YAML()
-        document = yaml.load(path)
+        document = yaml.safe_load(path.read_text())
         document["fortifiability"]["sources"]["assumed_all"]["value"] = value
-        yaml.dump(document, path)
+        path.write_text(yaml.safe_dump(document, sort_keys=False))
 
-        resolved = load(inputs).arms[("nigeria", "wheat")]["fortifiability"]
+        resolved = load(inputs)[("nigeria", "wheat")]["fortifiability"]
 
     table = resolved.parameters["value"]
     if isinstance(value, float):
@@ -164,18 +163,17 @@ def breakages(draw):
 
 
 def _break(path, kind, need, field):
-    yaml = YAML()
-    document = yaml.load(path)
+    document = yaml.safe_load(path.read_text())
     if kind == "drop":
         del document[need][field]
     elif kind == "misspell_need":
-        document.insert(0, need + "x", document.pop(need))
+        document[need + "x"] = document.pop(need)
     elif kind == "misspell_field":
         document[need][field + "x"] = document[need].pop(field)
     elif kind == "retype":
         document[need][field] = [1, 2]
     if kind != "duplicate":
-        yaml.dump(document, path)
+        path.write_text(yaml.safe_dump(document, sort_keys=False))
     else:
         path.write_text(path.read_text() + f"\n{need}:\n  reason: again\n")
 

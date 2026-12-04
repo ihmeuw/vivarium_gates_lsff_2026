@@ -11,16 +11,15 @@ pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 def test_sample_inputs_load_into_tables_the_registry_accepts(inputs_dir):
     inputs = load(inputs_dir)
 
-    arm = inputs.arms[("nigeria", "wheat")]
+    arm = inputs[("nigeria", "wheat")]
     assert set(arm) == {
         "consumption",
         "u5_consumption",
         "fortifiability",
         "iron_baseline_concentration",
         "folate_baseline_concentration",
+        "wheat_hb_effect",
     }
-    assert set(inputs.shared) == {"wheat_hb_effect"}
-    assert inputs.locations == {"nigeria": {}}
 
     consumption = arm["consumption"]
     result = make_registry().call(consumption.compute_strategy, consumption.parameters)
@@ -33,7 +32,7 @@ def test_sample_inputs_load_into_tables_the_registry_accepts(inputs_dir):
 
 
 def test_resolved_need_points_at_its_yaml(inputs_dir):
-    consumption = load(inputs_dir).arms[("nigeria", "wheat")]["consumption"]
+    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption"]
     assert consumption.path == "nigeria/wheat.yaml"
     assert consumption.line == 1
 
@@ -42,7 +41,7 @@ def test_arm_that_does_not_run_data_prep_is_ignored(inputs_dir):
     (inputs_dir / "nigeria" / "rice.yaml").write_text("not: [valid")
     rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
     inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
-    assert ("nigeria", "rice") not in inputs.arms
+    assert ("nigeria", "rice") not in inputs
 
 
 def test_unused_sources_are_not_checked(inputs_dir):
@@ -56,7 +55,7 @@ def test_unused_sources_are_not_checked(inputs_dir):
 
 def test_empty_file_has_no_data_needs(inputs_dir):
     assert (inputs_dir / "nigeria" / "location.yaml").read_text().startswith("#")
-    assert load(inputs_dir).locations["nigeria"] == {}
+    assert ("nigeria", "wheat") in load(inputs_dir)
 
 
 def test_real_spec_is_well_formed():

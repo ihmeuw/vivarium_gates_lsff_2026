@@ -45,21 +45,23 @@ def test_scenario_mapping_uses_the_arm_scenarios():
     assert as_dict(table, "scenario") == ethiopia_salt
 
 
-def test_file_rows_are_unchanged_with_string_labels(tmp_path):
+def test_file_labels_are_read_as_strings(tmp_path):
     (tmp_path / "data").mkdir()
+    female_means = [16.1, 23.4, 38.2, 49.3, 62.4, 39.0]
+    male_means = [17.0, 24.8, 40.1, 51.6, 65.0, 41.0]
     pd.DataFrame(
         {
-            "wealth_quintile": [1, 2, 1, 2],
-            "sex": ["female"] * 2 + ["male"] * 2,
-            "value": [1, 2, 3, 4],
+            "wealth_quintile": [1, 2, 3, 4, 5, "total"] * 2,
+            "sex": ["female"] * 6 + ["male"] * 6,
+            "value": female_means + male_means,
         }
-    ).to_csv(tmp_path / "data" / "example.csv", index=False)
+    ).to_csv(tmp_path / "data" / "nigeria_wheat_mean.csv", index=False)
 
-    table = resolve_file(tmp_path, "data/example.csv")
+    table = resolve_file(tmp_path, "data/nigeria_wheat_mean.csv")
     assert set(table.columns) == {"wealth_quintile", "sex", "value"}
-    assert sorted(table.wealth_quintile.unique()) == ["1", "2"]
+    assert sorted(table.wealth_quintile.unique()) == sorted(QUINTILES)
     male_two = table[(table.sex == "male") & (table.wealth_quintile == "2")]
-    assert male_two.value.item() == 4
+    assert male_two.value.item() == 24.8
 
 
 def test_percent_converts_to_proportion():
@@ -73,7 +75,7 @@ def test_no_units_passes_through_unchanged():
 
 
 def test_loaded_need_uses_dotted_parameters_and_per_value_units(inputs_dir):
-    consumption = load(inputs_dir).arms[("nigeria", "wheat")]["consumption"]
+    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption"]
     assert consumption.compute_strategy == "consumer_cv"
     assert set(consumption.parameters) == {"share", "mean", "survey_sd"}
 
@@ -86,7 +88,7 @@ def test_loaded_need_uses_dotted_parameters_and_per_value_units(inputs_dir):
 
 
 def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
-    u5 = load(inputs_dir).arms[("nigeria", "wheat")]["u5_consumption"]
+    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption"]
     sd = u5.parameters["sd"]
     assert set(sd.columns) == {"sex", "age_group", "value"}
     assert len(sd) == 4
@@ -102,5 +104,5 @@ def test_identity_uses_the_spec_unit(inputs_dir):
         "      value: 2.08",
         "      units: g/dL\n      value: 0.208",
     )
-    hb = load(inputs_dir).shared["wheat_hb_effect"]
+    hb = load(inputs_dir)[("nigeria", "wheat")]["wheat_hb_effect"]
     assert hb.parameters["value"]["value"].tolist() == pytest.approx([2.08])

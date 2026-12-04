@@ -1,37 +1,267 @@
 """Data needs and sources as written in the YAML, with their line numbers."""
 
 import dataclasses
-from typing import Any
+import datetime
+from collections.abc import Mapping
+from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep.inputs.errors import Problem
-from lsff_utils.data_prep.inputs.spec import ExpectedNeed
+from lsff_utils.data_prep.inputs.spec import (
+    GLOBAL_FILE,
+    LOCATION_FILE,
+    Arm,
+    DataNeedSpec,
+    ExpectedNeed,
+    expand_spec,
+    names_for_arm,
+)
 
 SOURCE_KINDS = ("value", "file", "gates_foundation", "lit", "hces", "dhs")
+UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
+_LEVEL_FILES = {
+    "arm": "an arm's <location>/<vehicle>.yaml",
+    "location": f"a <location>/{LOCATION_FILE}",
+    "global": GLOBAL_FILE,
+}
+
+
+def key_line(mapping: Any, key: Any, default: int) -> int:
+    """The 1-based line of a key in a loaded mapping, or `default` if it has none."""
+    return getattr(mapping, "lines", {}).get(key, default)
 
 
 @dataclasses.dataclass(frozen=True)
 class Source:
+    """One source of a data need, as written in the YAML."""
+
     name: str
-    fields: dict[str, Any]
+    """The source's key under `sources`, such as `nfcms_2021`."""
+    fields: Mapping[Any, Any]
+    """The source's fields as loaded, such as `citation` and `value`."""
     line: int
+    """The 1-based line of the source's key."""
 
 
 @dataclasses.dataclass(frozen=True)
 class DataNeed:
+    """One data need, as written in the YAML."""
+
     name: str
-    fields: dict[str, Any]
-    parameters: dict[str, str]
-    parameter_lines: dict[str, int]
+    """The data need's top-level key, such as `consumption`."""
+    spec: DataNeedSpec
+    """The spec entry the data need's name comes from."""
+    fields: Mapping[Any, Any]
+    """The data need's fields as loaded, such as `reason` and `parameters`."""
     sources: dict[str, Source]
+    """The data need's sources, by name."""
     path: str
+    """The file, relative to the inputs directory."""
     line: int
+    """The 1-based line of the data need's key."""
+
+    @property
+    def compute_strategy(self) -> str:
+        """The name of the compute strategy."""
+        return str(self.fields["compute_strategy"])
+
+    @property
+    def parameters(self) -> dict[str, str]:
+        """The source reference of each parameter, such as `nfcms_2021.mean`."""
+        return {str(key): str(value) for key, value in self.fields["parameters"].items()}
+
+    def field_line(self, field: str) -> int:
+        """The 1-based line of one of the data need's fields."""
+        return key_line(self.fields, field, self.line)
+
+    def parameter_line(self, parameter: str) -> int:
+        """The 1-based line of one parameter under `parameters`."""
+        return key_line(self.fields["parameters"], parameter, self.field_line("parameters"))
+
+
+def is_number(value: Any) -> bool:
+    """Whether a value is an int or a float, and not a bool."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_string(value: Any) -> bool:
+    """Whether a value is a string."""
+    return isinstance(value, str)
+
+
+def _is_date_or_string(value: Any) -> bool:
+    """Whether a value is a date or a string."""
+    return isinstance(value, (str, datetime.date))
+
+
+def _is_number_or_string(value: Any) -> bool:
+    """Whether a value is a number or a string."""
+    return isinstance(value, str) or is_number(value)
+
+
+def _is_string_mapping(value: Any) -> bool:
+    """Whether a value is a mapping whose values are all strings."""
+    return isinstance(value, Mapping) and all(
+        isinstance(entry, str) for entry in value.values()
+    )
+
+
+def _is_mapping_of_mappings(value: Any) -> bool:
+    """Whether a value is a mapping whose values are all mappings."""
+    return isinstance(value, Mapping) and all(
+        isinstance(entry, Mapping) for entry in value.values()
+    )
+
+
+def _is_units(value: Any) -> bool:
+    """Whether a value is a unit string or a mapping of value name to unit."""
+    return isinstance(value, str) or _is_string_mapping(value)
+
+
+FieldTypes = dict[str, tuple[Callable[[Any], bool], str] | None]
+
+_NEED_TYPES: FieldTypes = {
+    "reason": (_is_string, "a string"),
+    "decider": (_is_string, "a string"),
+    "date_of_decision": (_is_date_or_string, "a date or a string"),
+    "compute_strategy": (_is_string, "a string"),
+    "parameters": (_is_string_mapping, "a mapping of parameter name to source name"),
+    "sources": (_is_mapping_of_mappings, "a mapping of source name to mapping"),
+}
+
+_SOURCE_TYPES: FieldTypes = {
+    "citation": (_is_string, "a string"),
+    "year": (_is_number_or_string, "a number or a string"),
+    "units": (_is_units, "a string or a mapping of value name to unit"),
+    **{kind: None for kind in SOURCE_KINDS},
+    "file": (_is_string, "a string"),
+}
+
+
+def _check_fields(
+    display_path: str,
+    mapping: Mapping[Any, Any],
+    line: int,
+    owner: str,
+    field_types: FieldTypes,
+    required: tuple[str, ...],
+) -> list[Problem]:
+    """Unknown, wrongly typed and missing fields. `owner` is like "source 'nfcms'"."""
+    problems = []
+    for field, value in mapping.items():
+        field_line = key_line(mapping, field, line)
+        if field not in field_types:
+            message = f"unknown field '{field}' in {owner}"
+            problems.append(Problem(display_path, field_line, message))
+            continue
+        field_type = field_types[field]
+        if field_type is not None and not field_type[0](value):
+            message = f"'{field}' of {owner} must be {field_type[1]}"
+            problems.append(Problem(display_path, field_line, message))
+    for field in required:
+        if field not in mapping:
+            problems.append(Problem(display_path, line, f"{owner} is missing '{field}'"))
+    return problems
+
+
+def check_source(source: Source, display_path: str) -> list[Problem]:
+    """Field, type and kind problems of one source. Only used sources are checked."""
+    owner = f"source '{source.name}'"
+    problems = _check_fields(
+        display_path, source.fields, source.line, owner, _SOURCE_TYPES, ("citation",)
+    )
+    kinds = [kind for kind in SOURCE_KINDS if kind in source.fields]
+    if len(kinds) != 1:
+        message = f"{owner} needs exactly one of {', '.join(SOURCE_KINDS)}"
+        problems.append(Problem(display_path, source.line, message))
+    elif kinds[0] in UNSUPPORTED_KINDS:
+        message = f"'{kinds[0]}' sources are not supported yet"
+        problems.append(Problem(display_path, source.line, message))
+    return problems
+
+
+def _parse_need(
+    display_path: str, name: str, need_spec: DataNeedSpec, body: Any, line: int
+) -> tuple[DataNeed | None, list[Problem]]:
+    """Check one data need's fields and build its DataNeed, or return its problems."""
+    if not isinstance(body, Mapping):
+        message = f"data need '{name}' must be a mapping of fields"
+        return None, [Problem(display_path, line, message)]
+    owner = f"data need '{name}'"
+    problems = _check_fields(display_path, body, line, owner, _NEED_TYPES, tuple(_NEED_TYPES))
+    if problems:
+        return None, problems
+    raw_sources = body["sources"]
+    sources = {
+        str(source_name): Source(
+            str(source_name), source_body, key_line(raw_sources, source_name, line)
+        )
+        for source_name, source_body in raw_sources.items()
+    }
+    return DataNeed(name, need_spec, body, sources, display_path, line), []
 
 
 def parse_file(
     display_path: str,
-    document: Any,
+    config_file: Any,
     expected: dict[str, ExpectedNeed],
-    file_for_name: dict[str, str],
+    belongs_in: dict[str, str],
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
-    """[stub] Implement in Phase 2."""
-    raise NotImplementedError
+    """Check a file's data needs and fields, and build its `DataNeed`s."""
+    if config_file is None:
+        return {}, []
+    if not isinstance(config_file, Mapping):
+        message = f"{display_path} must be a mapping of data needs"
+        return {}, [Problem(display_path, 1, message)]
+    needs = {}
+    problems = []
+    for raw_name, body in config_file.items():
+        name = str(raw_name)
+        line = key_line(config_file, raw_name, 1)
+        if name not in expected:
+            if name in belongs_in:
+                message = f"'{name}' belongs in {belongs_in[name]}"
+            else:
+                message = f"unknown data need '{name}'"
+            problems.append(Problem(display_path, line, message))
+            continue
+        need, need_problems = _parse_need(display_path, name, expected[name].spec, body, line)
+        problems.extend(need_problems)
+        if need is not None:
+            needs[name] = need
+    return needs, problems
+
+
+def _file_level(display_path: str) -> str:
+    """Whether a file is an arm, location or global file, from its path."""
+    if display_path == GLOBAL_FILE:
+        return "global"
+    if display_path.endswith(f"/{LOCATION_FILE}"):
+        return "location"
+    return "arm"
+
+
+def parse_files(
+    config_files: dict[str, Any], spec: Sequence[DataNeedSpec], arms: Sequence[Arm]
+) -> tuple[dict[str, dict[str, DataNeed]], list[Problem]]:
+    """Check and build the data needs of each file, by file and then name."""
+    expected_by_file = expand_spec(spec, arms)
+    level_for_name = {
+        name: need_spec.level
+        for need_spec in spec
+        for arm in arms
+        for name in names_for_arm(need_spec, arm)
+    }
+    parsed = {}
+    problems = []
+    for display_path, config_file in config_files.items():
+        file_level = _file_level(display_path)
+        belongs_in = {
+            name: _LEVEL_FILES[level]
+            for name, level in level_for_name.items()
+            if level != file_level
+        }
+        parsed[display_path], file_problems = parse_file(
+            display_path, config_file, expected_by_file[display_path], belongs_in
+        )
+        problems.extend(file_problems)
+    return parsed, problems
