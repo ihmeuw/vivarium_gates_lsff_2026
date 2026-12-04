@@ -26,8 +26,8 @@ class Strategy:
     """The function's name, which data needs use in `compute_strategy`."""
     function: Callable[..., Any]
     """The function that computes the data need's values."""
-    parameters: dict[str, Any]
-    """The type hint of each parameter, by parameter name."""
+    parameters: tuple[str, ...]
+    """The names of the function's parameters."""
     units: dict[str, str]
     """The unit each parameter is expected in, by parameter name."""
     whole_mapping: bool
@@ -53,7 +53,7 @@ class StrategyRegistry:
         """A registry holding only the built-in `identity` strategy."""
         self._strategies: dict[str, Strategy] = {
             "identity": Strategy(
-                "identity", identity, {}, {}, whole_mapping=False, any_parameters=True
+                "identity", identity, (), {}, whole_mapping=False, any_parameters=True
             )
         }
 
@@ -86,7 +86,8 @@ class StrategyRegistry:
         if name in self._strategies:
             raise ComputeStrategyError(f"{where} is already registered.")
         _check_docstring(function, where)
-        parameters = _typed_parameters(function, where)
+        _check_parameters(function, where)
+        parameters = tuple(inspect.signature(function).parameters)
         units = dict(units or {})
         _check_units(units, parameters, where)
 
@@ -149,8 +150,8 @@ def _check_docstring(function: Callable[..., Any], where: str) -> None:
         )
 
 
-def _typed_parameters(function: Callable[..., Any], where: str) -> dict[str, Any]:
-    """The type hint of each parameter. Raise if one is missing, or on *args or **kwargs."""
+def _check_parameters(function: Callable[..., Any], where: str) -> None:
+    """Raise if a type hint is missing, or if the function takes *args or **kwargs."""
     hints = get_type_hints(function)
     if "return" not in hints:
         raise ComputeStrategyError(f"{where} needs a return type hint.")
@@ -168,10 +169,9 @@ def _typed_parameters(function: Callable[..., Any], where: str) -> dict[str, Any
     ]
     if untyped:
         raise ComputeStrategyError(f"{where}: parameters {untyped} need type hints.")
-    return {parameter.name: hints[parameter.name] for parameter in signature_parameters}
 
 
-def _check_units(units: dict[str, str], parameters: dict[str, Any], where: str) -> None:
+def _check_units(units: dict[str, str], parameters: tuple[str, ...], where: str) -> None:
     """Raise unless every parameter, and only those, has a known unit."""
     unknown = sorted(set(units) - set(parameters))
     if unknown:
