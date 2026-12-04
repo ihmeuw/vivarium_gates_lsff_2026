@@ -35,30 +35,24 @@ class Arm:
 
 @dataclasses.dataclass(frozen=True)
 class DataNeedSpec:
-    """One data need the inputs may hold, and the rules for it."""
+    """The rules for one kind of data need, before any arm fills in its name.
+
+    For example, `{fortificant}_baseline_coverage` is held in each arm file, has one
+    `value` in `proportion` by `wealth_quintile`, and every arm requires it. For an arm
+    with folate and iron, it matches two keys: `folate_baseline_coverage` and
+    `iron_baseline_coverage`.
+    """
 
     name: str
-    """The name, which may contain `{fortificant}` or `{vehicle}`."""
+    """The name, such as `consumption` or `{fortificant}_baseline_coverage`."""
     level: str
-    """Which file holds it: `arm`, `location` or `global`."""
+    """Which file holds it: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
     values: dict[str, str]
-    """The unit each value of the data need is expected in, by value name."""
+    """The unit of each value by value name, such as `{"mean": "g/day", "sd": "g/day"}`."""
     dimensions: frozenset[str]
-    """The dimensions the values may vary by."""
+    """The dimensions the values may vary by, such as `{"wealth_quintile"}`."""
     required: Callable[[Arm], bool]
-    """Whether an arm requires this data need."""
-
-
-@dataclasses.dataclass(frozen=True)
-class ExpectedNeed:
-    """A data need with its name filled in, as one inputs file may hold it."""
-
-    name: str
-    """The name with `{fortificant}` and `{vehicle}` filled in."""
-    spec: DataNeedSpec
-    """The spec entry the name came from."""
-    required: bool
-    """Whether any arm that reads this file requires the data need."""
+    """Whether an arm requires this data need, such as only arms that fortify with iron."""
 
 
 def _every_arm(arm: Arm) -> bool:
@@ -175,19 +169,15 @@ def names_for_arm(need_spec: DataNeedSpec, arm: Arm) -> list[str]:
 
 def expand_spec(
     spec: Sequence[DataNeedSpec], arms: Sequence[Arm]
-) -> dict[str, dict[str, ExpectedNeed]]:
-    """The concrete data needs each inputs file may hold, keyed by file path then name."""
-    expanded: dict[str, dict[str, ExpectedNeed]] = {GLOBAL_FILE: {}}
+) -> dict[str, dict[str, DataNeedSpec]]:
+    """The data need names each inputs file may hold, and the spec entry of each name."""
+    expanded: dict[str, dict[str, DataNeedSpec]] = {GLOBAL_FILE: {}}
     for arm in arms:
         expanded.setdefault(location_file(arm.location), {})
         expanded.setdefault(arm_file(arm.location, arm.vehicle), {})
     for arm in arms:
         for need_spec in spec:
             file_needs = expanded[file_for_level(need_spec.level, arm)]
-            required = bool(need_spec.required(arm))
             for name in names_for_arm(need_spec, arm):
-                previous = file_needs.get(name)
-                file_needs[name] = ExpectedNeed(
-                    name, need_spec, required or (previous is not None and previous.required)
-                )
+                file_needs[name] = need_spec
     return expanded

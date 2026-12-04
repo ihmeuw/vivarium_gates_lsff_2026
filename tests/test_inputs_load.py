@@ -83,7 +83,7 @@ def test_real_spec_expands_for_every_configured_arm():
     arms = [arm for arm in configured_arms() if arm.run_through != "none"]
     expanded = expand_spec(SPEC, arms)
     for arm in arms:
-        assert expanded[f"{arm.location}/{arm.vehicle}.yaml"]["consumption"].required
+        assert "consumption" in expanded[f"{arm.location}/{arm.vehicle}.yaml"]
 
 
 def test_expand_spec_names_files_and_needs():
@@ -93,9 +93,10 @@ def test_expand_spec_names_files_and_needs():
     assert "iron_baseline_concentration" in expanded["nigeria/wheat.yaml"]
     assert "folate_intervention_coverage" in expanded["nigeria/wheat.yaml"]
     assert "u5_consumption" in expanded["nigeria/wheat.yaml"]
-    assert expanded["nigeria/wheat.yaml"]["consumption"].required
+    iron_concentration = expanded["nigeria/wheat.yaml"]["iron_baseline_concentration"]
+    assert iron_concentration.name == "{fortificant}_baseline_concentration"
     assert "wheat_hb_effect" in expanded["global.yaml"]
-    assert expanded["global.yaml"]["bw_effect"].required
+    assert expanded["global.yaml"]["bw_effect"].name == "bw_effect"
     assert "nigeria/location.yaml" in expanded
 
 

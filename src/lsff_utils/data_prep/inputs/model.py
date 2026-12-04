@@ -11,7 +11,6 @@ from lsff_utils.data_prep.inputs.spec import (
     LOCATION_FILE,
     Arm,
     DataNeedSpec,
-    ExpectedNeed,
     expand_spec,
     names_for_arm,
 )
@@ -203,7 +202,7 @@ def _parse_need(
 def parse_file(
     display_path: str,
     config_file: Any,
-    expected: dict[str, ExpectedNeed],
+    expected: dict[str, DataNeedSpec],
     belongs_in: dict[str, str],
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
     """Check a file's data needs and fields, and build its `DataNeed`s."""
@@ -224,7 +223,7 @@ def parse_file(
                 message = f"unknown data need '{name}'"
             problems.append(Problem(display_path, line, message))
             continue
-        need, need_problems = _parse_need(display_path, name, expected[name].spec, body, line)
+        need, need_problems = _parse_need(display_path, name, expected[name], body, line)
         problems.extend(need_problems)
         if need is not None:
             needs[name] = need
