@@ -1,4 +1,6 @@
 import itertools
+import random as random_module
+from typing import Sequence
 
 import pandas as pd
 from hypothesis import given
@@ -10,9 +12,11 @@ DIMENSIONS = ["wealth_quintile", "sex", "scenario"]
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
 positive_values = gen.floats(min_value=1e-3, max_value=1e6, allow_nan=False)
 
+DrawnTables = tuple[list[str], dict[str, pd.DataFrame]]
+
 
 @gen.composite
-def entries(draw):
+def entries(draw: gen.DrawFn) -> tuple[list[str], pd.DataFrame]:
     """Dimension columns and every combination of their entries."""
     dimensions = draw(gen.lists(gen.sampled_from(DIMENSIONS), unique=True, max_size=2))
     labels = gen.text(alphabet="abcdefgh12345", min_size=1, max_size=6)
@@ -27,7 +31,12 @@ def entries(draw):
 
 
 @gen.composite
-def parameter_tables(draw, names, values=finite_values):
+def parameter_tables(
+    draw: gen.DrawFn,
+    names: Sequence[str],
+    values: gen.SearchStrategy[float] = finite_values,
+) -> DrawnTables:
+    """The dimensions, and one table per name with the same entries and drawn values."""
     dimensions, grid = draw(entries())
     tables = {}
     for name in names:
@@ -42,7 +51,8 @@ def parameter_tables(draw, names, values=finite_values):
         gen.sampled_from(["value", "share", "mean", "sd"]), unique=True, min_size=1
     ).flatmap(lambda names: parameter_tables(names))
 )
-def test_identity_returns_every_input_unchanged(drawn):
+def test_identity_returns_every_input_unchanged(drawn: DrawnTables) -> None:
+    """identity returns every parameter's table unchanged, with any dimensions."""
     dimensions, tables = drawn
     result = StrategyRegistry().call("identity", tables)
 
@@ -55,13 +65,15 @@ def test_identity_returns_every_input_unchanged(drawn):
         )
 
 
-def _sorted(frame, dimensions):
+def _sorted(frame: pd.DataFrame, dimensions: list[str]) -> pd.DataFrame:
+    """The frame sorted by its dimensions, with a fresh index."""
     if dimensions:
         frame = frame.sort_values(dimensions)
     return frame.reset_index(drop=True)
 
 
-def _consumer_registry():
+def _consumer_registry() -> StrategyRegistry:
+    """A registry with a per-entry strategy that divides mean by share."""
     registry = StrategyRegistry()
 
     @registry.compute_strategy(units={"share": "proportion", "mean": "g/day"})
@@ -73,7 +85,10 @@ def _consumer_registry():
 
 
 @given(parameter_tables(["share", "mean"], values=positive_values), gen.randoms())
-def test_result_does_not_depend_on_row_order(drawn, random):
+def test_result_does_not_depend_on_row_order(
+    drawn: DrawnTables, random: random_module.Random
+) -> None:
+    """Shuffling the rows and columns of the parameter tables does not change the result."""
     dimensions, tables = drawn
     registry = _consumer_registry()
     shuffled = {
@@ -89,7 +104,8 @@ def test_result_does_not_depend_on_row_order(drawn, random):
 
 
 @given(parameter_tables(["share", "mean"], values=positive_values))
-def test_each_entry_is_computed_from_its_own_row(drawn):
+def test_each_entry_is_computed_from_its_own_row(drawn: DrawnTables) -> None:
+    """Each entry's result is computed from that entry's values, not another entry's."""
     dimensions, tables = drawn
     result = _consumer_registry().call("consumer_mean", tables)
 
