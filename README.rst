@@ -16,7 +16,7 @@ Setup
 
 ::
 
-  curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh   # install uv, once
+  curl -LsSf https://astral.sh/uv/install.sh | sh   # install uv, once
   git clone https://github.com/ihmeuw/vivarium_gates_lsff_2026.git
   cd vivarium_gates_lsff_2026
   make build-env                       # build .venv from uv.lock
