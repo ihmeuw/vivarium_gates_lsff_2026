@@ -15,29 +15,42 @@ VALUE_NAME = "value_name"
 
 
 class ComputeStrategyError(ValueError):
-    pass
+    """A compute strategy is defined or called incorrectly."""
 
 
 @dataclasses.dataclass(frozen=True)
 class Strategy:
+    """A registered compute strategy and what it expects."""
+
     name: str
+    """The function's name, which data needs use in `compute_strategy`."""
     function: Callable[..., Any]
+    """The function that computes the data need's values."""
     parameters: dict[str, Any]
+    """The type hint of each parameter, by parameter name."""
     units: dict[str, str]
+    """The unit each parameter is expected in, by parameter name."""
     whole_mapping: bool
+    """Whether the function is called once with Series, not once per entry with floats."""
     any_parameters: bool = False
+    """Whether the strategy accepts any parameter names, as `identity` does."""
 
     @property
     def docstring(self) -> str:
+        """The function's docstring, or an empty string."""
         return inspect.getdoc(self.function) or ""
 
     @property
     def summary(self) -> str:
+        """The first line of the function's docstring."""
         return self.docstring.split("\n", 1)[0]
 
 
 class StrategyRegistry:
+    """The compute strategies by name, with the checks for defining and calling them."""
+
     def __init__(self) -> None:
+        """A registry holding only the built-in `identity` strategy."""
         self._strategies: dict[str, Strategy] = {
             "identity": Strategy(
                 "identity", identity, {}, {}, whole_mapping=False, any_parameters=True
@@ -51,7 +64,10 @@ class StrategyRegistry:
         units: dict[str, str] | None = None,
         whole_mapping: bool = False,
     ) -> Any:
+        """Register the decorated function, used bare or with `units` and `whole_mapping`."""
+
         def decorate(decorated: Callable[..., Any]) -> Callable[..., Any]:
+            """Register the function and return it unchanged."""
             self.register(decorated, units=units, whole_mapping=whole_mapping)
             return decorated
 
@@ -64,6 +80,7 @@ class StrategyRegistry:
         units: dict[str, str] | None = None,
         whole_mapping: bool = False,
     ) -> Strategy:
+        """Check a function and add it as a strategy under its own name."""
         name = function.__name__
         where = f"compute strategy '{name}'"
         if name in self._strategies:
@@ -78,9 +95,11 @@ class StrategyRegistry:
         return strategy
 
     def names(self) -> list[str]:
+        """The names of every registered strategy, sorted."""
         return sorted(self._strategies)
 
     def get(self, name: str) -> Strategy:
+        """The strategy with this name. Raise if there is none."""
         if name in self._strategies:
             return self._strategies[name]
         raise ComputeStrategyError(
@@ -88,6 +107,7 @@ class StrategyRegistry:
         )
 
     def call(self, name: str, parameters: dict[str, pd.DataFrame]) -> pd.DataFrame:
+        """Call a strategy on long parameter tables and return a long table of its values."""
         strategy = self.get(name)
         where = f"compute strategy '{name}'"
         if not strategy.any_parameters and set(parameters) != set(strategy.parameters):
@@ -122,6 +142,7 @@ class StrategyRegistry:
 
 
 def _check_docstring(function: Callable[..., Any], where: str) -> None:
+    """Raise if the function has no docstring."""
     if not inspect.getdoc(function):
         raise ComputeStrategyError(
             f"{where} needs a docstring that starts with a summary line."
@@ -129,6 +150,7 @@ def _check_docstring(function: Callable[..., Any], where: str) -> None:
 
 
 def _typed_parameters(function: Callable[..., Any], where: str) -> dict[str, Any]:
+    """The type hint of each parameter. Raise if one is missing, or on *args or **kwargs."""
     hints = get_type_hints(function)
     if "return" not in hints:
         raise ComputeStrategyError(f"{where} needs a return type hint.")
@@ -150,6 +172,7 @@ def _typed_parameters(function: Callable[..., Any], where: str) -> dict[str, Any
 
 
 def _check_units(units: dict[str, str], parameters: dict[str, Any], where: str) -> None:
+    """Raise unless every parameter, and only those, has a known unit."""
     unknown = sorted(set(units) - set(parameters))
     if unknown:
         raise ComputeStrategyError(f"{where}: units given for unknown parameters {unknown}.")
@@ -166,6 +189,7 @@ def _check_units(units: dict[str, str], parameters: dict[str, Any], where: str) 
 
 
 def _align(parameters: dict[str, pd.DataFrame], where: str) -> tuple[list[str], pd.DataFrame]:
+    """The shared dimensions, and a table with one column per parameter indexed by them."""
     dims = None
     columns = {}
     for name, frame in parameters.items():
@@ -206,6 +230,7 @@ def _align(parameters: dict[str, pd.DataFrame], where: str) -> tuple[list[str], 
 
 
 def _check_values(result: Any, where: str) -> None:
+    """Raise unless a per-entry result is a non-empty dict of finite numbers."""
     if not isinstance(result, dict) or not result:
         raise ComputeStrategyError(f"{where} must return a non-empty dict of values.")
     for key, value in result.items():
@@ -220,6 +245,7 @@ def _check_values(result: Any, where: str) -> None:
 def _long_from_mapping(
     result: Any, index: pd.Index, dims: list[str], where: str
 ) -> pd.DataFrame:
+    """A whole_mapping result as a long table. Raise unless it covers every entry."""
     if not isinstance(result, dict) or not result:
         raise ComputeStrategyError(f"{where} must return a non-empty dict of Series.")
     frames = []
