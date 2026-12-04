@@ -1,4 +1,5 @@
 import re
+from typing import Any, Callable
 
 import pandas as pd
 import pytest
@@ -14,22 +15,27 @@ QUINTILES = ["1", "2", "3", "4", "5", "total"]
 
 
 @pytest.fixture
-def registry():
+def registry() -> StrategyRegistry:
+    """An empty registry, holding only identity."""
     return StrategyRegistry()
 
 
-def scalar(value):
+def scalar(value: float) -> pd.DataFrame:
+    """A parameter table with one value and no dimensions."""
     return pd.DataFrame({"value": [value]})
 
 
-def by_quintile(values):
+def by_quintile(values: list[float]) -> pd.DataFrame:
+    """A parameter table by wealth quintile, from quintile 1 on."""
     return pd.DataFrame({"wealth_quintile": QUINTILES[: len(values)], "value": values})
 
 
 # Registration
 
 
-def test_decorator_records_the_strategy(registry):
+def test_decorator_records_the_strategy(registry: StrategyRegistry) -> None:
+    """The decorator records the strategy's details and leaves the function callable."""
+
     @registry.compute_strategy(units={"share": "proportion", "mean": "g/day"})
     def two_values(share: float, mean: float) -> dict[str, float]:
         """Share and mean.
@@ -39,7 +45,7 @@ def test_decorator_records_the_strategy(registry):
         return {"share": share, "mean": mean}
 
     strategy = registry.get("two_values")
-    assert strategy.parameters == {"share": float, "mean": float}
+    assert strategy.parameters == ("share", "mean")
     assert strategy.units == {"share": "proportion", "mean": "g/day"}
     assert strategy.whole_mapping is False
     assert strategy.summary == "Share and mean."
@@ -47,7 +53,9 @@ def test_decorator_records_the_strategy(registry):
     assert two_values(0.5, 10.0) == {"share": 0.5, "mean": 10.0}
 
 
-def test_bare_decorator(registry):
+def test_bare_decorator(registry: StrategyRegistry) -> None:
+    """The decorator also works without parentheses."""
+
     @registry.compute_strategy
     def constant() -> dict[str, float]:
         """A fixed value."""
@@ -94,7 +102,13 @@ def star_kwargs(**amounts: float) -> dict:
         (strategies.identity, None, "already registered"),
     ],
 )
-def test_registration_rejects_bad_strategies(registry, function, units, message):
+def test_registration_rejects_bad_strategies(
+    registry: StrategyRegistry,
+    function: Callable[..., Any],
+    units: dict[str, str] | None,
+    message: str,
+) -> None:
+    """Registration fails with a message naming the problem, for each bad strategy."""
     with pytest.raises(ComputeStrategyError, match=re.escape(message)):
         registry.register(function, units=units)
 
@@ -102,12 +116,14 @@ def test_registration_rejects_bad_strategies(registry, function, units, message)
 # Lookup
 
 
-def test_unknown_name_lists_known_strategies(registry):
+def test_unknown_name_lists_known_strategies(registry: StrategyRegistry) -> None:
+    """Asking for an unknown strategy lists the ones that exist."""
     with pytest.raises(ComputeStrategyError, match="Known strategies: identity"):
         registry.get("triple")
 
 
-def test_get_registry_includes_compute_strategies_module():
+def test_get_registry_includes_compute_strategies_module() -> None:
+    """get_registry returns the shared registry that compute_strategies.py fills."""
     registry = get_registry()
     assert registry is get_registry()
     assert compute_strategies.compute_strategy == registry.compute_strategy
@@ -118,7 +134,9 @@ def test_get_registry_includes_compute_strategies_module():
 
 
 @pytest.fixture
-def consumer_registry(registry):
+def consumer_registry(registry: StrategyRegistry) -> StrategyRegistry:
+    """A registry with a per-entry strategy taking share, mean and sd."""
+
     @registry.compute_strategy(units={"share": "proportion", "mean": "g/day", "sd": "g/day"})
     def consumer_mean(share: float, mean: float, sd: float) -> dict[str, float]:
         """Mean among consumers, and the survey CV."""
@@ -127,7 +145,8 @@ def consumer_registry(registry):
     return registry
 
 
-def test_call_loops_over_quintiles(consumer_registry):
+def test_call_without_whole_mapping(consumer_registry: StrategyRegistry) -> None:
+    """Without whole_mapping, the strategy is called once per quintile with floats."""
     result = consumer_registry.call(
         "consumer_mean",
         {
@@ -142,7 +161,7 @@ def test_call_loops_over_quintiles(consumer_registry):
     assert q3.to_dict() == pytest.approx({"consumer_mean": 12.0, "cv": 0.5})
 
 
-def test_call_whole_mapping(registry):
+def test_call_whole_mapping(registry: StrategyRegistry) -> None:
     """A whole_mapping strategy is called once with every quintile as a Series, so it can
     use values across quintiles, which a per-entry strategy cannot."""
 
@@ -188,12 +207,17 @@ def test_call_whole_mapping(registry):
         ),
     ],
 )
-def test_call_rejects_bad_parameters(consumer_registry, parameters, message):
+def test_call_rejects_bad_parameters(
+    consumer_registry: StrategyRegistry, parameters: dict[str, pd.DataFrame], message: str
+) -> None:
+    """call fails, with a message naming the problem, for each kind of bad parameter table."""
     with pytest.raises(ComputeStrategyError, match=message):
         consumer_registry.call("consumer_mean", parameters)
 
 
-def test_strategy_returning_different_keys_fails(registry):
+def test_strategy_returning_different_keys_fails(registry: StrategyRegistry) -> None:
+    """A strategy that returns different value names for different entries fails."""
+
     @registry.compute_strategy(units={"amount": "ratio"})
     def flaky(amount: float) -> dict[str, float]:
         """Different keys for different entries."""
@@ -215,7 +239,11 @@ def test_strategy_returning_different_keys_fails(registry):
         ([1.0], "non-empty dict of values"),
     ],
 )
-def test_strategy_returning_bad_values_fails(registry, returned, message):
+def test_strategy_returning_bad_values_fails(
+    registry: StrategyRegistry, returned: Any, message: str
+) -> None:
+    """A per-entry strategy that returns anything but a dict of finite numbers fails."""
+
     @registry.compute_strategy(units={"amount": "ratio"})
     def broken(amount: float) -> dict[str, float]:
         """Returns a bad value."""
@@ -235,7 +263,13 @@ def test_strategy_returning_bad_values_fails(registry, returned, message):
         (lambda amount: {"share": amount * float("nan")}, "non-finite"),
     ],
 )
-def test_whole_mapping_returning_bad_values_fails(registry, returned, message):
+def test_whole_mapping_returning_bad_values_fails(
+    registry: StrategyRegistry,
+    returned: Callable[[pd.Series], Any],
+    message: str,
+) -> None:
+    """A whole_mapping strategy must return a finite Series for every entry of each value."""
+
     @registry.compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
     def broken(amount: pd.Series) -> dict[str, pd.Series]:
         """Returns a bad value."""
