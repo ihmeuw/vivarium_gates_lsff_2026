@@ -6,13 +6,14 @@ import pandas as pd
 from hypothesis import given
 from hypothesis import strategies as gen
 
-from lsff_utils.data_prep.strategies import StrategyRegistry
+from lsff_utils.data_prep.strategies import CONVERSIONS, call, compute_strategy, convert
 
 DIMENSIONS = ["wealth_quintile", "sex", "scenario"]
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
 positive_values = gen.floats(min_value=1e-3, max_value=1e6, allow_nan=False)
 
 DrawnTables = tuple[list[str], dict[str, pd.DataFrame]]
+CONSUMER_UNITS = {"share": "ratio", "mean": "g/day"}
 
 
 @gen.composite
@@ -54,7 +55,8 @@ def parameter_tables(
 def test_identity_returns_every_input_unchanged(drawn: DrawnTables) -> None:
     """identity returns every parameter's table unchanged, with any dimensions."""
     dimensions, tables = drawn
-    result = StrategyRegistry().call("identity", tables)
+    units = {name: "ratio" for name in tables}
+    result = call("identity", tables, units)
 
     assert list(result.columns) == [*dimensions, "value_name", "value"]
     assert len(result) == len(next(iter(tables.values()))) * len(tables)
@@ -72,16 +74,18 @@ def _sorted(frame: pd.DataFrame, dimensions: list[str]) -> pd.DataFrame:
     return frame.reset_index(drop=True)
 
 
-def _consumer_registry() -> StrategyRegistry:
-    """A registry with a per-entry strategy that divides mean by share."""
-    registry = StrategyRegistry()
+class ConsumerStrategies:
+    """A per-entry strategy that divides mean by share."""
 
-    @registry.compute_strategy(units={"share": "proportion", "mean": "g/day"})
-    def consumer_mean(share: float, mean: float) -> dict[str, float]:
+    @compute_strategy(units=CONSUMER_UNITS)
+    def consumer_mean(self, share: float, mean: float) -> dict[str, float]:
         """Mean among consumers, and the share."""
         return {"consumer_mean": mean / share, "share": share}
 
-    return registry
+
+def _consumer_mean(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Call consumer_mean from ConsumerStrategies."""
+    return call("consumer_mean", tables, CONSUMER_UNITS, strategies=ConsumerStrategies)
 
 
 @given(parameter_tables(["share", "mean"], values=positive_values), gen.randoms())
@@ -90,7 +94,6 @@ def test_result_does_not_depend_on_row_order(
 ) -> None:
     """Shuffling the rows and columns of the parameter tables does not change the result."""
     dimensions, tables = drawn
-    registry = _consumer_registry()
     shuffled = {
         name: table.sample(frac=1, random_state=random.randint(0, 2**31)).sample(
             frac=1, axis="columns", random_state=random.randint(0, 2**31)
@@ -98,8 +101,8 @@ def test_result_does_not_depend_on_row_order(
         for name, table in tables.items()
     }
 
-    first = registry.call("consumer_mean", tables)
-    second = registry.call("consumer_mean", shuffled)
+    first = _consumer_mean(tables)
+    second = _consumer_mean(shuffled)
     pd.testing.assert_frame_equal(first, second)
 
 
@@ -107,7 +110,7 @@ def test_result_does_not_depend_on_row_order(
 def test_each_entry_is_computed_from_its_own_row(drawn: DrawnTables) -> None:
     """Each entry's result is computed from that entry's values, not another entry's."""
     dimensions, tables = drawn
-    result = _consumer_registry().call("consumer_mean", tables)
+    result = _consumer_mean(tables)
 
     assert len(result) == 2 * len(tables["share"])
     merged = (
@@ -123,3 +126,16 @@ def test_each_entry_is_computed_from_its_own_row(drawn: DrawnTables) -> None:
     else:
         consumer = pd.concat([consumer.reset_index(drop=True), merged], axis=1)
     assert (consumer.value == consumer.value_mean / consumer.value_share).all()
+
+
+@given(
+    gen.sampled_from(sorted(CONVERSIONS)),
+    gen.lists(gen.floats(min_value=0, max_value=100), min_size=1, max_size=5),
+)
+def test_convert_multiplies_by_the_factor(pair: tuple[str, str], values: list[float]) -> None:
+    """Each conversion multiplies every value by its factor. The same unit is a no-op."""
+    given_unit, expected_unit = pair
+    converted = convert(pd.DataFrame({"value": values}), given_unit, expected_unit, "test")
+    assert converted.value.tolist() == [value * CONVERSIONS[pair] for value in values]
+    unchanged = convert(converted, expected_unit, expected_unit, "test")
+    pd.testing.assert_frame_equal(unchanged, converted)
