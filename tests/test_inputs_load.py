@@ -2,13 +2,13 @@ import pytest
 
 from lsff_utils.data_prep.inputs import SPEC, Arm, configured_arms
 from lsff_utils.data_prep.inputs.spec import DIMENSIONS, expand_spec
-from lsff_utils.data_prep.strategies import UNITS
-from tests.conftest import NIGERIA_WHEAT, edit, load, make_registry
+from lsff_utils.data_prep.strategies import UNITS, call
+from tests.conftest import NIGERIA_WHEAT, SampleStrategies, edit, load
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 
 
-def test_sample_inputs_load_into_tables_the_registry_accepts(inputs_dir):
+def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
     inputs = load(inputs_dir)
 
     arm = inputs[("nigeria", "wheat")]
@@ -22,12 +22,22 @@ def test_sample_inputs_load_into_tables_the_registry_accepts(inputs_dir):
     }
 
     consumption = arm["consumption"]
-    result = make_registry().call(consumption.compute_strategy, consumption.parameters)
+    result = call(
+        consumption.compute_strategy,
+        consumption.parameters,
+        consumption.units,
+        strategies=SampleStrategies,
+    )
     assert set(result.value_name) == {"share", "mean", "sd"}
     assert len(result) == 18
 
     concentration = arm["iron_baseline_concentration"]
-    result = make_registry().call(concentration.compute_strategy, concentration.parameters)
+    result = call(
+        concentration.compute_strategy,
+        concentration.parameters,
+        concentration.units,
+        strategies=SampleStrategies,
+    )
     assert result.value.tolist() == [40.0]
 
 
@@ -47,8 +57,8 @@ def test_arm_that_does_not_run_data_prep_is_ignored(inputs_dir):
 def test_unused_sources_are_not_checked(inputs_dir):
     edit(
         inputs_dir / "nigeria" / "wheat.yaml",
-        "    other_survey:\n      citation: Example survey, Table 4\n",
-        "    other_survey:\n      units: furlongs\n",
+        "      citation: Example survey, Table 4\n      value: 30.1\n      units: g/day\n",
+        "      value: 30.1\n      units: furlongs\n",
     )
     load(inputs_dir)
 

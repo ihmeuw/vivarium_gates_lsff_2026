@@ -9,6 +9,10 @@ from tests.conftest import NIGERIA_WHEAT, edit, line_of, load_error
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 
 WHEAT = "nigeria/wheat.yaml"
+NEEDS_ONE_KIND = (
+    "source 'assumed_all' needs exactly one of value, values, file, gates_foundation, lit, "
+    "hces, dhs"
+)
 CASES = []
 
 
@@ -122,7 +126,7 @@ def source_with_no_kind(inputs):
     return (
         WHEAT,
         line_of(path, "assumed_all:"),
-        "source 'assumed_all' needs exactly one of value, file, gates_foundation, lit, hces, dhs",
+        NEEDS_ONE_KIND,
     )
 
 
@@ -133,7 +137,7 @@ def source_with_two_kinds(inputs):
     return (
         WHEAT,
         line_of(path, "assumed_all:"),
-        "source 'assumed_all' needs exactly one of value, file, gates_foundation, lit, hces, dhs",
+        NEEDS_ONE_KIND,
     )
 
 
@@ -253,30 +257,79 @@ def yaml_for_unlisted_arm(inputs):
 @case
 def unknown_unit(inputs):
     path = inputs / WHEAT
-    edit(path, "      value: 1.0", "      units: furlongs\n      value: 1.0")
+    edit(path, "      units: proportion", "      units: furlongs")
     return WHEAT, line_of(path, "assumed_all:"), "unknown unit 'furlongs'"
+
+
+@case
+def missing_units(inputs):
+    path = inputs / WHEAT
+    edit(path, "      units: proportion\n", "")
+    return WHEAT, line_of(path, "assumed_all:"), "source 'assumed_all' is missing 'units'"
+
+
+@case
+def named_value_missing_units(inputs):
+    path = inputs / WHEAT
+    edit(path, '          units: "%"\n', "")
+    return (
+        WHEAT,
+        line_of(path, "        share:"),
+        "value 'share' of source 'nfcms_2021' is missing 'units'",
+    )
+
+
+@case
+def units_on_a_named_set(inputs):
+    path = inputs / WHEAT
+    edit(path, "      values:\n", "      units: g/day\n      values:\n")
+    return (
+        WHEAT,
+        line_of(path, "      units: g/day"),
+        "'units' of source 'nfcms_2021' goes under each of its values",
+    )
+
+
+@case
+def named_value_with_unknown_field(inputs):
+    path = inputs / WHEAT
+    edit(path, '          units: "%"', '          units: "%"\n          note: rounded')
+    return (
+        WHEAT,
+        line_of(path, "note: rounded"),
+        "unknown field 'note' in value 'share' of source 'nfcms_2021'",
+    )
 
 
 @case
 def unit_that_cannot_convert(inputs):
     path = inputs / WHEAT
-    edit(path, 'units: {share: "%"}', 'units: {share: "%", mean: "%"}')
+    edit(path, '          units: "%"', "          units: g/day")
     return (
         WHEAT,
-        line_of(path, "nfcms_2021:"),
-        "gives 'mean' in %, but compute strategy 'consumer_cv' expects g/day for parameter 'mean'",
+        line_of(path, "        share:"),
+        "gives 'share' in g/day, but compute strategy 'consumer_cv' expects proportion for "
+        "parameter 'share'",
     )
 
 
 @case
-def units_mapping_names_missing_value(inputs):
+def identity_value_in_another_unit(inputs):
     path = inputs / WHEAT
-    edit(path, 'units: {share: "%"}', 'units: {share: "%", median: "%"}')
+    edit(path, "      units: proportion", '      units: "%"')
     return (
         WHEAT,
-        line_of(path, "nfcms_2021:"),
-        "units names 'median', which source 'nfcms_2021' does not have",
+        line_of(path, "assumed_all:"),
+        "data need 'fortifiability' uses identity, which does not convert units, so it must "
+        "be given in proportion",
     )
+
+
+@case
+def percent_out_of_range_after_conversion(inputs):
+    path = inputs / WHEAT
+    edit(path, "share:\n          value: {1: 19.1,", "share:\n          value: {1: 119.1,")
+    return WHEAT, line_of(path, "        share:"), "out of range for proportion"
 
 
 @case

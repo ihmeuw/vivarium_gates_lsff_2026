@@ -1,8 +1,8 @@
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.inputs.resolve import convert_units, resolve_file, resolve_value
-from tests.conftest import edit, load
+from lsff_utils.data_prep.inputs.resolve import resolve_file, resolve_value
+from tests.conftest import load
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 
@@ -64,25 +64,17 @@ def test_file_labels_are_read_as_strings(tmp_path):
     assert male_two.value.item() == 24.8
 
 
-def test_percent_converts_to_proportion():
-    table = pd.DataFrame({"value": [19.1]})
-    assert convert_units(table, "%", "proportion")["value"].tolist() == pytest.approx([0.191])
-
-
-def test_no_units_passes_through_unchanged():
-    table = pd.DataFrame({"value": [16.1]})
-    assert convert_units(table, None, "g/day")["value"].tolist() == [16.1]
-
-
-def test_loaded_need_uses_dotted_parameters_and_per_value_units(inputs_dir):
+def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
+    """The loader does not convert units. It passes each value's unit on to `call`."""
     consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption"]
     assert consumption.compute_strategy == "consumer_cv"
     assert set(consumption.parameters) == {"share", "mean", "survey_sd"}
+    assert consumption.units == {"share": "%", "mean": "g/day", "survey_sd": "g/day"}
 
     share = as_dict(consumption.parameters["share"], "wealth_quintile")
     mean = as_dict(consumption.parameters["mean"], "wealth_quintile")
     survey_sd = as_dict(consumption.parameters["survey_sd"], "wealth_quintile")
-    assert share["1"] == pytest.approx(0.191)
+    assert share["1"] == 19.1
     assert mean["1"] == 16.1
     assert survey_sd["total"] == 32.44
 
@@ -98,11 +90,7 @@ def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
     assert len(mean) == 4
 
 
-def test_identity_uses_the_spec_unit(inputs_dir):
-    edit(
-        inputs_dir / "global.yaml",
-        "      value: 2.08",
-        "      units: g/dL\n      value: 0.208",
-    )
+def test_identity_value_in_the_spec_unit_loads(inputs_dir):
     hb = load(inputs_dir)[("nigeria", "wheat")]["wheat_hb_effect"]
-    assert hb.parameters["value"]["value"].tolist() == pytest.approx([2.08])
+    assert hb.parameters["value"]["value"].tolist() == [2.08]
+    assert hb.units == {"value": "g/L"}

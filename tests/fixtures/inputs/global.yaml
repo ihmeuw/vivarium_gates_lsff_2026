@@ -9,3 +9,4 @@ wheat_hb_effect:
     meta_analysis:
       citation: Fortification effect meta-analysis, Table 2
       value: 2.08
+      units: g/L

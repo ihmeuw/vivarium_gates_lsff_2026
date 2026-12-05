@@ -15,7 +15,8 @@ from lsff_utils.data_prep.inputs.spec import (
     names_for_arm,
 )
 
-SOURCE_KINDS = ("value", "file", "gates_foundation", "lit", "hces", "dhs")
+SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
+VALUE_KINDS = ("value", "file")
 UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
 _LEVEL_FILES = {
     "arm": "an arm's <location>/<vehicle>.yaml",
@@ -111,11 +112,6 @@ def _is_mapping_of_mappings(value: Any) -> bool:
     )
 
 
-def _is_units(value: Any) -> bool:
-    """Whether a value is a unit string or a mapping of value name to unit."""
-    return isinstance(value, str) or _is_string_mapping(value)
-
-
 FieldTypes = dict[str, tuple[Callable[[Any], bool], str] | None]
 
 _NEED_TYPES: FieldTypes = {
@@ -130,9 +126,16 @@ _NEED_TYPES: FieldTypes = {
 _SOURCE_TYPES: FieldTypes = {
     "citation": (_is_string, "a string"),
     "year": (_is_number_or_string, "a number or a string"),
-    "units": (_is_units, "a string or a mapping of value name to unit"),
+    "units": (_is_string, "a string"),
     **{kind: None for kind in SOURCE_KINDS},
+    "values": (_is_mapping_of_mappings, "a mapping of value name to its value and units"),
     "file": (_is_string, "a string"),
+}
+
+_NAMED_VALUE_TYPES: FieldTypes = {
+    "value": None,
+    "file": (_is_string, "a string"),
+    "units": (_is_string, "a string"),
 }
 
 
@@ -163,7 +166,7 @@ def _check_fields(
 
 
 def check_source(source: Source, display_path: str) -> list[Problem]:
-    """Field, type and kind problems of one source. Only used sources are checked."""
+    """Field, type, kind and units problems of one source. Only used sources are checked."""
     owner = f"source '{source.name}'"
     problems = _check_fields(
         display_path, source.fields, source.line, owner, _SOURCE_TYPES, ("citation",)
@@ -175,6 +178,32 @@ def check_source(source: Source, display_path: str) -> list[Problem]:
     elif kinds[0] in UNSUPPORTED_KINDS:
         message = f"'{kinds[0]}' sources are not supported yet"
         problems.append(Problem(display_path, source.line, message))
+    elif kinds[0] in VALUE_KINDS and "units" not in source.fields:
+        problems.append(Problem(display_path, source.line, f"{owner} is missing 'units'"))
+    elif kinds[0] == "values":
+        problems.extend(_named_value_problems(source, display_path))
+    return problems
+
+
+def _named_value_problems(source: Source, display_path: str) -> list[Problem]:
+    """Problems with the entries under a source's `values`, which each need their units."""
+    if "units" in source.fields:
+        line = key_line(source.fields, "units", source.line)
+        message = f"'units' of source '{source.name}' goes under each of its values"
+        return [Problem(display_path, line, message)]
+    values = source.fields["values"]
+    if not _is_mapping_of_mappings(values):
+        return []
+    problems = []
+    for value_name, entry in values.items():
+        line = key_line(values, value_name, source.line)
+        owner = f"value '{value_name}' of source '{source.name}'"
+        problems.extend(
+            _check_fields(display_path, entry, line, owner, _NAMED_VALUE_TYPES, ("units",))
+        )
+        if sum(kind in entry for kind in VALUE_KINDS) != 1:
+            message = f"{owner} needs exactly one of {', '.join(VALUE_KINDS)}"
+            problems.append(Problem(display_path, line, message))
     return problems
 
 

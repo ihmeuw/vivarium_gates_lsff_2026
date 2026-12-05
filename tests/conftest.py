@@ -4,7 +4,7 @@ import shutil
 import pytest
 
 from lsff_utils.data_prep.inputs import Arm, DataNeedSpec, InputError, load_inputs
-from lsff_utils.data_prep.strategies import StrategyRegistry
+from lsff_utils.data_prep.strategies import compute_strategy
 
 SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
 NIGERIA_WHEAT = Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))
@@ -66,13 +66,15 @@ TEST_SPEC = [
 ]
 
 
-def make_registry():
-    registry = StrategyRegistry()
+class SampleStrategies:
+    """The strategies the sample inputs use."""
 
-    @registry.compute_strategy(
-        units={"share": "proportion", "mean": "g/day", "survey_sd": "g/day"}
-    )
-    def consumer_cv(share: float, mean: float, survey_sd: float) -> dict[str, float]:
+    def identity(self, **values: float) -> dict[str, float]:
+        """Return each parameter unchanged."""
+        return dict(values)
+
+    @compute_strategy(units={"share": "proportion", "mean": "g/day", "survey_sd": "g/day"})
+    def consumer_cv(self, share: float, mean: float, survey_sd: float) -> dict[str, float]:
         """Give consumers the survey CV, then return share, mean and the SD over all women."""
         cv = survey_sd / mean
         consumer_mean = mean / share
@@ -80,13 +82,6 @@ def make_registry():
             share * (cv * consumer_mean) ** 2 + share * (1 - share) * consumer_mean**2
         ) ** 0.5
         return {"share": share, "mean": mean, "sd": sd}
-
-    return registry
-
-
-@pytest.fixture
-def test_registry():
-    return make_registry()
 
 
 @pytest.fixture
@@ -98,7 +93,7 @@ def inputs_dir(tmp_path):
 
 
 def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
-    return load_inputs(inputs_dir, list(arms), spec=TEST_SPEC, registry=make_registry())
+    return load_inputs(inputs_dir, list(arms), spec=TEST_SPEC, strategies=SampleStrategies)
 
 
 def load_error(inputs_dir, arms=(NIGERIA_WHEAT,)):

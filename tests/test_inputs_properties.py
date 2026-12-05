@@ -11,14 +11,12 @@ from hypothesis import given, settings
 from hypothesis import strategies as gen
 
 from lsff_utils.data_prep.inputs import InputError
-from lsff_utils.data_prep.inputs.resolve import broadcast, convert_units, resolve_value
-from lsff_utils.data_prep.strategies import UNITS
+from lsff_utils.data_prep.inputs.resolve import broadcast, resolve_value
 from tests.conftest import SAMPLE_INPUTS, load
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 
 QUINTILES = ["1", "2", "3", "4", "5", "total"]
-FACTORS = {("%", "proportion"): 0.01, ("ppm", "mcg/g"): 1.0, ("g/dL", "g/L"): 10.0}
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
 proportions = gen.floats(min_value=0, max_value=1, allow_nan=False)
 labels = gen.text(alphabet="abcdefgh_", min_size=1, max_size=8)
@@ -35,23 +33,6 @@ class SampleCopy:
 
     def __exit__(self, *exc):
         self._directory.cleanup()
-
-
-def table(values):
-    return pd.DataFrame({"value": values})
-
-
-@given(finite_values, gen.sampled_from(sorted(FACTORS)))
-def test_known_units_convert_by_their_factor(value, units):
-    given_unit, expected_unit = units
-    converted = convert_units(table([value]), given_unit, expected_unit)
-    assert converted["value"].tolist() == pytest.approx([value * FACTORS[units]])
-
-
-@given(finite_values, gen.sampled_from(sorted(UNITS)), gen.booleans())
-def test_expected_unit_passes_through(value, unit, unit_written):
-    converted = convert_units(table([value]), unit if unit_written else None, unit)
-    assert converted["value"].tolist() == [value]
 
 
 @gen.composite

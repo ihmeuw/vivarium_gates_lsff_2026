@@ -1,4 +1,4 @@
-"""Resolve a data need's parameters into long tables the strategy registry accepts."""
+"""Resolve a data need's parameters into long tables, with their units, for `call`."""
 
 import dataclasses
 import math
@@ -9,20 +9,27 @@ from typing import Any, Sequence
 import pandas as pd
 
 from lsff_utils.data_prep.inputs.errors import Problem
-from lsff_utils.data_prep.inputs.model import DataNeed, Source, check_source, is_number
+from lsff_utils.data_prep.inputs.model import (
+    DataNeed,
+    Source,
+    check_source,
+    is_number,
+    key_line,
+)
 from lsff_utils.data_prep.inputs.spec import DATA_DIR, DIMENSIONS, Arm, arm_file
 from lsff_utils.data_prep.strategies import (
-    UNITS,
+    IDENTITY,
+    KNOWN_UNITS,
     VALUE,
     ComputeStrategyError,
-    StrategyRegistry,
+    Strategy,
+    convert,
+    converts,
+    get_strategy,
 )
 
 QUINTILES = ("1", "2", "3", "4", "5", "total")
 SEXES = ("female", "male")
-CONVERSIONS = {("%", "proportion"): 0.01, ("ppm", "mcg/g"): 1.0, ("g/dL", "g/L"): 10.0}
-KNOWN_UNITS = UNITS | {given for given, _ in CONVERSIONS}
-NON_NEGATIVE_UNITS = ("g/day", "mcg/g")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -35,6 +42,8 @@ class ResolvedNeed:
     """The name of the compute strategy to call."""
     parameters: dict[str, pd.DataFrame]
     """Each parameter as a long table of dimension columns and `value`, broadcast."""
+    units: dict[str, str]
+    """The unit each parameter is given in, from the YAML. `call` converts them."""
     path: str
     """The file the data need is in, relative to the inputs directory."""
     line: int
@@ -57,18 +66,6 @@ def _dimension_sets(scenarios: Sequence[str]) -> list[tuple[str, tuple[str, ...]
         ("sex", SEXES),
         ("scenario", tuple(str(scenario) for scenario in scenarios)),
     ]
-
-
-def is_named_set(value: Any, scenarios: Sequence[str]) -> bool:
-    """Whether a `value` mapping is a named set: none of its keys are dimension labels."""
-    if not isinstance(value, Mapping) or not value:
-        return False
-    labels = {
-        label
-        for _, dimension_labels in _dimension_sets(scenarios)
-        for label in dimension_labels
-    }
-    return not any(str(key) in labels for key in value)
 
 
 def _as_number(value: Any) -> float:
@@ -146,37 +143,6 @@ def resolve_file(inputs_dir: pathlib.Path, relative_path: str) -> pd.DataFrame:
     return table.reset_index(drop=True)
 
 
-def convert_units(table: pd.DataFrame, given: str | None, expected: str) -> pd.DataFrame:
-    """The table in the expected unit. Does not range-check."""
-    converted = table.copy()
-    if given is None or given == expected:
-        return converted
-    if (given, expected) in CONVERSIONS:
-        converted[VALUE] = converted[VALUE] * CONVERSIONS[(given, expected)]
-        return converted
-    if given not in KNOWN_UNITS:
-        raise ValueError(f"unknown unit '{given}'")
-    raise ValueError(f"cannot convert {given} to {expected}")
-
-
-def check_range(table: pd.DataFrame, unit: str) -> None:
-    """Raise if values fall outside the unit's range."""
-    values = table[VALUE]
-    if unit == "proportion":
-        bad = values[(values < 0) | (values > 1)]
-        allowed = "0 to 1"
-    elif unit in NON_NEGATIVE_UNITS:
-        bad = values[values < 0]
-        allowed = "0 or more"
-    else:
-        return
-    if not bad.empty:
-        raise ValueError(
-            f"values {sorted(float(value) for value in bad)} are out of range for {unit} "
-            f"({allowed})"
-        )
-
-
 def _dimensions_of(table: pd.DataFrame) -> list[str]:
     """The table's dimension columns, which are all columns but `value`."""
     return [column for column in table.columns if column != VALUE]
@@ -233,48 +199,14 @@ class _NeedResolver:
         """Check a source the first time it is used, and return whether it is valid."""
         if source.name not in self.source_ok:
             source_problems = check_source(source, self.need.path)
-            if not source_problems:
-                source_problems = self._unit_problems(source)
             self.problems.extend(source_problems)
             self.source_ok[source.name] = not source_problems
         return self.source_ok[source.name]
 
-    def _unit_problems(self, source: Source) -> list[Problem]:
-        """Unknown units, and units given for value names the source does not have."""
-        units = source.fields.get("units")
-        if units is None:
-            return []
-        named = self._named_values(source)
-        given_units = [units] if isinstance(units, str) else list(units.values())
-        problems = [
-            Problem(self.need.path, source.line, f"unknown unit '{unit}'")
-            for unit in given_units
-            if unit not in KNOWN_UNITS
-        ]
-        if isinstance(units, Mapping):
-            problems.extend(
-                Problem(
-                    self.need.path,
-                    source.line,
-                    f"units names '{value_name}', which source '{source.name}' does not "
-                    "have",
-                )
-                for value_name in map(str, units)
-                if value_name not in named
-            )
-        return problems
-
-    def _named_values(self, source: Source) -> list[str]:
-        """The value names of a named set source, or an empty list for any other source."""
-        value: Any = source.fields.get("value")
-        if is_named_set(value, self.scenarios):
-            return [str(key) for key in value]
-        return []
-
     def resolve_parameter(
-        self, parameter: str, reference: str, strategy_name: str, expected_unit: str | None
-    ) -> pd.DataFrame | None:
-        """Follow a parameter to its source and return its table, or None on a problem."""
+        self, parameter: str, reference: str, strategy: Strategy
+    ) -> tuple[pd.DataFrame, str] | None:
+        """Follow a parameter to its source, and return its table and unit, or None."""
         line = self.need.parameter_line(parameter)
         source_name, dot, value_name = reference.partition(".")
         source = self.need.sources.get(source_name)
@@ -287,59 +219,43 @@ class _NeedResolver:
         if not self.check_source(source):
             return None
 
-        named_values = self._named_values(source)
-        raw_value: Any = source.fields.get("value")
-        if named_values:
+        named_values = source.fields.get("values")
+        if named_values is not None:
+            names = [str(key) for key in named_values]
             if not dot:
-                example = parameter if parameter in named_values else named_values[0]
+                example = parameter if parameter in names else names[0]
                 self.problem(
                     line,
                     f"parameter '{parameter}' names the named set '{source_name}'; name one "
                     f"of its values, such as '{source_name}.{example}'",
                 )
                 return None
-            if value_name not in named_values:
+            if value_name not in names:
                 self.problem(line, f"source '{source_name}' has no value '{value_name}'")
                 return None
-            raw_value = {str(key): entry for key, entry in raw_value.items()}[value_name]
+            key = next(key for key in named_values if str(key) == value_name)
+            fields, fields_line = named_values[key], key_line(named_values, key, source.line)
         elif dot:
             self.problem(line, f"source '{source_name}' has no named values")
             return None
+        else:
+            fields, fields_line = source.fields, source.line
 
         try:
-            if "file" in source.fields:
-                table = resolve_file(self.inputs_dir, source.fields["file"])
+            if "file" in fields:
+                table = resolve_file(self.inputs_dir, fields["file"])
             else:
-                table = resolve_value(raw_value, self.scenarios)
+                table = resolve_value(fields["value"], self.scenarios)
         except ValueError as error:
-            self.problem(source.line, f"source '{source_name}': {error}")
+            self.problem(fields_line, f"source '{source_name}': {error}")
             return None
 
-        if expected_unit is not None:
-            units = source.fields.get("units")
-            given = units if isinstance(units, str) else None
-            if isinstance(units, Mapping) and dot:
-                given = {str(key): unit for key, unit in units.items()}.get(value_name)
-            if given is not None and given != expected_unit:
-                if (given, expected_unit) not in CONVERSIONS:
-                    what = value_name if dot else source_name
-                    expecter = (
-                        f"compute strategy '{strategy_name}'"
-                        if strategy_name != "identity"
-                        else f"data need '{self.need.name}'"
-                    )
-                    self.problem(
-                        source.line,
-                        f"source '{source_name}' gives '{what}' in {given}, but {expecter} "
-                        f"expects {expected_unit} for parameter '{parameter}'",
-                    )
-                    return None
-            try:
-                table = convert_units(table, given, expected_unit)
-                check_range(table, expected_unit)
-            except ValueError as error:
-                self.problem(source.line, f"source '{source_name}': {error}")
-                return None
+        unit = str(fields["units"])
+        what = value_name if dot else source_name
+        if not self._unit_ok(
+            table, unit, parameter, strategy, source_name, what, fields_line
+        ):
+            return None
 
         disallowed = [
             dimension
@@ -350,50 +266,89 @@ class _NeedResolver:
             self.problem(line, f"'{self.need.name}' does not vary by {dimension}")
         if disallowed:
             return None
-        return table
+        return table, unit
+
+    def _unit_ok(
+        self,
+        table: pd.DataFrame,
+        unit: str,
+        parameter: str,
+        strategy: Strategy,
+        source_name: str,
+        what: str,
+        line: int,
+    ) -> bool:
+        """Whether the unit is known, converts to the strategy's unit, and fits its range."""
+        if unit not in KNOWN_UNITS:
+            self.problem(line, f"source '{source_name}': unknown unit '{unit}'")
+            return False
+        if strategy.name == IDENTITY:
+            target = self.need.spec.values.get(parameter)
+            if target is not None and unit != target:
+                self.problem(
+                    line,
+                    f"source '{source_name}' gives '{what}' in {unit}, but data need "
+                    f"'{self.need.name}' uses identity, which does not convert units, so it "
+                    f"must be given in {target}",
+                )
+                return False
+        else:
+            target = strategy.units.get(parameter)
+            if target is not None and not converts(unit, target):
+                self.problem(
+                    line,
+                    f"source '{source_name}' gives '{what}' in {unit}, but compute strategy "
+                    f"'{strategy.name}' expects {target} for parameter '{parameter}'",
+                )
+                return False
+        if target is None:
+            return True
+        try:
+            convert(table, unit, target, f"source '{source_name}'")
+        except ComputeStrategyError as error:
+            self.problem(line, str(error))
+            return False
+        return True
 
 
 def resolve_need(
     need: DataNeed,
-    registry: StrategyRegistry,
+    strategies: type | None,
     inputs_dir: pathlib.Path,
     scenarios: tuple[str, ...],
 ) -> tuple[ResolvedNeed | None, list[Problem]]:
-    """Resolve, convert, check and broadcast a data need's parameters."""
+    """Resolve, check and broadcast a data need's parameters, keeping their units."""
     resolver = _NeedResolver(need, inputs_dir, scenarios)
     strategy_name = need.compute_strategy
     strategy_line = need.field_line("compute_strategy")
     parameters_line = need.field_line("parameters")
     try:
-        strategy = registry.get(strategy_name)
+        strategy = get_strategy(strategy_name, strategies)
     except ComputeStrategyError:
         resolver.problem(strategy_line, f"unknown compute strategy '{strategy_name}'")
         return None, resolver.problems
 
-    if strategy.any_parameters:
-        expected_units = dict(need.spec.values)
-        if set(need.parameters) != set(expected_units):
+    if strategy.name == IDENTITY:
+        value_names = sorted(need.spec.values)
+        if sorted(need.parameters) != value_names:
             resolver.problem(
                 parameters_line,
                 f"identity parameters must be the value names of '{need.name}': "
-                f"{sorted(expected_units)}, got {sorted(need.parameters)}",
+                f"{value_names}, got {sorted(need.parameters)}",
             )
-    else:
-        expected_units = dict(strategy.units)
-        if set(need.parameters) != set(strategy.parameters):
-            resolver.problem(
-                parameters_line,
-                f"compute strategy '{strategy_name}' takes parameters "
-                f"{sorted(strategy.parameters)}, got {sorted(need.parameters)}",
-            )
+    elif set(need.parameters) != set(strategy.parameters):
+        resolver.problem(
+            parameters_line,
+            f"compute strategy '{strategy_name}' takes parameters "
+            f"{sorted(strategy.parameters)}, got {sorted(need.parameters)}",
+        )
 
     tables = {}
+    units = {}
     for parameter, reference in need.parameters.items():
-        table = resolver.resolve_parameter(
-            parameter, reference, strategy_name, expected_units.get(parameter)
-        )
-        if table is not None:
-            tables[parameter] = table
+        resolved = resolver.resolve_parameter(parameter, reference, strategy)
+        if resolved is not None:
+            tables[parameter], units[parameter] = resolved
     if resolver.problems:
         return None, resolver.problems
     if not tables:
@@ -406,14 +361,14 @@ def resolve_need(
         resolver.problem(need.parameter_line(error.parameter), str(error))
         return None, resolver.problems
     return (
-        ResolvedNeed(need.name, strategy_name, tables, need.path, need.line),
+        ResolvedNeed(need.name, strategy_name, tables, units, need.path, need.line),
         resolver.problems,
     )
 
 
 def resolve_needs(
     parsed: dict[str, dict[str, DataNeed]],
-    registry: StrategyRegistry,
+    strategies: type | None,
     inputs_dir: pathlib.Path,
     arms: Sequence[Arm],
 ) -> tuple[dict[str, dict[str, ResolvedNeed]], list[Problem]]:
@@ -425,7 +380,9 @@ def resolve_needs(
         scenarios = scenarios_by_file.get(display_path, ())
         resolved[display_path] = {}
         for name, need in needs.items():
-            resolved_need, need_problems = resolve_need(need, registry, inputs_dir, scenarios)
+            resolved_need, need_problems = resolve_need(
+                need, strategies, inputs_dir, scenarios
+            )
             problems.extend(need_problems)
             if resolved_need is not None:
                 resolved[display_path][name] = resolved_need
