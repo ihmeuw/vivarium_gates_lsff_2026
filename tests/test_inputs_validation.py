@@ -3,8 +3,7 @@ point: the file, the line (None when it is not checked) and a fragment of the me
 
 import pytest
 
-from lsff_utils.data_prep.inputs import Arm
-from tests.conftest import NIGERIA_WHEAT, edit, line_of, load_error
+from tests.conftest import edit, line_of, load_error
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 
@@ -245,12 +244,6 @@ def missing_arm_file(inputs):
     return WHEAT, 1, "does not exist; it is required for arm nigeria wheat"
 
 
-@case
-def yaml_for_unlisted_arm(inputs):
-    (inputs / "nigeria" / "maize.yaml").write_text("")
-    return "nigeria/maize.yaml", 1, "is not the file of any configured arm"
-
-
 # Units and values
 
 
@@ -455,17 +448,31 @@ def test_bad_inputs_report_file_line_and_fix(inputs_dir, break_inputs):
     assert any(problem.startswith(location) for problem in matching), message
 
 
-def test_every_problem_is_reported_at_once(inputs_dir):
+def test_every_problem_of_a_stage_is_reported_at_once(inputs_dir):
+    edit(
+        inputs_dir / WHEAT, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv"
+    )
+    edit(inputs_dir / "global.yaml", "wheat_hb_effect:", "wheat_hb_efect:")
+    message = load_error(inputs_dir)
+    assert "unknown compute strategy 'consumer_cvv'" in message
+    assert "unknown data need 'wheat_hb_efect'" in message
+
+
+def test_a_later_stage_does_not_run_after_a_stage_fails(inputs_dir):
     path = inputs_dir / WHEAT
     edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
     edit(path, "      value: 1.0", "      value: 1.2")
     message = load_error(inputs_dir)
     assert "unknown compute strategy 'consumer_cvv'" in message
-    assert "out of range for proportion" in message
+    assert "out of range" not in message
 
 
-def test_rice_arm_switched_off_still_needs_no_file(inputs_dir):
-    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
-    (inputs_dir / "nigeria" / "maize.yaml").write_text("")
-    message = load_error(inputs_dir, arms=(NIGERIA_WHEAT, rice))
-    assert "rice" not in message
+def test_a_data_need_with_a_bad_field_is_not_also_reported_missing(inputs_dir):
+    edit(
+        inputs_dir / WHEAT,
+        "  reason: All wheat flour in Nigeria is industrially milled\n",
+        "",
+    )
+    message = load_error(inputs_dir)
+    assert "data need 'fortifiability' is missing 'reason'" in message
+    assert "missing data need 'fortifiability'" not in message

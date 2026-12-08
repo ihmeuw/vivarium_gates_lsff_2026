@@ -7,7 +7,7 @@ from typing import Any, Sequence
 import yaml
 
 from lsff_utils.data_prep.inputs import spec
-from lsff_utils.data_prep.inputs.errors import Problem
+from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.spec import Arm
 
 
@@ -92,23 +92,14 @@ def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
     return files
 
 
-def read_files(
-    inputs_dir: pathlib.Path, arms: Sequence[Arm]
-) -> tuple[dict[str, Any], list[Problem]]:
-    """Read the active arms' inputs files by path, and report missing and stray files."""
-    found = sorted(
-        path.relative_to(inputs_dir).as_posix() for path in inputs_dir.rglob("*.yaml")
-    )
-    allowed = _list_arm_files(arms)
-    problems = [
-        Problem(display_path, 1, f"{display_path} is not the file of any configured arm")
-        for display_path in found
-        if display_path not in allowed and not display_path.startswith(f"{spec.DATA_DIR}/")
-    ]
+def read_files(inputs_dir: pathlib.Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
+    """Read the active arms' inputs files by path.
 
-    active_arms = [arm for arm in arms if arm.is_active()]
+    Raise one InputError with every missing arm file and every file that is not valid YAML.
+    """
     arm_for_file = {spec.get_arm_file(arm.location, arm.vehicle): arm for arm in active_arms}
     inputs_files: dict[str, Any] = {}
+    problems: list[Problem] = []
     for display_path in sorted(_list_arm_files(active_arms)):
         path = inputs_dir / display_path
         if not path.is_file():
@@ -122,8 +113,8 @@ def read_files(
                 )
                 problems.append(Problem(display_path, 1, message))
             continue
-        inputs_file, read_problems = read_yaml(path, display_path)
+        inputs_files[display_path], read_problems = read_yaml(path, display_path)
         problems.extend(read_problems)
-        if not read_problems:
-            inputs_files[display_path] = inputs_file
-    return inputs_files, problems
+    if problems:
+        raise InputError(problems)
+    return inputs_files

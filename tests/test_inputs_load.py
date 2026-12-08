@@ -49,6 +49,13 @@ def test_arm_that_does_not_run_data_prep_is_ignored(inputs_dir):
     assert ("nigeria", "rice") not in inputs
 
 
+def test_inactive_arm_needs_no_file(inputs_dir):
+    assert not (inputs_dir / "nigeria" / "rice.yaml").exists()
+    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
+    inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
+    assert ("nigeria", "rice") not in inputs
+
+
 def test_unused_sources_are_not_checked(inputs_dir):
     edit(
         inputs_dir / "nigeria" / "wheat.yaml",

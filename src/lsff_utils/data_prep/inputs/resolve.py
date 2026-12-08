@@ -10,7 +10,7 @@ import pandas as pd
 
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import model, spec
-from lsff_utils.data_prep.inputs.errors import Problem
+from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.model import DataNeed, Source
 from lsff_utils.data_prep.inputs.spec import Arm
 from lsff_utils.data_prep.strategies import ComputeStrategyError, Strategy
@@ -357,8 +357,12 @@ def resolve_needs(
     strategies_by_name: dict[str, Strategy],
     inputs_dir: pathlib.Path,
     arms: Sequence[Arm],
-) -> tuple[dict[str, dict[str, ResolvedNeed]], list[Problem]]:
-    """Resolve each data need once, in its own file, by file and then name."""
+) -> dict[str, dict[str, ResolvedNeed]]:
+    """Resolve each data need once, in its own file, by file and then name.
+
+    Raise one InputError with every problem in the sources, files, units, ranges and
+    dimensions of the data needs.
+    """
     scenarios_by_file = {
         spec.get_arm_file(arm.location, arm.vehicle): arm.scenarios for arm in arms
     }
@@ -374,4 +378,6 @@ def resolve_needs(
             problems.extend(need_problems)
             if resolved_need is not None:
                 resolved[display_path][name] = resolved_need
-    return resolved, problems
+    if problems:
+        raise InputError(problems)
+    return resolved

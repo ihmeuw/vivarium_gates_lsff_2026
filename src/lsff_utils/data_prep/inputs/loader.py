@@ -6,8 +6,6 @@ from typing import Sequence
 
 from lsff_utils import config_utils
 from lsff_utils.data_prep.inputs import model, reader, resolve, spec
-from lsff_utils.data_prep.inputs.errors import InputError, Problem
-from lsff_utils.data_prep.inputs.model import DataNeed
 from lsff_utils.data_prep.inputs.resolve import ResolvedNeed
 from lsff_utils.data_prep.inputs.spec import Arm
 from lsff_utils.data_prep.strategies import StrategyRegistry
@@ -16,32 +14,26 @@ ArmInputs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 
 
 def load_inputs(inputs_dir: pathlib.Path) -> ArmInputs:
-    """Each configured arm's resolved data needs. Raise one InputError with all problems."""
-    arms = get_configured_arms()
+    """Each active arm's resolved data needs.
+
+    Loading runs in three stages: read the files, parse them, then resolve the data needs.
+    Each stage checks everything it covers, and raises one InputError with all of its
+    problems before the next stage starts.
+    """
+    active_arms = [arm for arm in get_configured_arms() if arm.is_active()]
     registry = StrategyRegistry()
-    active_arms = [arm for arm in arms if arm.is_active()]
 
-    inputs_files, problems = reader.read_files(inputs_dir, arms)
-    parsed, parse_problems = model.parse_files(inputs_files, active_arms, registry.strategies)
-    resolved, resolve_problems = resolve.resolve_needs(
-        parsed, registry.strategies, inputs_dir, active_arms
-    )
-    arm_inputs_by_arm, missing_problems = _build_arm_inputs(active_arms, parsed, resolved)
-
-    problems += parse_problems + resolve_problems + missing_problems
-    if problems:
-        raise InputError(problems)
-    return arm_inputs_by_arm
+    inputs_files = reader.read_files(inputs_dir, active_arms)
+    parsed = model.parse_files(inputs_files, active_arms, registry.strategies)
+    resolved = resolve.resolve_needs(parsed, registry.strategies, inputs_dir, active_arms)
+    return _build_arm_inputs(active_arms, resolved)
 
 
 def _build_arm_inputs(
-    arms: Sequence[Arm],
-    parsed: dict[str, dict[str, DataNeed]],
-    resolved: dict[str, dict[str, ResolvedNeed]],
-) -> tuple[ArmInputs, list[Problem]]:
-    """Each arm's data needs from its three files, and a problem per missing required one."""
+    arms: Sequence[Arm], resolved: dict[str, dict[str, ResolvedNeed]]
+) -> ArmInputs:
+    """Each arm's resolved data needs, from its arm file, location.yaml and global.yaml."""
     arm_inputs_by_arm: ArmInputs = {}
-    missing: dict[tuple[str, str], list[Arm]] = {}
     for arm in arms:
         arm_inputs: dict[str, ResolvedNeed] = {}
         for display_path in (
@@ -49,27 +41,9 @@ def _build_arm_inputs(
             spec.get_location_file(arm.location),
             spec.GLOBAL_FILE,
         ):
-            arm_inputs.update(resolved.get(display_path, {}))
+            arm_inputs.update(resolved[display_path])
         arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
-
-        for need_spec in spec.SPEC:
-            display_path = spec.get_file_for_level(need_spec.level, arm)
-            if not need_spec.required(arm) or display_path not in parsed:
-                continue
-            for name in spec.get_names_for_arm(need_spec, arm):
-                if name not in parsed[display_path]:
-                    missing.setdefault((display_path, name), []).append(arm)
-
-    problems = [
-        Problem(
-            display_path,
-            1,
-            f"missing data need '{name}', required for "
-            + ", ".join(f"{arm.location} {arm.vehicle}" for arm in requiring),
-        )
-        for (display_path, name), requiring in missing.items()
-    ]
-    return arm_inputs_by_arm, problems
+    return arm_inputs_by_arm
 
 
 def get_configured_arms() -> list[Arm]:

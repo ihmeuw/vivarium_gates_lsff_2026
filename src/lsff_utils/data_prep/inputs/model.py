@@ -2,11 +2,12 @@
 
 import dataclasses
 import datetime
+from collections import defaultdict
 from collections.abc import Collection, Mapping
 from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep.inputs import spec
-from lsff_utils.data_prep.inputs.errors import Problem
+from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.spec import Arm, DataNeedSpec
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
@@ -277,10 +278,44 @@ def _get_file_level(display_path: str) -> str:
     return "arm"
 
 
+def _check_required_needs(inputs_files: dict[str, Any], arms: Sequence[Arm]) -> list[Problem]:
+    """A problem for each data need an arm requires that its file does not hold.
+
+    This looks at the keys written in each file, not at the data needs that parsed, so a
+    data need with a bad field is reported once, for its field, and not also as missing.
+    """
+    missing: defaultdict[tuple[str, str], list[Arm]] = defaultdict(list)
+    for arm in arms:
+        for need_spec in spec.SPEC:
+            if not need_spec.required(arm):
+                continue
+            display_path = spec.get_file_for_level(need_spec.level, arm)
+            inputs_file = inputs_files[display_path]
+            if inputs_file is not None and not isinstance(inputs_file, Mapping):
+                continue  # parse_file already reports that the file is not a mapping
+            written = {str(key) for key in inputs_file or {}}
+            for name in spec.get_names_for_arm(need_spec, arm):
+                if name not in written:
+                    missing[(display_path, name)].append(arm)
+    return [
+        Problem(
+            display_path,
+            1,
+            f"missing data need '{name}', required for "
+            + ", ".join(f"{arm.location} {arm.vehicle}" for arm in requiring),
+        )
+        for (display_path, name), requiring in missing.items()
+    ]
+
+
 def parse_files(
     inputs_files: dict[str, Any], arms: Sequence[Arm], strategy_names: Collection[str]
-) -> tuple[dict[str, dict[str, DataNeed]], list[Problem]]:
-    """Check and build the data needs of each file, by file and then name."""
+) -> dict[str, dict[str, DataNeed]]:
+    """Check and build the data needs of each file, by file and then name.
+
+    Raise one InputError with every problem: unknown or misplaced data needs, bad fields,
+    unknown compute strategies, and data needs that an arm requires but its file lacks.
+    """
     expected_by_file = spec.expand_spec(spec.SPEC, arms)
     level_for_name = {
         name: need_spec.level
@@ -305,4 +340,7 @@ def parse_files(
             strategy_names,
         )
         problems.extend(file_problems)
-    return parsed, problems
+    problems.extend(_check_required_needs(inputs_files, arms))
+    if problems:
+        raise InputError(problems)
+    return parsed
