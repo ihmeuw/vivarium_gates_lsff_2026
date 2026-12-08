@@ -20,19 +20,19 @@ SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
 NIGERIA_WHEAT = Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))
 
 
-def _every_arm(arm):
+def _is_any_arm(arm):
     return True
 
 
-def _nigeria(arm):
+def _is_nigeria_arm(arm):
     return arm.location == "nigeria"
 
 
-def _never(arm):
+def _is_no_arm(arm):
     return False
 
 
-def _iron(arm):
+def _is_iron_arm(arm):
     return "iron" in arm.fortificants
 
 
@@ -42,37 +42,39 @@ TEST_SPEC = [
         "arm",
         {"share": "proportion", "mean": "g/day", "sd": "g/day"},
         frozenset({"wealth_quintile"}),
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "u5_consumption",
         "arm",
         {"mean": "g/day", "sd": "g/day"},
         frozenset({"sex", "age_group"}),
-        _nigeria,
+        _is_nigeria_arm,
     ),
     DataNeedSpec(
         "fortifiability",
         "arm",
         {"value": "proportion"},
         frozenset({"wealth_quintile"}),
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "{fortificant}_baseline_concentration",
         "arm",
         {"value": "mcg/g"},
         frozenset({"wealth_quintile"}),
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "{fortificant}_intervention_coverage",
         "arm",
         {"value": "proportion"},
         frozenset({"scenario", "wealth_quintile"}),
-        _never,
+        _is_no_arm,
     ),
-    DataNeedSpec("{vehicle}_hb_effect", "global", {"value": "g/L"}, frozenset(), _iron),
+    DataNeedSpec(
+        "{vehicle}_hb_effect", "global", {"value": "g/L"}, frozenset(), _is_iron_arm
+    ),
 ]
 
 
@@ -92,7 +94,7 @@ def use_sample_strategies():
 def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
     """Load inputs_dir with the test spec, the sample strategies and these arms."""
     with (
-        mock.patch.object(loader, "configured_arms", return_value=list(arms)),
+        mock.patch.object(loader, "get_configured_arms", return_value=list(arms)),
         mock.patch.object(spec, "SPEC", TEST_SPEC),
         use_sample_strategies(),
     ):

@@ -1,6 +1,6 @@
 import pytest
 
-from lsff_utils.data_prep.inputs import SPEC, Arm, configured_arms
+from lsff_utils.data_prep.inputs import SPEC, Arm, get_configured_arms
 from lsff_utils.data_prep.inputs.spec import DIMENSIONS, expand_spec
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
 from tests.conftest import NIGERIA_WHEAT, edit, load, use_sample_strategies
@@ -85,7 +85,7 @@ def test_real_spec_is_well_formed():
 
 
 def test_real_spec_expands_for_every_configured_arm():
-    arms = [arm for arm in configured_arms() if arm.run_through != "none"]
+    arms = [arm for arm in get_configured_arms() if arm.run_through != "none"]
     expanded = expand_spec(SPEC, arms)
     for arm in arms:
         assert "consumption" in expanded[f"{arm.location}/{arm.vehicle}.yaml"]
@@ -106,7 +106,7 @@ def test_expand_spec_names_files_and_needs():
 
 
 def test_configured_arms_come_from_the_arm_list():
-    arms = {(arm.location, arm.vehicle): arm for arm in configured_arms()}
+    arms = {(arm.location, arm.vehicle): arm for arm in get_configured_arms()}
     wheat = arms[("nigeria", "wheat")]
     assert set(wheat.fortificants) == {"iron", "folate"}
     assert wheat.scenarios == ("intervention",)

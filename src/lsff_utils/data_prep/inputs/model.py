@@ -19,7 +19,7 @@ _LEVEL_FILES = {
 }
 
 
-def key_line(mapping: Any, key: Any, default: int) -> int:
+def get_key_line(mapping: Any, key: Any, default: int) -> int:
     """The 1-based line of a key in a loaded mapping, or `default` if it has none."""
     return getattr(mapping, "lines", {}).get(key, default)
 
@@ -63,13 +63,15 @@ class DataNeed:
         """The source reference of each parameter, such as `nfcms_2021.mean`."""
         return {str(key): str(value) for key, value in self.fields["parameters"].items()}
 
-    def field_line(self, field: str) -> int:
+    def get_field_line(self, field: str) -> int:
         """The 1-based line of one of the data need's fields."""
-        return key_line(self.fields, field, self.line)
+        return get_key_line(self.fields, field, self.line)
 
-    def parameter_line(self, parameter: str) -> int:
+    def get_parameter_line(self, parameter: str) -> int:
         """The 1-based line of one parameter under `parameters`."""
-        return key_line(self.fields["parameters"], parameter, self.field_line("parameters"))
+        return get_key_line(
+            self.fields["parameters"], parameter, self.get_field_line("parameters")
+        )
 
 
 def is_number(value: Any) -> bool:
@@ -144,7 +146,7 @@ def _check_fields(
     """Unknown, wrongly typed and missing fields. `owner` is like "source 'nfcms'"."""
     problems = []
     for field, value in mapping.items():
-        field_line = key_line(mapping, field, line)
+        field_line = get_key_line(mapping, field, line)
         if field not in field_types:
             message = f"unknown field '{field}' in {owner}"
             problems.append(Problem(display_path, field_line, message))
@@ -175,14 +177,14 @@ def check_source(source: Source, display_path: str) -> list[Problem]:
     elif kinds[0] in VALUE_KINDS and "units" not in source.fields:
         problems.append(Problem(display_path, source.line, f"{owner} is missing 'units'"))
     elif kinds[0] == "values":
-        problems.extend(_named_value_problems(source, display_path))
+        problems.extend(_check_named_values(source, display_path))
     return problems
 
 
-def _named_value_problems(source: Source, display_path: str) -> list[Problem]:
+def _check_named_values(source: Source, display_path: str) -> list[Problem]:
     """Problems with the entries under a source's `values`, which each need their units."""
     if "units" in source.fields:
-        line = key_line(source.fields, "units", source.line)
+        line = get_key_line(source.fields, "units", source.line)
         message = f"'units' of source '{source.name}' goes under each of its values"
         return [Problem(display_path, line, message)]
     values = source.fields["values"]
@@ -190,7 +192,7 @@ def _named_value_problems(source: Source, display_path: str) -> list[Problem]:
         return []
     problems = []
     for value_name, entry in values.items():
-        line = key_line(values, value_name, source.line)
+        line = get_key_line(values, value_name, source.line)
         owner = f"value '{value_name}' of source '{source.name}'"
         problems.extend(
             _check_fields(display_path, entry, line, owner, _NAMED_VALUE_TYPES, ("units",))
@@ -219,13 +221,13 @@ def _parse_need(
         return None, problems
     strategy_name = body["compute_strategy"]
     if strategy_name not in strategy_names:
-        strategy_line = key_line(body, "compute_strategy", line)
+        strategy_line = get_key_line(body, "compute_strategy", line)
         message = f"unknown compute strategy '{strategy_name}'"
         return None, [Problem(display_path, strategy_line, message)]
     raw_sources = body["sources"]
     sources = {
         str(source_name): Source(
-            str(source_name), source_body, key_line(raw_sources, source_name, line)
+            str(source_name), source_body, get_key_line(raw_sources, source_name, line)
         )
         for source_name, source_body in raw_sources.items()
     }
@@ -249,7 +251,7 @@ def parse_file(
     problems = []
     for raw_name, body in inputs_file.items():
         name = str(raw_name)
-        line = key_line(inputs_file, raw_name, 1)
+        line = get_key_line(inputs_file, raw_name, 1)
         if name not in expected:
             if name in belongs_in:
                 message = f"'{name}' belongs in {belongs_in[name]}"
@@ -266,7 +268,7 @@ def parse_file(
     return needs, problems
 
 
-def _file_level(display_path: str) -> str:
+def _get_file_level(display_path: str) -> str:
     """Whether a file is an arm, location or global file, from its path."""
     if display_path == spec.GLOBAL_FILE:
         return "global"
@@ -284,12 +286,12 @@ def parse_files(
         name: need_spec.level
         for need_spec in spec.SPEC
         for arm in arms
-        for name in spec.names_for_arm(need_spec, arm)
+        for name in spec.get_names_for_arm(need_spec, arm)
     }
     parsed = {}
     problems = []
     for display_path, inputs_file in inputs_files.items():
-        file_level = _file_level(display_path)
+        file_level = _get_file_level(display_path)
         belongs_in = {
             name: _LEVEL_FILES[level]
             for name, level in level_for_name.items()

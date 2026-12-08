@@ -52,7 +52,7 @@ _Loader.add_implicit_resolver(
 )
 
 
-def _mark_line(error: yaml.MarkedYAMLError) -> int:
+def _get_error_line(error: yaml.MarkedYAMLError) -> int:
     """The 1-based line a YAML error points at, or 1 if it has none."""
     mark = error.problem_mark or error.context_mark
     return mark.line + 1 if mark is not None else 1
@@ -67,13 +67,13 @@ def read_yaml(path: pathlib.Path, display_path: str) -> tuple[Any, list[Problem]
     try:
         return yaml.load(text, Loader=_Loader), []
     except _DuplicateKeyError as error:
-        return None, [Problem(display_path, _mark_line(error), str(error.problem))]
+        return None, [Problem(display_path, _get_error_line(error), str(error.problem))]
     except yaml.MarkedYAMLError as error:
         detail = error.problem or error.context or "parse error"
         return None, [
             Problem(
                 display_path,
-                _mark_line(error),
+                _get_error_line(error),
                 f"{display_path} is not valid YAML: {detail}",
             )
         ]
@@ -81,32 +81,35 @@ def read_yaml(path: pathlib.Path, display_path: str) -> tuple[Any, list[Problem]
         return None, [Problem(display_path, 1, f"{display_path} is not valid YAML: {error}")]
 
 
-def _files_of(arms: Sequence[Arm]) -> set[str]:
+def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
     """`global.yaml`, plus the arm file and `location.yaml` of each arm."""
     files = {spec.GLOBAL_FILE}
     for arm in arms:
-        files |= {spec.arm_file(arm.location, arm.vehicle), spec.location_file(arm.location)}
+        files |= {
+            spec.get_arm_file(arm.location, arm.vehicle),
+            spec.get_location_file(arm.location),
+        }
     return files
 
 
 def read_files(
     inputs_dir: pathlib.Path, arms: Sequence[Arm]
 ) -> tuple[dict[str, Any], list[Problem]]:
-    """Read the running arms' inputs files by path, and report missing and stray files."""
+    """Read the active arms' inputs files by path, and report missing and stray files."""
     found = sorted(
         path.relative_to(inputs_dir).as_posix() for path in inputs_dir.rglob("*.yaml")
     )
-    allowed = _files_of(arms)
+    allowed = _list_arm_files(arms)
     problems = [
         Problem(display_path, 1, f"{display_path} is not the file of any configured arm")
         for display_path in found
         if display_path not in allowed and not display_path.startswith(f"{spec.DATA_DIR}/")
     ]
 
-    running_arms = [arm for arm in arms if arm.runs]
-    arm_for_file = {spec.arm_file(arm.location, arm.vehicle): arm for arm in running_arms}
+    active_arms = [arm for arm in arms if arm.is_active()]
+    arm_for_file = {spec.get_arm_file(arm.location, arm.vehicle): arm for arm in active_arms}
     inputs_files: dict[str, Any] = {}
-    for display_path in sorted(_files_of(running_arms)):
+    for display_path in sorted(_list_arm_files(active_arms)):
         path = inputs_dir / display_path
         if not path.is_file():
             arm = arm_for_file.get(display_path)

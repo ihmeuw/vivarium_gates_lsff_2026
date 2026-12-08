@@ -9,7 +9,7 @@ LEVELS = ("arm", "location", "global")
 GLOBAL_FILE = "global.yaml"
 LOCATION_FILE = "location.yaml"
 DATA_DIR = "data"
-RUNNING_STAGES = ("data_prep", "results")
+ACTIVE_STAGES = ("data_prep", "results")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -27,10 +27,9 @@ class Arm:
     run_through: str = "data_prep"
     """The last pipeline stage this arm runs through, or `none` to skip it."""
 
-    @property
-    def runs(self) -> bool:
-        """Whether the arm runs, so that its inputs are checked."""
-        return self.run_through in RUNNING_STAGES
+    def is_active(self) -> bool:
+        """Whether the arm is active (`run_through` is not `none`), so inputs are checked."""
+        return self.run_through in ACTIVE_STAGES
 
 
 @dataclasses.dataclass(frozen=True)
@@ -55,17 +54,17 @@ class DataNeedSpec:
     """Whether an arm requires this data need, such as only arms that fortify with iron."""
 
 
-def _every_arm(arm: Arm) -> bool:
+def _is_any_arm(arm: Arm) -> bool:
     """Every arm requires the data need."""
     return True
 
 
-def _nigeria_arm(arm: Arm) -> bool:
+def _is_nigeria_arm(arm: Arm) -> bool:
     """Only Nigeria arms require the data need."""
     return arm.location == "nigeria"
 
 
-def _iron_arm(arm: Arm) -> bool:
+def _is_iron_arm(arm: Arm) -> bool:
     """Only arms that fortify with iron require the data need."""
     return "iron" in arm.fortificants
 
@@ -79,85 +78,87 @@ SPEC: list[DataNeedSpec] = [
         "arm",
         {"share": "proportion", "mean": "g/day", "sd": "g/day"},
         _QUINTILE,
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "u5_consumption",
         "arm",
         {"mean": "g/day", "sd": "g/day"},
         frozenset({"sex"}),
-        _nigeria_arm,
+        _is_nigeria_arm,
     ),
-    DataNeedSpec("fortifiability", "arm", {"value": "proportion"}, _QUINTILE, _every_arm),
+    DataNeedSpec("fortifiability", "arm", {"value": "proportion"}, _QUINTILE, _is_any_arm),
     DataNeedSpec(
         "{fortificant}_baseline_coverage",
         "arm",
         {"value": "proportion"},
         _QUINTILE,
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "{fortificant}_baseline_effectiveness",
         "arm",
         {"value": "proportion"},
         _QUINTILE,
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "{fortificant}_baseline_concentration",
         "arm",
         {"value": "mcg/g"},
         _QUINTILE,
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "{fortificant}_intervention_coverage",
         "arm",
         {"value": "proportion"},
         _SCENARIO_QUINTILE,
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "{fortificant}_intervention_effectiveness",
         "arm",
         {"value": "proportion"},
         _SCENARIO_QUINTILE,
-        _every_arm,
+        _is_any_arm,
     ),
     DataNeedSpec(
         "{fortificant}_intervention_concentration",
         "arm",
         {"value": "mcg/g"},
         frozenset({"scenario"}),
-        _every_arm,
+        _is_any_arm,
     ),
-    DataNeedSpec("{vehicle}_hb_effect", "global", {"value": "g/L"}, frozenset(), _iron_arm),
     DataNeedSpec(
-        "bw_effect", "global", {"value": "g/(mg/person-day)"}, frozenset(), _iron_arm
+        "{vehicle}_hb_effect", "global", {"value": "g/L"}, frozenset(), _is_iron_arm
+    ),
+    DataNeedSpec(
+        "bw_effect", "global", {"value": "g/(mg/person-day)"}, frozenset(), _is_iron_arm
     ),
 ]
 
 
-def arm_file(location: str, vehicle: str) -> str:
+def get_arm_file(location: str, vehicle: str) -> str:
     """The path of an arm's inputs file, relative to the inputs directory."""
     return f"{location}/{vehicle}.yaml"
 
 
-def location_file(location: str) -> str:
+def get_location_file(location: str) -> str:
     """The path of a location's inputs file, relative to the inputs directory."""
     return f"{location}/{LOCATION_FILE}"
 
 
-def file_for_level(level: str, arm: Arm) -> str:
+def get_file_for_level(level: str, arm: Arm) -> str:
     """The inputs file that holds an arm's data needs of the given level."""
     if level == "arm":
-        return arm_file(arm.location, arm.vehicle)
+        return get_arm_file(arm.location, arm.vehicle)
     if level == "location":
-        return location_file(arm.location)
+        return get_location_file(arm.location)
     return GLOBAL_FILE
 
 
-def names_for_arm(need_spec: DataNeedSpec, arm: Arm) -> list[str]:
+def get_names_for_arm(need_spec: DataNeedSpec, arm: Arm) -> list[str]:
     """The concrete data need names a spec entry gives for one arm."""
     fortificants = arm.fortificants if "{fortificant}" in need_spec.name else ("",)
     vehicles = (arm.vehicle,) if "{vehicle}" in need_spec.name else ("",)
@@ -173,11 +174,11 @@ def expand_spec(
     """The data need names each inputs file may hold, and the spec entry of each name."""
     expanded: dict[str, dict[str, DataNeedSpec]] = {GLOBAL_FILE: {}}
     for arm in arms:
-        expanded.setdefault(location_file(arm.location), {})
-        expanded.setdefault(arm_file(arm.location, arm.vehicle), {})
+        expanded.setdefault(get_location_file(arm.location), {})
+        expanded.setdefault(get_arm_file(arm.location, arm.vehicle), {})
     for arm in arms:
         for need_spec in spec:
-            file_needs = expanded[file_for_level(need_spec.level, arm)]
-            for name in names_for_arm(need_spec, arm):
+            file_needs = expanded[get_file_for_level(need_spec.level, arm)]
+            for name in get_names_for_arm(need_spec, arm):
                 file_needs[name] = need_spec
     return expanded

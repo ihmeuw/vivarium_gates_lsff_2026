@@ -81,7 +81,7 @@ class Strategy:
                 f"{where}: units given for {sorted(units)}, but the parameters are "
                 f"{sorted(parameters)}."
             )
-        targets = _target_units(self, units, where)
+        targets = _get_target_units(self, units, where)
         converted = {
             parameter: convert(
                 table,
@@ -98,7 +98,7 @@ class Strategy:
             result = self.function(**series)
             if isinstance(result, pd.Series):
                 result = {VALUE: result}
-            return _long_from_mapping(result, table.index, dims, where)
+            return _convert_mapping_to_long(result, table.index, dims, where)
 
         rows = []
         keys = None
@@ -155,7 +155,9 @@ class StrategyRegistry:
         }
 
 
-def _target_units(strategy: Strategy, units: dict[str, str], where: str) -> dict[str, str]:
+def _get_target_units(
+    strategy: Strategy, units: dict[str, str], where: str
+) -> dict[str, str]:
     """The unit the strategy takes each parameter in. identity takes them as given."""
     if strategy.name == IDENTITY:
         not_final = {
@@ -176,7 +178,7 @@ def _target_units(strategy: Strategy, units: dict[str, str], where: str) -> dict
     return strategy.units
 
 
-def converts(given: str, expected: str) -> bool:
+def can_convert(given: str, expected: str) -> bool:
     """Whether values in the given unit can be converted to the expected unit."""
     return given == expected or (given, expected) in CONVERSIONS
 
@@ -191,7 +193,7 @@ def convert(table: pd.DataFrame, given: str, expected: str, where: str) -> pd.Da
         raise ComputeStrategyError(
             f"{where}: unknown target unit '{expected}'. Known: {', '.join(sorted(UNITS))}."
         )
-    if not converts(given, expected):
+    if not can_convert(given, expected):
         raise ComputeStrategyError(f"{where}: cannot convert {given} to {expected}.")
     converted = table.copy()
     if given != expected:
@@ -272,7 +274,7 @@ def _check_values(result: Any, where: str) -> None:
             raise ComputeStrategyError(f"{where} returned {value} for '{key}'.")
 
 
-def _long_from_mapping(
+def _convert_mapping_to_long(
     result: Any, index: pd.Index, dims: list[str], where: str
 ) -> pd.DataFrame:
     """A whole_mapping result as a long table. Raise unless it covers every entry."""

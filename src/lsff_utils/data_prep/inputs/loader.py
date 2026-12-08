@@ -17,18 +17,16 @@ ArmInputs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 
 def load_inputs(inputs_dir: pathlib.Path) -> ArmInputs:
     """Each configured arm's resolved data needs. Raise one InputError with all problems."""
-    arms = configured_arms()
+    arms = get_configured_arms()
     registry = StrategyRegistry()
-    running_arms = [arm for arm in arms if arm.runs]
+    active_arms = [arm for arm in arms if arm.is_active()]
 
     inputs_files, problems = reader.read_files(inputs_dir, arms)
-    parsed, parse_problems = model.parse_files(
-        inputs_files, running_arms, registry.strategies
-    )
+    parsed, parse_problems = model.parse_files(inputs_files, active_arms, registry.strategies)
     resolved, resolve_problems = resolve.resolve_needs(
-        parsed, registry.strategies, inputs_dir, running_arms
+        parsed, registry.strategies, inputs_dir, active_arms
     )
-    arm_inputs_by_arm, missing_problems = _build_arm_inputs(running_arms, parsed, resolved)
+    arm_inputs_by_arm, missing_problems = _build_arm_inputs(active_arms, parsed, resolved)
 
     problems += parse_problems + resolve_problems + missing_problems
     if problems:
@@ -47,18 +45,18 @@ def _build_arm_inputs(
     for arm in arms:
         arm_inputs: dict[str, ResolvedNeed] = {}
         for display_path in (
-            spec.arm_file(arm.location, arm.vehicle),
-            spec.location_file(arm.location),
+            spec.get_arm_file(arm.location, arm.vehicle),
+            spec.get_location_file(arm.location),
             spec.GLOBAL_FILE,
         ):
             arm_inputs.update(resolved.get(display_path, {}))
         arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
 
         for need_spec in spec.SPEC:
-            display_path = spec.file_for_level(need_spec.level, arm)
+            display_path = spec.get_file_for_level(need_spec.level, arm)
             if not need_spec.required(arm) or display_path not in parsed:
                 continue
-            for name in spec.names_for_arm(need_spec, arm):
+            for name in spec.get_names_for_arm(need_spec, arm):
                 if name not in parsed[display_path]:
                     missing.setdefault((display_path, name), []).append(arm)
 
@@ -74,7 +72,7 @@ def _build_arm_inputs(
     return arm_inputs_by_arm, problems
 
 
-def configured_arms() -> list[Arm]:
+def get_configured_arms() -> list[Arm]:
     """One Arm per location and vehicle in the arm list, including `none` arms."""
     config = config_utils.get_config()
     location_fortificant_vehicles = config_utils.get_location_fortificant_vehicles()
