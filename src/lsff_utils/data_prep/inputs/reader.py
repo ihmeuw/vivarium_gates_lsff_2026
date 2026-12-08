@@ -121,14 +121,14 @@ def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
     Raise one InputError with every missing arm file and every file that is not valid YAML.
     """
     arm_for_file = {spec.get_arm_file(arm.location, arm.vehicle): arm for arm in active_arms}
-    inputs_files: dict[str, Any] = {}
+    contents_by_path: dict[str, Any] = {}
     problems: list[Problem] = []
     for display_path in sorted(_list_arm_files(active_arms)):
         path = inputs_dir / display_path
         if not path.is_file():
             arm = arm_for_file.get(display_path)
             if arm is None:
-                inputs_files[display_path] = None  # optional; read like an empty file
+                contents_by_path[display_path] = None  # optional; read like an empty file
             else:
                 message = (
                     f"{display_path} does not exist; it is required for arm "
@@ -136,8 +136,8 @@ def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
                 )
                 problems.append(Problem(display_path, 1, message))
             continue
-        inputs_files[display_path], read_problems = read_yaml(path, display_path)
+        contents_by_path[display_path], read_problems = read_yaml(path, display_path)
         problems.extend(read_problems)
     if problems:
         raise InputError(problems)
-    return inputs_files
+    return contents_by_path

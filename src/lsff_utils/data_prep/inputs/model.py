@@ -237,22 +237,22 @@ def _parse_need(
 
 def parse_file(
     display_path: str,
-    inputs_file: Any,
+    contents: Any,
     expected: dict[str, DataNeedSpec],
     belongs_in: dict[str, str],
     strategy_names: Collection[str],
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
     """Check a file's data needs and fields, and build its `DataNeed`s."""
-    if inputs_file is None:
+    if contents is None:
         return {}, []
-    if not isinstance(inputs_file, Mapping):
+    if not isinstance(contents, Mapping):
         message = f"{display_path} must be a mapping of data needs"
         return {}, [Problem(display_path, 1, message)]
     needs = {}
     problems = []
-    for raw_name, body in inputs_file.items():
+    for raw_name, body in contents.items():
         name = str(raw_name)
-        line = get_key_line(inputs_file, raw_name, 1)
+        line = get_key_line(contents, raw_name, 1)
         if name not in expected:
             if name in belongs_in:
                 message = f"'{name}' belongs in {belongs_in[name]}"
@@ -278,7 +278,9 @@ def _get_file_level(display_path: str) -> str:
     return "arm"
 
 
-def _check_required_needs(inputs_files: dict[str, Any], arms: Sequence[Arm]) -> list[Problem]:
+def _check_required_needs(
+    contents_by_path: dict[str, Any], arms: Sequence[Arm]
+) -> list[Problem]:
     """A problem for each data need an arm requires that its file does not hold.
 
     This looks at the keys written in each file, not at the data needs that parsed, so a
@@ -290,10 +292,10 @@ def _check_required_needs(inputs_files: dict[str, Any], arms: Sequence[Arm]) -> 
             if not need_spec.required(arm):
                 continue
             display_path = spec.get_file_for_level(need_spec.level, arm)
-            inputs_file = inputs_files[display_path]
-            if inputs_file is not None and not isinstance(inputs_file, Mapping):
+            contents = contents_by_path[display_path]
+            if contents is not None and not isinstance(contents, Mapping):
                 continue  # parse_file already reports that the file is not a mapping
-            written = {str(key) for key in inputs_file or {}}
+            written = {str(key) for key in contents or {}}
             for name in spec.get_names_for_arm(need_spec, arm):
                 if name not in written:
                     missing[(display_path, name)].append(arm)
@@ -309,12 +311,37 @@ def _check_required_needs(inputs_files: dict[str, Any], arms: Sequence[Arm]) -> 
 
 
 def parse_files(
-    inputs_files: dict[str, Any], arms: Sequence[Arm], strategy_names: Collection[str]
+    contents_by_path: dict[str, Any], arms: Sequence[Arm], strategy_names: Collection[str]
 ) -> dict[str, dict[str, DataNeed]]:
-    """Check and build the data needs of each file, by file and then name.
+    """Check every inputs file and build a DataNeed for each data need written in it.
 
-    Raise one InputError with every problem: unknown or misplaced data needs, bad fields,
-    unknown compute strategies, and data needs that an arm requires but its file lacks.
+    Parameters
+    ----------
+    contents_by_path
+        The loaded contents of each inputs file, from `reader.read_files`. The key is the
+        file's path relative to the inputs directory, such as `nigeria/wheat.yaml`,
+        `nigeria/location.yaml` or `global.yaml`. The value is the file's top-level
+        mapping, or None when the file is empty, or is a `location.yaml` or `global.yaml`
+        that does not exist.
+    arms
+        The active arms. They decide which data need names each file may hold and which
+        ones each file must hold.
+    strategy_names
+        The names of every registered compute strategy.
+
+    Returns
+    -------
+        The data needs of each file, as `{path: {data need name: DataNeed}}`. The path is
+        the same key as in `contents_by_path`, such as `nigeria/wheat.yaml`. The data
+        need name is the top-level key written in that file, such as `consumption` or
+        `iron_baseline_concentration`. Every path in `contents_by_path` has an entry,
+        which is empty for a file with no data needs.
+
+    Raises
+    ------
+    InputError
+        With every problem found: unknown or misplaced data needs, bad fields, unknown
+        compute strategies, and data needs that an arm requires but its file lacks.
     """
     expected_by_file = spec.expand_spec(spec.SPEC, arms)
     level_for_name = {
@@ -325,7 +352,7 @@ def parse_files(
     }
     parsed = {}
     problems = []
-    for display_path, inputs_file in inputs_files.items():
+    for display_path, contents in contents_by_path.items():
         file_level = _get_file_level(display_path)
         belongs_in = {
             name: _LEVEL_FILES[level]
@@ -334,13 +361,13 @@ def parse_files(
         }
         parsed[display_path], file_problems = parse_file(
             display_path,
-            inputs_file,
+            contents,
             expected_by_file[display_path],
             belongs_in,
             strategy_names,
         )
         problems.extend(file_problems)
-    problems.extend(_check_required_needs(inputs_files, arms))
+    problems.extend(_check_required_needs(contents_by_path, arms))
     if problems:
         raise InputError(problems)
     return parsed
