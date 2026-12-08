@@ -30,8 +30,29 @@ def append(path, text):
 @case
 def duplicate_key(inputs):
     path = inputs / WHEAT
+    first = line_of(path, "fortifiability:")
     append(path, "\nfortifiability:\n  reason: again\n")
-    return WHEAT, line_of(path, "fortifiability:", 2), "duplicate key 'fortifiability'"
+    return (
+        WHEAT,
+        line_of(path, "fortifiability:", 2),
+        f"duplicate key 'fortifiability', also at line {first}",
+    )
+
+
+@case
+def alias(inputs):
+    path = inputs / WHEAT
+    edit(path, "citation: NFCMS 2021, Table 177", "citation: &nfcms NFCMS 2021, Table 177")
+    edit(path, "citation: Nigeria flour fortification standard", "citation: *nfcms")
+    return WHEAT, line_of(path, "citation: *nfcms"), "aliases (*nfcms) are not allowed"
+
+
+@case
+def merge_key(inputs):
+    path = inputs / WHEAT
+    reason = "  reason: All wheat flour in Nigeria is industrially milled\n"
+    edit(path, reason, reason + "  <<: {decider: someone}\n")
+    return WHEAT, line_of(path, "<<:"), "merge keys (<<) are not allowed"
 
 
 @case

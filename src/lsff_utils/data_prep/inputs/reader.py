@@ -20,23 +20,46 @@ class LineMapping(dict):  # type: ignore[type-arg]
         self.lines: dict[Any, int] = {}
 
 
-class _DuplicateKeyError(yaml.MarkedYAMLError):
-    """A mapping in the file has the same key twice."""
+class _RefusedYAMLError(yaml.MarkedYAMLError):
+    """Valid YAML that the inputs refuse: a duplicate key, an alias or a merge key."""
 
 
 class _Loader(yaml.SafeLoader):
-    """A safe loader that builds LineMappings and reads `1e-3` as a float."""
+    """A safe loader that builds LineMappings, refuses aliases and reads `1e-3` as a float.
+
+    Aliases (`*name`) and merge keys (`<<`) are refused so that each data need is written
+    out in full, and a change to one value shows in the YAML diff of every data need it
+    changes.
+    """
+
+    def compose_node(self, parent: yaml.Node | None, index: Any) -> yaml.Node:
+        """Compose the next node, refusing an alias."""
+        if self.check_event(yaml.AliasEvent):
+            event = self.peek_event()
+            raise _RefusedYAMLError(
+                problem=f"aliases (*{event.anchor}) are not allowed; write the values out",
+                problem_mark=event.start_mark,
+            )
+        return super().compose_node(parent, index)
+
+
+_MERGE_TAG = "tag:yaml.org,2002:merge"
 
 
 def _construct_mapping(loader: _Loader, node: yaml.MappingNode) -> LineMapping:
-    """Build a LineMapping from a YAML mapping, refusing duplicate keys."""
-    loader.flatten_mapping(node)
+    """Build a LineMapping from a YAML mapping, refusing duplicate keys and merge keys."""
     mapping = LineMapping()
     for key_node, value_node in node.value:
+        if key_node.tag == _MERGE_TAG:
+            raise _RefusedYAMLError(
+                problem="merge keys (<<) are not allowed; write the fields out",
+                problem_mark=key_node.start_mark,
+            )
         key = loader.construct_object(key_node, deep=True)
         if key in mapping:
-            raise _DuplicateKeyError(
-                problem=f"duplicate key '{key}'", problem_mark=key_node.start_mark
+            raise _RefusedYAMLError(
+                problem=f"duplicate key '{key}', also at line {mapping.lines[key]}",
+                problem_mark=key_node.start_mark,
             )
         mapping[key] = loader.construct_object(value_node, deep=True)
         mapping.lines[key] = key_node.start_mark.line + 1
@@ -66,7 +89,7 @@ def read_yaml(path: Path, display_path: str) -> tuple[Any, list[Problem]]:
         return None, [Problem(display_path, 1, f"{display_path} could not be read: {error}")]
     try:
         return yaml.load(text, Loader=_Loader), []
-    except _DuplicateKeyError as error:
+    except _RefusedYAMLError as error:
         return None, [Problem(display_path, _get_error_line(error), str(error.problem))]
     except yaml.MarkedYAMLError as error:
         detail = error.problem or error.context or "parse error"
