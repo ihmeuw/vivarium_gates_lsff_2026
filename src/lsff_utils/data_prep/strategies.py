@@ -138,11 +138,11 @@ class ComputeStrategies:
 
     def __init__(self) -> None:
         """Build a Strategy for each public function the compute strategies module defines."""
-        self.strategies = self._load()
+        self.strategies = self._load_strategies()
         """Each strategy by name, which data needs give in `compute_strategy`."""
 
     @staticmethod
-    def _load() -> dict[str, Strategy]:
+    def _load_strategies() -> dict[str, Strategy]:
         """A Strategy for each public function defined in the module. Imports are left out."""
         from lsff_utils.data_prep import compute_strategies as module
 
