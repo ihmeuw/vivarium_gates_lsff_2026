@@ -4,7 +4,6 @@ its values."""
 import dataclasses
 import inspect
 import math
-import types
 from typing import Any, Callable
 
 import pandas as pd
@@ -137,14 +136,16 @@ def compute_strategy(
 class ComputeStrategies:
     """Every compute strategy in the compute strategies module, built at pipeline start."""
 
-    def __init__(self, module: types.ModuleType) -> None:
-        """Build a Strategy for each public function the module defines."""
-        self.strategies = self._load(module)
+    def __init__(self) -> None:
+        """Build a Strategy for each public function the compute strategies module defines."""
+        self.strategies = self._load()
         """Each strategy by name, which data needs give in `compute_strategy`."""
 
     @staticmethod
-    def _load(module: types.ModuleType) -> dict[str, Strategy]:
+    def _load() -> dict[str, Strategy]:
         """A Strategy for each public function defined in the module. Imports are left out."""
+        from lsff_utils.data_prep import compute_strategies as module
+
         return {
             name: Strategy.from_function(member)
             for name, member in vars(module).items()

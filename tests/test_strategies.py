@@ -1,11 +1,11 @@
 import re
 import types
 from typing import Any, Callable
+from unittest import mock
 
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep import compute_strategies
 from lsff_utils.data_prep.strategies import (
     ComputeStrategies,
     ComputeStrategyError,
@@ -77,7 +77,7 @@ CONSUMER_STRATEGIES: dict[str, StrategyFunction] = {
         missing_unit,
     ]
 }
-COMPUTE_STRATEGIES = ComputeStrategies(compute_strategies)
+COMPUTE_STRATEGIES = ComputeStrategies()
 
 
 def consumer_call(
@@ -119,7 +119,8 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
         "LIMIT = 3\n",
         vars(module),
     )
-    assert sorted(ComputeStrategies(module).strategies) == ["doubled"]
+    with mock.patch("lsff_utils.data_prep.compute_strategies", module):
+        assert sorted(ComputeStrategies().strategies) == ["doubled"]
     assert sorted(COMPUTE_STRATEGIES.strategies) == ["identity"]
 
 
