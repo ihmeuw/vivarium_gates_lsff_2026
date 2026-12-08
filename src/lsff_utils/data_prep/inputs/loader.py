@@ -1,6 +1,7 @@
 """Load, check and resolve every YAML inputs file for the configured arms."""
 
 import pathlib
+from collections import defaultdict
 from typing import Sequence
 
 from lsff_utils import config_utils
@@ -82,26 +83,22 @@ def _build_arm_inputs(
 def configured_arms() -> list[Arm]:
     """One Arm per location and vehicle in the arm list, including `none` arms."""
     config = config_utils.get_config()
-    listed = config_utils.get_location_fortificant_vehicles()
-    fortificants_by_arm: dict[tuple[str, str], list[str]] = {}
+    location_fortificant_vehicles = config_utils.get_location_fortificant_vehicles()
+    fortificants_by_arm: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
     run_through_by_arm: dict[tuple[str, str], str] = {}
-    for row in listed.itertuples(index=False):
+    for row in location_fortificant_vehicles.itertuples(index=False):
         key = (row.location, row.vehicle)
-        fortificants = (
-            list(config["all_fortificants"])
-            if row.fortificant == "all"
-            else [row.fortificant]
-        )
-        arm_fortificants = fortificants_by_arm.setdefault(key, [])
-        arm_fortificants.extend(
-            fortificant for fortificant in fortificants if fortificant not in arm_fortificants
-        )
+        if row.fortificant == "all":
+            fortificants_by_arm[key].extend(config["all_fortificants"])
+        else:
+            fortificants_by_arm[key].append(row.fortificant)
         run_through_by_arm[key] = row.run_through
     return [
         Arm(
             location=location,
             vehicle=vehicle,
-            fortificants=tuple(fortificants),
+            # Dedupe and sort: a fortificant can be in two rows, by name and in "all"
+            fortificants=tuple(sorted(set(fortificants))),
             scenarios=tuple(
                 config_utils.get_intervention_scenarios(location, vehicle, config)
             ),
