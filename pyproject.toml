@@ -29,6 +29,7 @@ dependencies = [
 test = [
     "vivarium-dependencies[pytest]",
     "pytest-vivarium",
+    "hypothesis",
 ]
 # NOTE: The [cluster] extras below are required, not optional. Both packages gate
 # jobmon_installer_ihme behind them, and psimulate imports jobmon at module load, so
