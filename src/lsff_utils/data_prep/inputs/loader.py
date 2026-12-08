@@ -4,6 +4,7 @@ import pathlib
 from typing import Sequence
 
 from lsff_utils import config_utils
+from lsff_utils.data_prep import compute_strategies
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.model import DataNeed, parse_files
 from lsff_utils.data_prep.inputs.reader import read_files
@@ -18,6 +19,7 @@ from lsff_utils.data_prep.inputs.spec import (
     location_file,
     names_for_arm,
 )
+from lsff_utils.data_prep.strategies import ComputeStrategies
 
 ArmConfigs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 
@@ -27,16 +29,21 @@ def load_inputs(
     arms: Sequence[Arm],
     *,
     spec: Sequence[DataNeedSpec] | None = None,
-    strategies: type | None = None,
+    strategies: ComputeStrategies | None = None,
 ) -> ArmConfigs:
     """Each running arm's resolved data needs. Raise one InputError with all problems."""
     inputs_dir = pathlib.Path(inputs_dir)
     spec = SPEC if spec is None else spec
+    strategies = ComputeStrategies(compute_strategies) if strategies is None else strategies
     running_arms = [arm for arm in arms if arm.runs]
 
     config_files, problems = read_files(inputs_dir, arms)
-    parsed, parse_problems = parse_files(config_files, spec, running_arms)
-    resolved, resolve_problems = resolve_needs(parsed, strategies, inputs_dir, running_arms)
+    parsed, parse_problems = parse_files(
+        config_files, spec, running_arms, strategies.strategies
+    )
+    resolved, resolve_problems = resolve_needs(
+        parsed, strategies.strategies, inputs_dir, running_arms
+    )
     arm_configs, config_problems = _build_arm_configs(running_arms, spec, parsed, resolved)
 
     problems += parse_problems + resolve_problems + config_problems

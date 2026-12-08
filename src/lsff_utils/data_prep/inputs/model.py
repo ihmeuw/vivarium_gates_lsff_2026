@@ -2,7 +2,7 @@
 
 import dataclasses
 import datetime
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep.inputs.errors import Problem
@@ -208,7 +208,12 @@ def _named_value_problems(source: Source, display_path: str) -> list[Problem]:
 
 
 def _parse_need(
-    display_path: str, name: str, need_spec: DataNeedSpec, body: Any, line: int
+    display_path: str,
+    name: str,
+    need_spec: DataNeedSpec,
+    body: Any,
+    line: int,
+    strategy_names: Collection[str],
 ) -> tuple[DataNeed | None, list[Problem]]:
     """Check one data need's fields and build its DataNeed, or return its problems."""
     if not isinstance(body, Mapping):
@@ -218,6 +223,11 @@ def _parse_need(
     problems = _check_fields(display_path, body, line, owner, _NEED_TYPES, tuple(_NEED_TYPES))
     if problems:
         return None, problems
+    strategy_name = body["compute_strategy"]
+    if strategy_name not in strategy_names:
+        strategy_line = key_line(body, "compute_strategy", line)
+        message = f"unknown compute strategy '{strategy_name}'"
+        return None, [Problem(display_path, strategy_line, message)]
     raw_sources = body["sources"]
     sources = {
         str(source_name): Source(
@@ -233,6 +243,7 @@ def parse_file(
     config_file: Any,
     expected: dict[str, DataNeedSpec],
     belongs_in: dict[str, str],
+    strategy_names: Collection[str],
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
     """Check a file's data needs and fields, and build its `DataNeed`s."""
     if config_file is None:
@@ -252,7 +263,9 @@ def parse_file(
                 message = f"unknown data need '{name}'"
             problems.append(Problem(display_path, line, message))
             continue
-        need, need_problems = _parse_need(display_path, name, expected[name], body, line)
+        need, need_problems = _parse_need(
+            display_path, name, expected[name], body, line, strategy_names
+        )
         problems.extend(need_problems)
         if need is not None:
             needs[name] = need
@@ -269,7 +282,10 @@ def _file_level(display_path: str) -> str:
 
 
 def parse_files(
-    config_files: dict[str, Any], spec: Sequence[DataNeedSpec], arms: Sequence[Arm]
+    config_files: dict[str, Any],
+    spec: Sequence[DataNeedSpec],
+    arms: Sequence[Arm],
+    strategy_names: Collection[str],
 ) -> tuple[dict[str, dict[str, DataNeed]], list[Problem]]:
     """Check and build the data needs of each file, by file and then name."""
     expected_by_file = expand_spec(spec, arms)
@@ -289,7 +305,11 @@ def parse_files(
             if level != file_level
         }
         parsed[display_path], file_problems = parse_file(
-            display_path, config_file, expected_by_file[display_path], belongs_in
+            display_path,
+            config_file,
+            expected_by_file[display_path],
+            belongs_in,
+            strategy_names,
         )
         problems.extend(file_problems)
     return parsed, problems

@@ -2,8 +2,8 @@ import pytest
 
 from lsff_utils.data_prep.inputs import SPEC, Arm, configured_arms
 from lsff_utils.data_prep.inputs.spec import DIMENSIONS, expand_spec
-from lsff_utils.data_prep.strategies import UNITS, call
-from tests.conftest import NIGERIA_WHEAT, SampleStrategies, edit, load
+from lsff_utils.data_prep.strategies import UNITS
+from tests.conftest import NIGERIA_WHEAT, SAMPLE_STRATEGIES, edit, load
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 
@@ -22,22 +22,14 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
     }
 
     consumption = arm["consumption"]
-    result = call(
-        consumption.compute_strategy,
-        consumption.parameters,
-        consumption.units,
-        strategies=SampleStrategies,
-    )
+    strategy = SAMPLE_STRATEGIES.strategies[consumption.compute_strategy]
+    result = strategy.call(consumption.parameters, consumption.units)
     assert set(result.value_name) == {"share", "mean", "sd"}
     assert len(result) == 18
 
     concentration = arm["iron_baseline_concentration"]
-    result = call(
-        concentration.compute_strategy,
-        concentration.parameters,
-        concentration.units,
-        strategies=SampleStrategies,
-    )
+    strategy = SAMPLE_STRATEGIES.strategies[concentration.compute_strategy]
+    result = strategy.call(concentration.parameters, concentration.units)
     assert result.value.tolist() == [40.0]
 
 

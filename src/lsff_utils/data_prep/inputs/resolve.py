@@ -25,7 +25,6 @@ from lsff_utils.data_prep.strategies import (
     Strategy,
     convert,
     converts,
-    get_strategy,
 )
 
 QUINTILES = ("1", "2", "3", "4", "5", "total")
@@ -313,20 +312,15 @@ class _NeedResolver:
 
 def resolve_need(
     need: DataNeed,
-    strategies: type | None,
+    strategies: dict[str, Strategy],
     inputs_dir: pathlib.Path,
     scenarios: tuple[str, ...],
 ) -> tuple[ResolvedNeed | None, list[Problem]]:
     """Resolve, check and broadcast a data need's parameters, keeping their units."""
     resolver = _NeedResolver(need, inputs_dir, scenarios)
     strategy_name = need.compute_strategy
-    strategy_line = need.field_line("compute_strategy")
     parameters_line = need.field_line("parameters")
-    try:
-        strategy = get_strategy(strategy_name, strategies)
-    except ComputeStrategyError:
-        resolver.problem(strategy_line, f"unknown compute strategy '{strategy_name}'")
-        return None, resolver.problems
+    strategy = strategies[strategy_name]
 
     if strategy.name == IDENTITY:
         value_names = sorted(need.spec.values)
@@ -368,7 +362,7 @@ def resolve_need(
 
 def resolve_needs(
     parsed: dict[str, dict[str, DataNeed]],
-    strategies: type | None,
+    strategies: dict[str, Strategy],
     inputs_dir: pathlib.Path,
     arms: Sequence[Arm],
 ) -> tuple[dict[str, dict[str, ResolvedNeed]], list[Problem]]:
