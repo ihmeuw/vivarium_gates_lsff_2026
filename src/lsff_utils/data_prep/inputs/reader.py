@@ -110,13 +110,13 @@ def read_files(
 
     running_arms = [arm for arm in arms if arm.runs]
     arm_for_file = {arm_file(arm.location, arm.vehicle): arm for arm in running_arms}
-    config_files: dict[str, Any] = {}
+    inputs_files: dict[str, Any] = {}
     for display_path in sorted(_files_of(running_arms)):
         path = inputs_dir / display_path
         if not path.is_file():
             arm = arm_for_file.get(display_path)
             if arm is None:
-                config_files[display_path] = None  # optional; read like an empty file
+                inputs_files[display_path] = None  # optional; read like an empty file
             else:
                 message = (
                     f"{display_path} does not exist; it is required for arm "
@@ -124,8 +124,8 @@ def read_files(
                 )
                 problems.append(Problem(display_path, 1, message))
             continue
-        config_file, read_problems = read_yaml(path, display_path)
+        inputs_file, read_problems = read_yaml(path, display_path)
         problems.extend(read_problems)
         if not read_problems:
-            config_files[display_path] = config_file
-    return config_files, problems
+            inputs_files[display_path] = inputs_file
+    return inputs_files, problems

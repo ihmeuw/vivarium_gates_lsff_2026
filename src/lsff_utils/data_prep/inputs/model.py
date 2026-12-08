@@ -241,22 +241,22 @@ def _parse_need(
 
 def parse_file(
     display_path: str,
-    config_file: Any,
+    inputs_file: Any,
     expected: dict[str, DataNeedSpec],
     belongs_in: dict[str, str],
     strategy_names: Collection[str],
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
     """Check a file's data needs and fields, and build its `DataNeed`s."""
-    if config_file is None:
+    if inputs_file is None:
         return {}, []
-    if not isinstance(config_file, Mapping):
+    if not isinstance(inputs_file, Mapping):
         message = f"{display_path} must be a mapping of data needs"
         return {}, [Problem(display_path, 1, message)]
     needs = {}
     problems = []
-    for raw_name, body in config_file.items():
+    for raw_name, body in inputs_file.items():
         name = str(raw_name)
-        line = key_line(config_file, raw_name, 1)
+        line = key_line(inputs_file, raw_name, 1)
         if name not in expected:
             if name in belongs_in:
                 message = f"'{name}' belongs in {belongs_in[name]}"
@@ -283,7 +283,7 @@ def _file_level(display_path: str) -> str:
 
 
 def parse_files(
-    config_files: dict[str, Any], arms: Sequence[Arm], strategy_names: Collection[str]
+    inputs_files: dict[str, Any], arms: Sequence[Arm], strategy_names: Collection[str]
 ) -> tuple[dict[str, dict[str, DataNeed]], list[Problem]]:
     """Check and build the data needs of each file, by file and then name."""
     expected_by_file = expand_spec(SPEC, arms)
@@ -295,7 +295,7 @@ def parse_files(
     }
     parsed = {}
     problems = []
-    for display_path, config_file in config_files.items():
+    for display_path, inputs_file in inputs_files.items():
         file_level = _file_level(display_path)
         belongs_in = {
             name: _LEVEL_FILES[level]
@@ -304,7 +304,7 @@ def parse_files(
         }
         parsed[display_path], file_problems = parse_file(
             display_path,
-            config_file,
+            inputs_file,
             expected_by_file[display_path],
             belongs_in,
             strategy_names,

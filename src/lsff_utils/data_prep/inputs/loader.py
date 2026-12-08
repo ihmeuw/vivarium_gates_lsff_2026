@@ -19,45 +19,45 @@ from lsff_utils.data_prep.inputs.spec import (
 )
 from lsff_utils.data_prep.strategies import ComputeStrategies
 
-ArmConfigs = dict[tuple[str, str], dict[str, ResolvedNeed]]
+ArmInputs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 
 
-def load_inputs(inputs_dir: pathlib.Path) -> ArmConfigs:
+def load_inputs(inputs_dir: pathlib.Path) -> ArmInputs:
     """Each configured arm's resolved data needs. Raise one InputError with all problems."""
     arms = configured_arms()
     strategies = ComputeStrategies()
     running_arms = [arm for arm in arms if arm.runs]
 
-    config_files, problems = read_files(inputs_dir, arms)
-    parsed, parse_problems = parse_files(config_files, running_arms, strategies.strategies)
+    inputs_files, problems = read_files(inputs_dir, arms)
+    parsed, parse_problems = parse_files(inputs_files, running_arms, strategies.strategies)
     resolved, resolve_problems = resolve_needs(
         parsed, strategies.strategies, inputs_dir, running_arms
     )
-    arm_configs, config_problems = _build_arm_configs(running_arms, parsed, resolved)
+    arm_inputs_by_arm, missing_problems = _build_arm_inputs(running_arms, parsed, resolved)
 
-    problems += parse_problems + resolve_problems + config_problems
+    problems += parse_problems + resolve_problems + missing_problems
     if problems:
         raise InputError(problems)
-    return arm_configs
+    return arm_inputs_by_arm
 
 
-def _build_arm_configs(
+def _build_arm_inputs(
     arms: Sequence[Arm],
     parsed: dict[str, dict[str, DataNeed]],
     resolved: dict[str, dict[str, ResolvedNeed]],
-) -> tuple[ArmConfigs, list[Problem]]:
+) -> tuple[ArmInputs, list[Problem]]:
     """Each arm's data needs from its three files, and a problem per missing required one."""
-    arm_configs: ArmConfigs = {}
+    arm_inputs_by_arm: ArmInputs = {}
     missing: dict[tuple[str, str], list[Arm]] = {}
     for arm in arms:
-        arm_config: dict[str, ResolvedNeed] = {}
+        arm_inputs: dict[str, ResolvedNeed] = {}
         for display_path in (
             arm_file(arm.location, arm.vehicle),
             location_file(arm.location),
             GLOBAL_FILE,
         ):
-            arm_config.update(resolved.get(display_path, {}))
-        arm_configs[(arm.location, arm.vehicle)] = arm_config
+            arm_inputs.update(resolved.get(display_path, {}))
+        arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
 
         for need_spec in SPEC:
             display_path = file_for_level(need_spec.level, arm)
@@ -76,7 +76,7 @@ def _build_arm_configs(
         )
         for (display_path, name), requiring in missing.items()
     ]
-    return arm_configs, problems
+    return arm_inputs_by_arm, problems
 
 
 def configured_arms() -> list[Arm]:
