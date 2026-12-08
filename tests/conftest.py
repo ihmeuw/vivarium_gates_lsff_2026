@@ -1,10 +1,10 @@
 import pathlib
 import shutil
+from unittest import mock
 
 import pytest
 
-from lsff_utils.data_prep.inputs import Arm, DataNeedSpec, InputError, load_inputs
-from lsff_utils.data_prep.strategies import ComputeStrategies
+from lsff_utils.data_prep.inputs import Arm, DataNeedSpec, InputError, load_inputs, loader
 from tests import sample_strategies
 
 SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
@@ -67,9 +67,6 @@ TEST_SPEC = [
 ]
 
 
-SAMPLE_STRATEGIES = ComputeStrategies(sample_strategies)
-
-
 @pytest.fixture
 def inputs_dir(tmp_path):
     """A copy of the valid sample inputs that a test may edit."""
@@ -79,7 +76,13 @@ def inputs_dir(tmp_path):
 
 
 def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
-    return load_inputs(inputs_dir, list(arms), spec=TEST_SPEC, strategies=SAMPLE_STRATEGIES)
+    """Load inputs_dir with the test spec, the sample strategies and these arms."""
+    with (
+        mock.patch.object(loader, "configured_arms", return_value=list(arms)),
+        mock.patch.object(loader, "SPEC", TEST_SPEC),
+        mock.patch.object(loader, "compute_strategies", sample_strategies),
+    ):
+        return load_inputs(inputs_dir)
 
 
 def load_error(inputs_dir, arms=(NIGERIA_WHEAT,)):

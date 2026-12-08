@@ -24,17 +24,12 @@ from lsff_utils.data_prep.strategies import ComputeStrategies
 ArmConfigs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 
 
-def load_inputs(
-    inputs_dir: pathlib.Path,
-    arms: Sequence[Arm],
-    *,
-    spec: Sequence[DataNeedSpec] | None = None,
-    strategies: ComputeStrategies | None = None,
-) -> ArmConfigs:
-    """Each running arm's resolved data needs. Raise one InputError with all problems."""
+def load_inputs(inputs_dir: pathlib.Path) -> ArmConfigs:
+    """Each configured arm's resolved data needs. Raise one InputError with all problems."""
     inputs_dir = pathlib.Path(inputs_dir)
-    spec = SPEC if spec is None else spec
-    strategies = ComputeStrategies(compute_strategies) if strategies is None else strategies
+    arms = configured_arms()
+    spec = SPEC
+    strategies = ComputeStrategies(compute_strategies)
     running_arms = [arm for arm in arms if arm.runs]
 
     config_files, problems = read_files(inputs_dir, arms)
