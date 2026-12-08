@@ -2,9 +2,9 @@
 its values."""
 
 import dataclasses
-import importlib
 import inspect
 import math
+import types
 from typing import Any, Callable
 
 import pandas as pd
@@ -32,7 +32,7 @@ class Strategy:
     """A compute strategy and what it expects."""
 
     name: str
-    """The method's name, which data needs give in `compute_strategy`."""
+    """The function's name, which data needs give in `compute_strategy`."""
     function: StrategyFunction
     """The function that computes the data need's values."""
     parameters: tuple[str, ...]
@@ -41,6 +41,19 @@ class Strategy:
     """The unit each parameter is converted to before the call, by parameter name."""
     whole_mapping: bool
     """Whether the function is called once with Series, not once per entry with floats."""
+
+    @classmethod
+    def from_function(cls, function: StrategyFunction) -> "Strategy":
+        """A Strategy for a function, with the units and whole_mapping its decorator gave."""
+        name = function.__name__
+        parameters = () if name == IDENTITY else tuple(inspect.signature(function).parameters)
+        return cls(
+            name,
+            function,
+            parameters,
+            dict(getattr(function, "units", {})),
+            bool(getattr(function, "whole_mapping", False)),
+        )
 
     @property
     def docstring(self) -> str:
@@ -52,11 +65,65 @@ class Strategy:
         """The first line of the function's docstring."""
         return self.docstring.split("\n", 1)[0]
 
+    def call(
+        self, parameters: dict[str, pd.DataFrame], units: dict[str, str]
+    ) -> pd.DataFrame:
+        """Convert the tables to the strategy's units, call it, and return a long table."""
+        where = f"compute strategy '{self.name}'"
+        if self.name != IDENTITY and set(parameters) != set(self.parameters):
+            raise ComputeStrategyError(
+                f"{where} takes parameters {sorted(self.parameters)}, "
+                f"got {sorted(parameters)}."
+            )
+        if not parameters:
+            raise ComputeStrategyError(f"{where} was called with no parameters.")
+        if set(units) != set(parameters):
+            raise ComputeStrategyError(
+                f"{where}: units given for {sorted(units)}, but the parameters are "
+                f"{sorted(parameters)}."
+            )
+        targets = _target_units(self, units, where)
+        converted = {
+            parameter: convert(
+                table,
+                units[parameter],
+                targets[parameter],
+                f"{where}: parameter '{parameter}'",
+            )
+            for parameter, table in parameters.items()
+        }
+
+        dims, table = _align(converted, where)
+        if self.whole_mapping:
+            series = {name: table[name] for name in table.columns}
+            result = self.function(**series)
+            if isinstance(result, pd.Series):
+                result = {VALUE: result}
+            return _long_from_mapping(result, table.index, dims, where)
+
+        rows = []
+        keys = None
+        for index, row in table.iterrows():
+            result = self.function(**{name: float(value) for name, value in row.items()})
+            if isinstance(result, (int, float)):
+                result = {VALUE: result}
+            _check_values(result, where)
+            if keys is None:
+                keys = list(result)
+            elif list(result) != keys:
+                raise ComputeStrategyError(
+                    f"{where} returned {list(result)} for one entry and {keys} for another."
+                )
+            key = index if isinstance(index, tuple) else (index,)
+            for value_name, value in result.items():
+                rows.append((*(key if dims else ()), value_name, float(value)))
+        return pd.DataFrame(rows, columns=[*dims, VALUE_NAME, VALUE])
+
 
 def compute_strategy(
     *, units: dict[str, str], whole_mapping: bool = False
 ) -> Callable[[StrategyFunction], StrategyFunction]:
-    """Mark a `ComputeStrategies` method as a strategy with its parameter units."""
+    """Give a strategy function its parameter units, and whether it takes whole mappings."""
 
     def decorate(function: StrategyFunction) -> StrategyFunction:
         """Attach the units and whole_mapping, and return the function unchanged."""
@@ -67,95 +134,24 @@ def compute_strategy(
     return decorate
 
 
-def _strategies_class(strategies: type | None) -> type:
-    """The given class of strategies, or `ComputeStrategies` from compute_strategies.py."""
-    if strategies is not None:
-        return strategies
-    module = importlib.import_module("lsff_utils.data_prep.compute_strategies")
-    return module.ComputeStrategies  # type: ignore[no-any-return]
+class ComputeStrategies:
+    """Every compute strategy in the compute strategies module, built at pipeline start."""
 
+    def __init__(self, module: types.ModuleType) -> None:
+        """Build a Strategy for each public function the module defines."""
+        self.strategies = self._load(module)
+        """Each strategy by name, which data needs give in `compute_strategy`."""
 
-def strategy_names(strategies: type | None = None) -> list[str]:
-    """The names of every strategy, sorted: every public name defined on the class."""
-    return sorted(
-        name for name in vars(_strategies_class(strategies)) if not name.startswith("_")
-    )
-
-
-def get_strategy(name: str, strategies: type | None = None) -> Strategy:
-    """The strategy with this name. Raise if there is none."""
-    strategies = _strategies_class(strategies)
-    if name not in strategy_names(strategies):
-        raise ComputeStrategyError(
-            f"Unknown compute strategy '{name}'. "
-            f"Known strategies: {', '.join(strategy_names(strategies))}."
-        )
-    function = getattr(strategies(), name)
-    parameters = () if name == IDENTITY else tuple(inspect.signature(function).parameters)
-    return Strategy(
-        name,
-        function,
-        parameters,
-        dict(getattr(function, "units", {})),
-        bool(getattr(function, "whole_mapping", False)),
-    )
-
-
-def call(
-    name: str,
-    parameters: dict[str, pd.DataFrame],
-    units: dict[str, str],
-    *,
-    strategies: type | None = None,
-) -> pd.DataFrame:
-    """Convert the tables to the strategy's units, call it, and return a long table."""
-    strategy = get_strategy(name, strategies)
-    where = f"compute strategy '{name}'"
-    if name != IDENTITY and set(parameters) != set(strategy.parameters):
-        raise ComputeStrategyError(
-            f"{where} takes parameters {sorted(strategy.parameters)}, "
-            f"got {sorted(parameters)}."
-        )
-    if not parameters:
-        raise ComputeStrategyError(f"{where} was called with no parameters.")
-    if set(units) != set(parameters):
-        raise ComputeStrategyError(
-            f"{where}: units given for {sorted(units)}, but the parameters are "
-            f"{sorted(parameters)}."
-        )
-    targets = _target_units(strategy, units, where)
-    converted = {
-        parameter: convert(
-            table, units[parameter], targets[parameter], f"{where}: parameter '{parameter}'"
-        )
-        for parameter, table in parameters.items()
-    }
-
-    dims, table = _align(converted, where)
-    if strategy.whole_mapping:
-        series = {name: table[name] for name in table.columns}
-        result = strategy.function(**series)
-        if isinstance(result, pd.Series):
-            result = {VALUE: result}
-        return _long_from_mapping(result, table.index, dims, where)
-
-    rows = []
-    keys = None
-    for index, row in table.iterrows():
-        result = strategy.function(**{name: float(value) for name, value in row.items()})
-        if isinstance(result, (int, float)):
-            result = {VALUE: result}
-        _check_values(result, where)
-        if keys is None:
-            keys = list(result)
-        elif list(result) != keys:
-            raise ComputeStrategyError(
-                f"{where} returned {list(result)} for one entry and {keys} for another."
-            )
-        key = index if isinstance(index, tuple) else (index,)
-        for value_name, value in result.items():
-            rows.append((*(key if dims else ()), value_name, float(value)))
-    return pd.DataFrame(rows, columns=[*dims, VALUE_NAME, VALUE])
+    @staticmethod
+    def _load(module: types.ModuleType) -> dict[str, Strategy]:
+        """A Strategy for each public function defined in the module. Imports are left out."""
+        return {
+            name: Strategy.from_function(member)
+            for name, member in vars(module).items()
+            if inspect.isfunction(member)
+            and member.__module__ == module.__name__
+            and not name.startswith("_")
+        }
 
 
 def _target_units(strategy: Strategy, units: dict[str, str], where: str) -> dict[str, str]:
