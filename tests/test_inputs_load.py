@@ -3,10 +3,10 @@ import pytest
 from lsff_utils.data_prep.inputs import SPEC, Arm, configured_arms
 from lsff_utils.data_prep.inputs.spec import DIMENSIONS, expand_spec
 from lsff_utils.data_prep.strategies import UNITS, ComputeStrategies
-from tests import sample_strategies
-from tests.conftest import NIGERIA_WHEAT, edit, load
+from tests.conftest import NIGERIA_WHEAT, edit, load, use_sample_strategies
 
-SAMPLE_STRATEGIES = ComputeStrategies(sample_strategies)
+with use_sample_strategies():
+    SAMPLE_STRATEGIES = ComputeStrategies()
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 

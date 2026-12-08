@@ -4,7 +4,6 @@ import pathlib
 from typing import Sequence
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import compute_strategies
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.model import DataNeed, parse_files
 from lsff_utils.data_prep.inputs.reader import read_files
@@ -29,7 +28,7 @@ def load_inputs(inputs_dir: pathlib.Path) -> ArmConfigs:
     inputs_dir = pathlib.Path(inputs_dir)
     arms = configured_arms()
     spec = SPEC
-    strategies = ComputeStrategies(compute_strategies)
+    strategies = ComputeStrategies()
     running_arms = [arm for arm in arms if arm.runs]
 
     config_files, problems = read_files(inputs_dir, arms)
