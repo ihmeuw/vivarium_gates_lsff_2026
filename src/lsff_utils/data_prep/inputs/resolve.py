@@ -2,8 +2,8 @@
 
 import dataclasses
 import math
-import pathlib
 from collections.abc import Mapping
+from pathlib import Path, PurePosixPath
 from typing import Any, Sequence
 
 import pandas as pd
@@ -89,13 +89,13 @@ def resolve_value(value: Any, scenarios: Sequence[str]) -> pd.DataFrame:
     )
 
 
-def resolve_file(inputs_dir: pathlib.Path, relative_path: str) -> pd.DataFrame:
+def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
     """A long CSV under `data/` as a table of dimension columns and `value`."""
     where = f"file '{relative_path}'"
-    parts = pathlib.PurePosixPath(str(relative_path).replace("\\", "/")).parts
+    parts = PurePosixPath(str(relative_path).replace("\\", "/")).parts
     if len(parts) < 2 or parts[0] != spec.DATA_DIR or ".." in parts:
         raise ValueError(f"{where}: file must be under {spec.DATA_DIR}/")
-    path = pathlib.Path(inputs_dir, *parts)
+    path = Path(inputs_dir, *parts)
     if not path.is_file():
         raise ValueError(f"{where} does not exist")
     try:
@@ -171,7 +171,7 @@ class _NeedResolver:
 
     need: DataNeed
     """The data need being resolved."""
-    inputs_dir: pathlib.Path
+    inputs_dir: Path
     """The inputs directory, which file sources are relative to."""
     scenarios: tuple[str, ...]
     """The scenarios a scenario mapping in the data need's file must cover."""
@@ -305,7 +305,7 @@ class _NeedResolver:
 def resolve_need(
     need: DataNeed,
     strategies_by_name: dict[str, Strategy],
-    inputs_dir: pathlib.Path,
+    inputs_dir: Path,
     scenarios: tuple[str, ...],
 ) -> tuple[ResolvedNeed | None, list[Problem]]:
     """Resolve, check and broadcast a data need's parameters, keeping their units."""
@@ -355,7 +355,7 @@ def resolve_need(
 def resolve_needs(
     parsed: dict[str, dict[str, DataNeed]],
     strategies_by_name: dict[str, Strategy],
-    inputs_dir: pathlib.Path,
+    inputs_dir: Path,
     arms: Sequence[Arm],
 ) -> dict[str, dict[str, ResolvedNeed]]:
     """Resolve each data need once, in its own file, by file and then name.

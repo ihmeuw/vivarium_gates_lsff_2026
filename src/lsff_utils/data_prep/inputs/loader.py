@@ -1,7 +1,7 @@
 """Load, check and resolve every YAML inputs file for the configured arms."""
 
-import pathlib
 from collections import defaultdict
+from pathlib import Path
 from typing import Sequence
 
 from lsff_utils import config_utils
@@ -13,7 +13,7 @@ from lsff_utils.data_prep.strategies import StrategyRegistry
 ArmInputs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 
 
-def load_inputs(inputs_dir: pathlib.Path) -> ArmInputs:
+def load_inputs(inputs_dir: Path) -> ArmInputs:
     """Each active arm's resolved data needs.
 
     Loading runs in three stages: read the files, parse them, then resolve the data needs.

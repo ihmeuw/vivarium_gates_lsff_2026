@@ -1,7 +1,7 @@
 """Read one YAML inputs file, keeping the line of every key."""
 
-import pathlib
 import re
+from pathlib import Path
 from typing import Any, Sequence
 
 import yaml
@@ -58,7 +58,7 @@ def _get_error_line(error: yaml.MarkedYAMLError) -> int:
     return mark.line + 1 if mark is not None else 1
 
 
-def read_yaml(path: pathlib.Path, display_path: str) -> tuple[Any, list[Problem]]:
+def read_yaml(path: Path, display_path: str) -> tuple[Any, list[Problem]]:
     """The file's contents, with every mapping a LineMapping, or the problems reading it."""
     try:
         text = path.read_text(encoding="utf-8")
@@ -92,7 +92,7 @@ def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
     return files
 
 
-def read_files(inputs_dir: pathlib.Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
+def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
     """Read the active arms' inputs files by path.
 
     Raise one InputError with every missing arm file and every file that is not valid YAML.
