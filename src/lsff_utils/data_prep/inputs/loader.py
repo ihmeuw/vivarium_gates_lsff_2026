@@ -12,7 +12,6 @@ from lsff_utils.data_prep.inputs.spec import (
     GLOBAL_FILE,
     SPEC,
     Arm,
-    DataNeedSpec,
     arm_file,
     file_for_level,
     location_file,
@@ -25,20 +24,16 @@ ArmConfigs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 
 def load_inputs(inputs_dir: pathlib.Path) -> ArmConfigs:
     """Each configured arm's resolved data needs. Raise one InputError with all problems."""
-    inputs_dir = pathlib.Path(inputs_dir)
     arms = configured_arms()
-    spec = SPEC
     strategies = ComputeStrategies()
     running_arms = [arm for arm in arms if arm.runs]
 
     config_files, problems = read_files(inputs_dir, arms)
-    parsed, parse_problems = parse_files(
-        config_files, spec, running_arms, strategies.strategies
-    )
+    parsed, parse_problems = parse_files(config_files, running_arms, strategies.strategies)
     resolved, resolve_problems = resolve_needs(
         parsed, strategies.strategies, inputs_dir, running_arms
     )
-    arm_configs, config_problems = _build_arm_configs(running_arms, spec, parsed, resolved)
+    arm_configs, config_problems = _build_arm_configs(running_arms, parsed, resolved)
 
     problems += parse_problems + resolve_problems + config_problems
     if problems:
@@ -48,7 +43,6 @@ def load_inputs(inputs_dir: pathlib.Path) -> ArmConfigs:
 
 def _build_arm_configs(
     arms: Sequence[Arm],
-    spec: Sequence[DataNeedSpec],
     parsed: dict[str, dict[str, DataNeed]],
     resolved: dict[str, dict[str, ResolvedNeed]],
 ) -> tuple[ArmConfigs, list[Problem]]:
@@ -65,7 +59,7 @@ def _build_arm_configs(
             arm_config.update(resolved.get(display_path, {}))
         arm_configs[(arm.location, arm.vehicle)] = arm_config
 
-        for need_spec in spec:
+        for need_spec in SPEC:
             display_path = file_for_level(need_spec.level, arm)
             if not need_spec.required(arm) or display_path not in parsed:
                 continue

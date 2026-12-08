@@ -6,7 +6,14 @@ import pytest
 
 from lsff_utils import data_prep
 from lsff_utils.data_prep import compute_strategies  # noqa: F401 (the patch replaces it)
-from lsff_utils.data_prep.inputs import Arm, DataNeedSpec, InputError, load_inputs, loader
+from lsff_utils.data_prep.inputs import (
+    Arm,
+    DataNeedSpec,
+    InputError,
+    load_inputs,
+    loader,
+    model,
+)
 from tests import sample_strategies
 
 SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
@@ -87,6 +94,7 @@ def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
     with (
         mock.patch.object(loader, "configured_arms", return_value=list(arms)),
         mock.patch.object(loader, "SPEC", TEST_SPEC),
+        mock.patch.object(model, "SPEC", TEST_SPEC),
         use_sample_strategies(),
     ):
         return load_inputs(inputs_dir)
