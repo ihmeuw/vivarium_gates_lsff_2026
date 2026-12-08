@@ -8,24 +8,12 @@ from typing import Any, Sequence
 
 import pandas as pd
 
+from lsff_utils.data_prep import strategies
+from lsff_utils.data_prep.inputs import model, spec
 from lsff_utils.data_prep.inputs.errors import Problem
-from lsff_utils.data_prep.inputs.model import (
-    DataNeed,
-    Source,
-    check_source,
-    is_number,
-    key_line,
-)
-from lsff_utils.data_prep.inputs.spec import DATA_DIR, DIMENSIONS, Arm, arm_file
-from lsff_utils.data_prep.strategies import (
-    IDENTITY,
-    KNOWN_UNITS,
-    VALUE,
-    ComputeStrategyError,
-    Strategy,
-    convert,
-    converts,
-)
+from lsff_utils.data_prep.inputs.model import DataNeed, Source
+from lsff_utils.data_prep.inputs.spec import Arm
+from lsff_utils.data_prep.strategies import ComputeStrategyError, Strategy
 
 QUINTILES = ("1", "2", "3", "4", "5", "total")
 SEXES = ("female", "male")
@@ -69,7 +57,7 @@ def _dimension_sets(scenarios: Sequence[str]) -> list[tuple[str, tuple[str, ...]
 
 def _as_number(value: Any) -> float:
     """A value as a finite float. Raise ValueError if it is not one."""
-    if not is_number(value):
+    if not model.is_number(value):
         raise ValueError(f"value {value!r} is not a number")
     number = float(value)
     if not math.isfinite(number):
@@ -79,8 +67,8 @@ def _as_number(value: Any) -> float:
 
 def resolve_value(value: Any, scenarios: Sequence[str]) -> pd.DataFrame:
     """A number or a one-dimension mapping as a table of dimension columns and `value`."""
-    if is_number(value):
-        return pd.DataFrame({VALUE: [_as_number(value)]})
+    if model.is_number(value):
+        return pd.DataFrame({strategies.VALUE: [_as_number(value)]})
     if not isinstance(value, Mapping):
         raise ValueError(
             f"value must be a number or a mapping of one dimension's labels to numbers, "
@@ -92,7 +80,7 @@ def resolve_value(value: Any, scenarios: Sequence[str]) -> pd.DataFrame:
             return pd.DataFrame(
                 {
                     dimension: list(labels),
-                    VALUE: [_as_number(by_label[label]) for label in labels],
+                    strategies.VALUE: [_as_number(by_label[label]) for label in labels],
                 }
             )
     raise ValueError(
@@ -105,8 +93,8 @@ def resolve_file(inputs_dir: pathlib.Path, relative_path: str) -> pd.DataFrame:
     """A long CSV under `data/` as a table of dimension columns and `value`."""
     where = f"file '{relative_path}'"
     parts = pathlib.PurePosixPath(str(relative_path).replace("\\", "/")).parts
-    if len(parts) < 2 or parts[0] != DATA_DIR or ".." in parts:
-        raise ValueError(f"{where}: file must be under {DATA_DIR}/")
+    if len(parts) < 2 or parts[0] != spec.DATA_DIR or ".." in parts:
+        raise ValueError(f"{where}: file must be under {spec.DATA_DIR}/")
     path = pathlib.Path(inputs_dir, *parts)
     if not path.is_file():
         raise ValueError(f"{where} does not exist")
@@ -114,19 +102,19 @@ def resolve_file(inputs_dir: pathlib.Path, relative_path: str) -> pd.DataFrame:
         table = pd.read_csv(path, dtype=str, keep_default_na=False)
     except Exception as error:
         raise ValueError(f"{where} could not be read as CSV: {error}") from error
-    if VALUE not in table.columns:
-        raise ValueError(f"{where} has no '{VALUE}' column")
-    dimensions = [str(column) for column in table.columns if column != VALUE]
-    unknown = sorted(set(dimensions) - DIMENSIONS)
+    if strategies.VALUE not in table.columns:
+        raise ValueError(f"{where} has no '{strategies.VALUE}' column")
+    dimensions = [str(column) for column in table.columns if column != strategies.VALUE]
+    unknown = sorted(set(dimensions) - spec.DIMENSIONS)
     if unknown:
         raise ValueError(f"{where} has unknown dimension columns {unknown}")
     if table.empty:
         raise ValueError(f"{where} has no rows")
-    values = pd.to_numeric(table[VALUE].str.strip(), errors="coerce")
+    values = pd.to_numeric(table[strategies.VALUE].str.strip(), errors="coerce")
     if values.isna().any() or not values.map(math.isfinite).all():
         raise ValueError(f"{where} has non-numeric values")
     table = table[dimensions].copy()
-    table[VALUE] = values.astype(float)
+    table[strategies.VALUE] = values.astype(float)
     if "wealth_quintile" in dimensions:
         missing_quintiles = sorted(set(QUINTILES) - set(table["wealth_quintile"]))
         if missing_quintiles:
@@ -144,7 +132,7 @@ def resolve_file(inputs_dir: pathlib.Path, relative_path: str) -> pd.DataFrame:
 
 def _dimensions_of(table: pd.DataFrame) -> list[str]:
     """The table's dimension columns, which are all columns but `value`."""
-    return [column for column in table.columns if column != VALUE]
+    return [column for column in table.columns if column != strategies.VALUE]
 
 
 def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
@@ -171,7 +159,9 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
         result = table.copy()
         for dimension in missing:
             result = result.merge(pd.DataFrame({dimension: entries[dimension]}), how="cross")
-        broadcast_tables[name] = result[[*own, *missing, VALUE]].reset_index(drop=True)
+        broadcast_tables[name] = result[[*own, *missing, strategies.VALUE]].reset_index(
+            drop=True
+        )
     return broadcast_tables
 
 
@@ -197,7 +187,7 @@ class _NeedResolver:
     def check_source(self, source: Source) -> bool:
         """Check a source the first time it is used, and return whether it is valid."""
         if source.name not in self.source_ok:
-            source_problems = check_source(source, self.need.path)
+            source_problems = model.check_source(source, self.need.path)
             self.problems.extend(source_problems)
             self.source_ok[source.name] = not source_problems
         return self.source_ok[source.name]
@@ -233,7 +223,9 @@ class _NeedResolver:
                 self.problem(line, f"source '{source_name}' has no value '{value_name}'")
                 return None
             key = next(key for key in named_values if str(key) == value_name)
-            fields, fields_line = named_values[key], key_line(named_values, key, source.line)
+            fields, fields_line = named_values[key], model.key_line(
+                named_values, key, source.line
+            )
         elif dot:
             self.problem(line, f"source '{source_name}' has no named values")
             return None
@@ -259,7 +251,7 @@ class _NeedResolver:
         disallowed = [
             dimension
             for dimension in _dimensions_of(table)
-            if dimension not in self.need.spec.dimensions
+            if dimension not in self.need.need_spec.dimensions
         ]
         for dimension in disallowed:
             self.problem(line, f"'{self.need.name}' does not vary by {dimension}")
@@ -278,11 +270,11 @@ class _NeedResolver:
         line: int,
     ) -> bool:
         """Whether the unit is known, converts to the strategy's unit, and fits its range."""
-        if unit not in KNOWN_UNITS:
+        if unit not in strategies.KNOWN_UNITS:
             self.problem(line, f"source '{source_name}': unknown unit '{unit}'")
             return False
-        if strategy.name == IDENTITY:
-            target = self.need.spec.values.get(parameter)
+        if strategy.name == strategies.IDENTITY:
+            target = self.need.need_spec.values.get(parameter)
             if target is not None and unit != target:
                 self.problem(
                     line,
@@ -293,7 +285,7 @@ class _NeedResolver:
                 return False
         else:
             target = strategy.units.get(parameter)
-            if target is not None and not converts(unit, target):
+            if target is not None and not strategies.converts(unit, target):
                 self.problem(
                     line,
                     f"source '{source_name}' gives '{what}' in {unit}, but compute strategy "
@@ -303,7 +295,7 @@ class _NeedResolver:
         if target is None:
             return True
         try:
-            convert(table, unit, target, f"source '{source_name}'")
+            strategies.convert(table, unit, target, f"source '{source_name}'")
         except ComputeStrategyError as error:
             self.problem(line, str(error))
             return False
@@ -312,7 +304,7 @@ class _NeedResolver:
 
 def resolve_need(
     need: DataNeed,
-    strategies: dict[str, Strategy],
+    strategies_by_name: dict[str, Strategy],
     inputs_dir: pathlib.Path,
     scenarios: tuple[str, ...],
 ) -> tuple[ResolvedNeed | None, list[Problem]]:
@@ -320,10 +312,10 @@ def resolve_need(
     resolver = _NeedResolver(need, inputs_dir, scenarios)
     strategy_name = need.compute_strategy
     parameters_line = need.field_line("parameters")
-    strategy = strategies[strategy_name]
+    strategy = strategies_by_name[strategy_name]
 
-    if strategy.name == IDENTITY:
-        value_names = sorted(need.spec.values)
+    if strategy.name == strategies.IDENTITY:
+        value_names = sorted(need.need_spec.values)
         if sorted(need.parameters) != value_names:
             resolver.problem(
                 parameters_line,
@@ -362,12 +354,14 @@ def resolve_need(
 
 def resolve_needs(
     parsed: dict[str, dict[str, DataNeed]],
-    strategies: dict[str, Strategy],
+    strategies_by_name: dict[str, Strategy],
     inputs_dir: pathlib.Path,
     arms: Sequence[Arm],
 ) -> tuple[dict[str, dict[str, ResolvedNeed]], list[Problem]]:
     """Resolve each data need once, in its own file, by file and then name."""
-    scenarios_by_file = {arm_file(arm.location, arm.vehicle): arm.scenarios for arm in arms}
+    scenarios_by_file = {
+        spec.arm_file(arm.location, arm.vehicle): arm.scenarios for arm in arms
+    }
     resolved: dict[str, dict[str, ResolvedNeed]] = {}
     problems = []
     for display_path, needs in parsed.items():
@@ -375,7 +369,7 @@ def resolve_needs(
         resolved[display_path] = {}
         for name, need in needs.items():
             resolved_need, need_problems = resolve_need(
-                need, strategies, inputs_dir, scenarios
+                need, strategies_by_name, inputs_dir, scenarios
             )
             problems.extend(need_problems)
             if resolved_need is not None:

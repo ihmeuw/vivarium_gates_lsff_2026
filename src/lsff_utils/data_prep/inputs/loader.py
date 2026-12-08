@@ -5,20 +5,12 @@ from collections import defaultdict
 from typing import Sequence
 
 from lsff_utils import config_utils
+from lsff_utils.data_prep.inputs import model, reader, resolve, spec
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
-from lsff_utils.data_prep.inputs.model import DataNeed, parse_files
-from lsff_utils.data_prep.inputs.reader import read_files
-from lsff_utils.data_prep.inputs.resolve import ResolvedNeed, resolve_needs
-from lsff_utils.data_prep.inputs.spec import (
-    GLOBAL_FILE,
-    SPEC,
-    Arm,
-    arm_file,
-    file_for_level,
-    location_file,
-    names_for_arm,
-)
-from lsff_utils.data_prep.strategies import ComputeStrategies
+from lsff_utils.data_prep.inputs.model import DataNeed
+from lsff_utils.data_prep.inputs.resolve import ResolvedNeed
+from lsff_utils.data_prep.inputs.spec import Arm
+from lsff_utils.data_prep.strategies import StrategyRegistry
 
 ArmInputs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 
@@ -26,13 +18,15 @@ ArmInputs = dict[tuple[str, str], dict[str, ResolvedNeed]]
 def load_inputs(inputs_dir: pathlib.Path) -> ArmInputs:
     """Each configured arm's resolved data needs. Raise one InputError with all problems."""
     arms = configured_arms()
-    strategies = ComputeStrategies()
+    registry = StrategyRegistry()
     running_arms = [arm for arm in arms if arm.runs]
 
-    inputs_files, problems = read_files(inputs_dir, arms)
-    parsed, parse_problems = parse_files(inputs_files, running_arms, strategies.strategies)
-    resolved, resolve_problems = resolve_needs(
-        parsed, strategies.strategies, inputs_dir, running_arms
+    inputs_files, problems = reader.read_files(inputs_dir, arms)
+    parsed, parse_problems = model.parse_files(
+        inputs_files, running_arms, registry.strategies
+    )
+    resolved, resolve_problems = resolve.resolve_needs(
+        parsed, registry.strategies, inputs_dir, running_arms
     )
     arm_inputs_by_arm, missing_problems = _build_arm_inputs(running_arms, parsed, resolved)
 
@@ -53,18 +47,18 @@ def _build_arm_inputs(
     for arm in arms:
         arm_inputs: dict[str, ResolvedNeed] = {}
         for display_path in (
-            arm_file(arm.location, arm.vehicle),
-            location_file(arm.location),
-            GLOBAL_FILE,
+            spec.arm_file(arm.location, arm.vehicle),
+            spec.location_file(arm.location),
+            spec.GLOBAL_FILE,
         ):
             arm_inputs.update(resolved.get(display_path, {}))
         arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
 
-        for need_spec in SPEC:
-            display_path = file_for_level(need_spec.level, arm)
+        for need_spec in spec.SPEC:
+            display_path = spec.file_for_level(need_spec.level, arm)
             if not need_spec.required(arm) or display_path not in parsed:
                 continue
-            for name in names_for_arm(need_spec, arm):
+            for name in spec.names_for_arm(need_spec, arm):
                 if name not in parsed[display_path]:
                     missing.setdefault((display_path, name), []).append(arm)
 

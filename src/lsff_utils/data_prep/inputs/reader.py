@@ -6,14 +6,9 @@ from typing import Any, Sequence
 
 import yaml
 
+from lsff_utils.data_prep.inputs import spec
 from lsff_utils.data_prep.inputs.errors import Problem
-from lsff_utils.data_prep.inputs.spec import (
-    DATA_DIR,
-    GLOBAL_FILE,
-    Arm,
-    arm_file,
-    location_file,
-)
+from lsff_utils.data_prep.inputs.spec import Arm
 
 
 class LineMapping(dict):  # type: ignore[type-arg]
@@ -88,9 +83,9 @@ def read_yaml(path: pathlib.Path, display_path: str) -> tuple[Any, list[Problem]
 
 def _files_of(arms: Sequence[Arm]) -> set[str]:
     """`global.yaml`, plus the arm file and `location.yaml` of each arm."""
-    files = {GLOBAL_FILE}
+    files = {spec.GLOBAL_FILE}
     for arm in arms:
-        files |= {arm_file(arm.location, arm.vehicle), location_file(arm.location)}
+        files |= {spec.arm_file(arm.location, arm.vehicle), spec.location_file(arm.location)}
     return files
 
 
@@ -105,11 +100,11 @@ def read_files(
     problems = [
         Problem(display_path, 1, f"{display_path} is not the file of any configured arm")
         for display_path in found
-        if display_path not in allowed and not display_path.startswith(f"{DATA_DIR}/")
+        if display_path not in allowed and not display_path.startswith(f"{spec.DATA_DIR}/")
     ]
 
     running_arms = [arm for arm in arms if arm.runs]
-    arm_for_file = {arm_file(arm.location, arm.vehicle): arm for arm in running_arms}
+    arm_for_file = {spec.arm_file(arm.location, arm.vehicle): arm for arm in running_arms}
     inputs_files: dict[str, Any] = {}
     for display_path in sorted(_files_of(running_arms)):
         path = inputs_dir / display_path

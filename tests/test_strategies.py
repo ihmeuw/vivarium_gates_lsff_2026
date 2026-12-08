@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 
 from lsff_utils.data_prep.strategies import (
-    ComputeStrategies,
     ComputeStrategyError,
     Strategy,
     StrategyFunction,
+    StrategyRegistry,
     compute_strategy,
 )
 
@@ -77,7 +77,7 @@ CONSUMER_STRATEGIES: dict[str, StrategyFunction] = {
         missing_unit,
     ]
 }
-COMPUTE_STRATEGIES = ComputeStrategies()
+REGISTRY = StrategyRegistry()
 
 
 def consumer_call(
@@ -103,7 +103,7 @@ def test_from_function_describes_the_strategy() -> None:
 
 def test_identity_takes_any_parameters() -> None:
     """identity has no fixed parameters and no units of its own."""
-    strategy = COMPUTE_STRATEGIES.strategies["identity"]
+    strategy = REGISTRY.strategies["identity"]
     assert strategy.parameters == ()
     assert strategy.units == {}
 
@@ -120,8 +120,8 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
         vars(module),
     )
     with mock.patch("lsff_utils.data_prep.compute_strategies", module):
-        assert sorted(ComputeStrategies().strategies) == ["doubled"]
-    assert sorted(COMPUTE_STRATEGIES.strategies) == ["identity"]
+        assert sorted(StrategyRegistry().strategies) == ["doubled"]
+    assert sorted(REGISTRY.strategies) == ["identity"]
 
 
 # Calling. Looping over any dimensions and identity are covered in
@@ -162,7 +162,7 @@ def test_call_converts_units_before_calling() -> None:
 
 def test_identity_does_not_convert_units() -> None:
     """identity returns its values unchanged and range-checks them in their given unit."""
-    result = COMPUTE_STRATEGIES.strategies["identity"].call(
+    result = REGISTRY.strategies["identity"].call(
         {"share": scalar(0.25)}, {"share": "proportion"}
     )
     assert result.to_dict("records") == [{"value_name": "share", "value": 0.25}]
@@ -286,9 +286,7 @@ def test_identity_rejects_units_it_would_have_to_convert(
 ) -> None:
     """identity takes only final units, and range-checks the values in them."""
     with pytest.raises(ComputeStrategyError, match=re.escape(message)):
-        COMPUTE_STRATEGIES.strategies["identity"].call(
-            {"share": scalar(value)}, {"share": unit}
-        )
+        REGISTRY.strategies["identity"].call({"share": scalar(value)}, {"share": unit})
 
 
 def test_strategy_returning_different_keys_fails() -> None:

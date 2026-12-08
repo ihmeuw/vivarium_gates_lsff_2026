@@ -8,8 +8,8 @@ from hypothesis import strategies as gen
 
 from lsff_utils.data_prep.strategies import (
     CONVERSIONS,
-    ComputeStrategies,
     Strategy,
+    StrategyRegistry,
     compute_strategy,
     convert,
 )
@@ -62,7 +62,7 @@ def test_identity_returns_every_input_unchanged(drawn: DrawnTables) -> None:
     """identity returns every parameter's table unchanged, with any dimensions."""
     dimensions, tables = drawn
     units = {name: "ratio" for name in tables}
-    result = ComputeStrategies().strategies["identity"].call(tables, units)
+    result = StrategyRegistry().strategies["identity"].call(tables, units)
 
     assert list(result.columns) == [*dimensions, "value_name", "value"]
     assert len(result) == len(next(iter(tables.values()))) * len(tables)

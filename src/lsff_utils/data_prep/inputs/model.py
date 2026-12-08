@@ -5,24 +5,17 @@ import datetime
 from collections.abc import Collection, Mapping
 from typing import Any, Callable, Sequence
 
+from lsff_utils.data_prep.inputs import spec
 from lsff_utils.data_prep.inputs.errors import Problem
-from lsff_utils.data_prep.inputs.spec import (
-    GLOBAL_FILE,
-    LOCATION_FILE,
-    SPEC,
-    Arm,
-    DataNeedSpec,
-    expand_spec,
-    names_for_arm,
-)
+from lsff_utils.data_prep.inputs.spec import Arm, DataNeedSpec
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
 VALUE_KINDS = ("value", "file")
 UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
 _LEVEL_FILES = {
     "arm": "an arm's <location>/<vehicle>.yaml",
-    "location": f"a <location>/{LOCATION_FILE}",
-    "global": GLOBAL_FILE,
+    "location": f"a <location>/{spec.LOCATION_FILE}",
+    "global": spec.GLOBAL_FILE,
 }
 
 
@@ -49,7 +42,7 @@ class DataNeed:
 
     name: str
     """The data need's top-level key, such as `consumption`."""
-    spec: DataNeedSpec
+    need_spec: DataNeedSpec
     """The spec entry the data need's name comes from."""
     fields: Mapping[Any, Any]
     """The data need's fields as loaded, such as `reason` and `parameters`."""
@@ -275,9 +268,9 @@ def parse_file(
 
 def _file_level(display_path: str) -> str:
     """Whether a file is an arm, location or global file, from its path."""
-    if display_path == GLOBAL_FILE:
+    if display_path == spec.GLOBAL_FILE:
         return "global"
-    if display_path.endswith(f"/{LOCATION_FILE}"):
+    if display_path.endswith(f"/{spec.LOCATION_FILE}"):
         return "location"
     return "arm"
 
@@ -286,12 +279,12 @@ def parse_files(
     inputs_files: dict[str, Any], arms: Sequence[Arm], strategy_names: Collection[str]
 ) -> tuple[dict[str, dict[str, DataNeed]], list[Problem]]:
     """Check and build the data needs of each file, by file and then name."""
-    expected_by_file = expand_spec(SPEC, arms)
+    expected_by_file = spec.expand_spec(spec.SPEC, arms)
     level_for_name = {
         name: need_spec.level
-        for need_spec in SPEC
+        for need_spec in spec.SPEC
         for arm in arms
-        for name in names_for_arm(need_spec, arm)
+        for name in spec.names_for_arm(need_spec, arm)
     }
     parsed = {}
     problems = []

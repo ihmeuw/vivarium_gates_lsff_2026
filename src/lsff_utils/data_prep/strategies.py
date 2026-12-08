@@ -133,7 +133,7 @@ def compute_strategy(
     return decorate
 
 
-class ComputeStrategies:
+class StrategyRegistry:
     """Every compute strategy in the compute strategies module, built at pipeline start."""
 
     def __init__(self) -> None:

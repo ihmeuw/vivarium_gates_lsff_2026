@@ -12,7 +12,7 @@ from lsff_utils.data_prep.inputs import (
     InputError,
     load_inputs,
     loader,
-    model,
+    spec,
 )
 from tests import sample_strategies
 
@@ -85,7 +85,7 @@ def inputs_dir(tmp_path):
 
 
 def use_sample_strategies():
-    """Make ComputeStrategies() load tests/sample_strategies.py instead of the real module."""
+    """Make StrategyRegistry() load tests/sample_strategies.py instead of the real module."""
     return mock.patch.object(data_prep, "compute_strategies", sample_strategies)
 
 
@@ -93,8 +93,7 @@ def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
     """Load inputs_dir with the test spec, the sample strategies and these arms."""
     with (
         mock.patch.object(loader, "configured_arms", return_value=list(arms)),
-        mock.patch.object(loader, "SPEC", TEST_SPEC),
-        mock.patch.object(model, "SPEC", TEST_SPEC),
+        mock.patch.object(spec, "SPEC", TEST_SPEC),
         use_sample_strategies(),
     ):
         return load_inputs(inputs_dir)
