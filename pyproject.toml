@@ -29,6 +29,7 @@ dependencies = [
 test = [
     "vivarium-dependencies[pytest]",
     "pytest-vivarium",
+    "hypothesis",
 ]
 # NOTE: The [cluster] extras below are required, not optional. Both packages gate
 # jobmon_installer_ihme behind them, and psimulate imports jobmon at module load, so
@@ -43,8 +44,8 @@ cluster = [
 # repositories, so they are kept out of the other extras: an install without [data]
 # can run simulations but cannot make artifacts or run data prep.
 data = [
-    "vivarium-inputs>=9.2.0",
-    "vivarium-gbd-access>=8.0.0",
+    "vivarium-inputs>=9.2.0,<10.0.0",
+    "vivarium-gbd-access>=8.0.0,<9.0.0",
 ]
 # Dependencies of the notebooks Snakemake runs through papermill (0100_data_prep,
 # 0400, 0500 and 5000_analyze_results). These were previously listed in
