@@ -6,7 +6,14 @@ import pandas as pd
 from hypothesis import given
 from hypothesis import strategies as gen
 
-from lsff_utils.data_prep.strategies import CONVERSIONS, call, compute_strategy, convert
+from lsff_utils.data_prep import compute_strategies
+from lsff_utils.data_prep.strategies import (
+    CONVERSIONS,
+    ComputeStrategies,
+    Strategy,
+    compute_strategy,
+    convert,
+)
 
 DIMENSIONS = ["wealth_quintile", "sex", "scenario"]
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
@@ -56,7 +63,7 @@ def test_identity_returns_every_input_unchanged(drawn: DrawnTables) -> None:
     """identity returns every parameter's table unchanged, with any dimensions."""
     dimensions, tables = drawn
     units = {name: "ratio" for name in tables}
-    result = call("identity", tables, units)
+    result = ComputeStrategies(compute_strategies).strategies["identity"].call(tables, units)
 
     assert list(result.columns) == [*dimensions, "value_name", "value"]
     assert len(result) == len(next(iter(tables.values()))) * len(tables)
@@ -74,18 +81,15 @@ def _sorted(frame: pd.DataFrame, dimensions: list[str]) -> pd.DataFrame:
     return frame.reset_index(drop=True)
 
 
-class ConsumerStrategies:
-    """A per-entry strategy that divides mean by share."""
-
-    @compute_strategy(units=CONSUMER_UNITS)
-    def consumer_mean(self, share: float, mean: float) -> dict[str, float]:
-        """Mean among consumers, and the share."""
-        return {"consumer_mean": mean / share, "share": share}
+@compute_strategy(units=CONSUMER_UNITS)
+def consumer_mean(share: float, mean: float) -> dict[str, float]:
+    """Mean among consumers, and the share."""
+    return {"consumer_mean": mean / share, "share": share}
 
 
 def _consumer_mean(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Call consumer_mean from ConsumerStrategies."""
-    return call("consumer_mean", tables, CONSUMER_UNITS, strategies=ConsumerStrategies)
+    """Call consumer_mean."""
+    return Strategy.from_function(consumer_mean).call(tables, CONSUMER_UNITS)
 
 
 @given(parameter_tables(["share", "mean"], values=positive_values), gen.randoms())

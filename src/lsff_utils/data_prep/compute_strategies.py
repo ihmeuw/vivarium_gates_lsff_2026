@@ -1,9 +1,10 @@
 """Compute strategies that turn a data need's sources into its values.
 
-To add one, write a method on ``ComputeStrategies`` and decorate it:
+Every public function defined in this module is a compute strategy. Helper functions start
+with an underscore. To add a strategy, write a function and decorate it:
 
     @compute_strategy(units={"compliance": "proportion"})
-    def gf_target(self, compliance: float) -> dict[str, float]:
+    def gf_target(compliance: float) -> dict[str, float]:
         \"\"\"GF compliance split equally between coverage and effectiveness.\"\"\"
         split = round(sqrt(compliance), 2)
         return {"coverage": split, "effectiveness": split}
@@ -30,9 +31,6 @@ Rules:
 from lsff_utils.data_prep.strategies import compute_strategy  # noqa: F401
 
 
-class ComputeStrategies:
-    """Every compute strategy. A data need's ``compute_strategy`` names a method here."""
-
-    def identity(self, **values: float) -> dict[str, float]:
-        """Return each parameter unchanged as the data need's value of the same name."""
-        return dict(values)
+def identity(**values: float) -> dict[str, float]:
+    """Return each parameter unchanged as the data need's value of the same name."""
+    return dict(values)

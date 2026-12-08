@@ -1,16 +1,17 @@
 import re
+import types
 from typing import Any, Callable
 
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.compute_strategies import ComputeStrategies
+from lsff_utils.data_prep import compute_strategies
 from lsff_utils.data_prep.strategies import (
+    ComputeStrategies,
     ComputeStrategyError,
-    call,
+    Strategy,
+    StrategyFunction,
     compute_strategy,
-    get_strategy,
-    strategy_names,
 )
 
 QUINTILES = ["1", "2", "3", "4", "5", "total"]
@@ -27,97 +28,99 @@ def by_quintile(values: list[float]) -> pd.DataFrame:
     return pd.DataFrame({"wealth_quintile": QUINTILES[: len(values)], "value": values})
 
 
-class ConsumerStrategies:
-    """Test strategies: a per-entry strategy and a whole_mapping strategy."""
+def identity(**values: float) -> dict[str, float]:
+    """Return each parameter unchanged."""
+    return dict(values)
 
-    def identity(self, **values: float) -> dict[str, float]:
-        """Return each parameter unchanged."""
-        return dict(values)
 
-    @compute_strategy(units=CONSUMER_UNITS)
-    def consumer_mean(self, share: float, mean: float, sd: float) -> dict[str, float]:
-        """Mean among consumers, and the survey CV.
+@compute_strategy(units=CONSUMER_UNITS)
+def consumer_mean(share: float, mean: float, sd: float) -> dict[str, float]:
+    """Mean among consumers, and the survey CV.
 
-        From Example et al. 2024, Table 3.
-        """
-        return {"consumer_mean": mean / share, "cv": sd / mean}
+    From Example et al. 2024, Table 3.
+    """
+    return {"consumer_mean": mean / share, "cv": sd / mean}
 
-    @compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
-    def share_of_total(self, amount: pd.Series) -> dict[str, pd.Series]:
-        """Each quintile's amount as a share of the total."""
-        return {"share": amount / amount.sum()}
 
-    @compute_strategy(units={"compliance": "proportion"})
-    def halved(self, compliance: float) -> float:
-        """Half the compliance, as the data need's single value."""
-        return compliance / 2
+@compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
+def share_of_total(amount: pd.Series) -> dict[str, pd.Series]:
+    """Each quintile's amount as a share of the total."""
+    return {"share": amount / amount.sum()}
 
-    @compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
-    def share_series(self, amount: pd.Series) -> pd.Series:
-        """Each quintile's amount as a share of the total, as the single value."""
-        return amount / amount.sum()
 
-    @compute_strategy(units={"share": "proportion"})
-    def missing_unit(self, share: float, mean: float) -> dict[str, float]:
-        """A strategy whose decorator leaves out a unit."""
-        return {"value": share * mean}
+@compute_strategy(units={"compliance": "proportion"})
+def halved(compliance: float) -> float:
+    """Half the compliance, as the data need's single value."""
+    return compliance / 2
+
+
+@compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
+def share_series(amount: pd.Series) -> pd.Series:
+    """Each quintile's amount as a share of the total, as the single value."""
+    return amount / amount.sum()
+
+
+@compute_strategy(units={"share": "proportion"})
+def missing_unit(share: float, mean: float) -> dict[str, float]:
+    """A strategy whose decorator leaves out a unit."""
+    return {"value": share * mean}
+
+
+CONSUMER_STRATEGIES: dict[str, StrategyFunction] = {
+    function.__name__: function
+    for function in [
+        identity,
+        consumer_mean,
+        share_of_total,
+        halved,
+        share_series,
+        missing_unit,
+    ]
+}
+COMPUTE_STRATEGIES = ComputeStrategies(compute_strategies)
 
 
 def consumer_call(
-    name: str, parameters: dict[str, pd.DataFrame], units: dict[str, str], **kwargs: Any
+    name: str, parameters: dict[str, pd.DataFrame], units: dict[str, str]
 ) -> pd.DataFrame:
-    """Call a strategy from ConsumerStrategies."""
-    return call(name, parameters, units, strategies=ConsumerStrategies, **kwargs)
+    """Call a strategy from CONSUMER_STRATEGIES."""
+    return Strategy.from_function(CONSUMER_STRATEGIES[name]).call(parameters, units)
 
 
 # Lookup
 
 
-def test_get_strategy_describes_the_strategy() -> None:
-    """get_strategy gives the strategy's parameters, units, whole_mapping and docstring."""
-    strategy = get_strategy("consumer_mean", ConsumerStrategies)
+def test_from_function_describes_the_strategy() -> None:
+    """from_function gives the strategy's parameters, units, whole_mapping and docstring."""
+    strategy = Strategy.from_function(consumer_mean)
     assert strategy.parameters == ("share", "mean", "sd")
     assert strategy.units == CONSUMER_UNITS
     assert strategy.whole_mapping is False
     assert strategy.summary == "Mean among consumers, and the survey CV."
     assert "Table 3" in strategy.docstring
-    assert get_strategy("share_of_total", ConsumerStrategies).whole_mapping is True
+    assert Strategy.from_function(share_of_total).whole_mapping is True
 
 
 def test_identity_takes_any_parameters() -> None:
     """identity has no fixed parameters and no units of its own."""
-    strategy = get_strategy("identity")
+    strategy = COMPUTE_STRATEGIES.strategies["identity"]
     assert strategy.parameters == ()
     assert strategy.units == {}
 
 
-def test_strategy_names_are_the_public_names() -> None:
-    """Every public name on the class is a strategy. Private names are not."""
-    assert strategy_names(ConsumerStrategies) == [
-        "consumer_mean",
-        "halved",
-        "identity",
-        "missing_unit",
-        "share_of_total",
-        "share_series",
-    ]
-    assert "identity" in strategy_names()
-
-
-@pytest.mark.parametrize("name", ["triple", "__doc__", "__init__"])
-def test_unknown_name_lists_known_strategies(name: str) -> None:
-    """Asking for an unknown or private name lists the strategies that exist."""
-    with pytest.raises(
-        ComputeStrategyError, match="Known strategies: consumer_mean, halved, identity"
-    ):
-        get_strategy(name, ConsumerStrategies)
-
-
-def test_default_strategies_are_compute_strategies() -> None:
-    """Without a class, the strategies come from ComputeStrategies."""
-    assert isinstance(
-        getattr(get_strategy("identity").function, "__self__"), ComputeStrategies
+def test_compute_strategies_are_the_module_public_functions() -> None:
+    """A module's strategies are the public functions it defines, not ones it imports."""
+    module = types.ModuleType("example_strategies")
+    exec(
+        "from os.path import join\n"
+        "from lsff_utils.data_prep.strategies import compute_strategy\n"
+        "def doubled(amount): return 2 * amount\n"
+        "def _helper(amount): return amount\n"
+        "LIMIT = 3\n",
+        vars(module),
     )
+    assert sorted(ComputeStrategies(module).strategies) == ["doubled"]
+    assert sorted(COMPUTE_STRATEGIES.strategies) == ["identity"]
 
 
 # Calling. Looping over any dimensions and identity are covered in
@@ -158,7 +161,9 @@ def test_call_converts_units_before_calling() -> None:
 
 def test_identity_does_not_convert_units() -> None:
     """identity returns its values unchanged and range-checks them in their given unit."""
-    result = call("identity", {"share": scalar(0.25)}, {"share": "proportion"})
+    result = COMPUTE_STRATEGIES.strategies["identity"].call(
+        {"share": scalar(0.25)}, {"share": "proportion"}
+    )
     assert result.to_dict("records") == [{"value_name": "share", "value": 0.25}]
 
 
@@ -280,26 +285,23 @@ def test_identity_rejects_units_it_would_have_to_convert(
 ) -> None:
     """identity takes only final units, and range-checks the values in them."""
     with pytest.raises(ComputeStrategyError, match=re.escape(message)):
-        call("identity", {"share": scalar(value)}, {"share": unit})
+        COMPUTE_STRATEGIES.strategies["identity"].call(
+            {"share": scalar(value)}, {"share": unit}
+        )
 
 
 def test_strategy_returning_different_keys_fails() -> None:
     """A strategy that returns different value names for different entries fails."""
 
-    class Flaky:
-        """A strategy that returns different keys for different entries."""
-
-        @compute_strategy(units={"amount": "ratio"})
-        def flaky(self, amount: float) -> dict[str, float]:
-            """Different keys for different entries."""
-            return {"a": amount} if amount < 1 else {"b": amount}
+    @compute_strategy(units={"amount": "ratio"})
+    def flaky(amount: float) -> dict[str, float]:
+        """Different keys for different entries."""
+        return {"a": amount} if amount < 1 else {"b": amount}
 
     with pytest.raises(ComputeStrategyError, match="for one entry"):
-        call(
-            "flaky",
+        Strategy.from_function(flaky).call(
             {"amount": by_quintile([0.5, 2.0])},
             {"amount": "ratio"},
-            strategies=Flaky,
         )
 
 
@@ -318,16 +320,13 @@ def test_strategy_returning_different_keys_fails() -> None:
 def test_strategy_returning_bad_values_fails(returned: Any, message: str) -> None:
     """A per-entry strategy that returns anything but a dict of finite numbers fails."""
 
-    class Broken:
-        """A strategy that returns a bad value."""
-
-        @compute_strategy(units={"amount": "ratio"})
-        def broken(self, amount: float) -> dict[str, float]:
-            """Returns a bad value."""
-            return returned  # type: ignore[no-any-return]
+    @compute_strategy(units={"amount": "ratio"})
+    def broken(amount: float) -> dict[str, float]:
+        """Returns a bad value."""
+        return returned  # type: ignore[no-any-return]
 
     with pytest.raises(ComputeStrategyError, match=message):
-        call("broken", {"amount": scalar(1.0)}, {"amount": "ratio"}, strategies=Broken)
+        Strategy.from_function(broken).call({"amount": scalar(1.0)}, {"amount": "ratio"})
 
 
 @pytest.mark.parametrize(
@@ -345,18 +344,13 @@ def test_whole_mapping_returning_bad_values_fails(
 ) -> None:
     """A whole_mapping strategy must return a finite Series for every entry of each value."""
 
-    class Broken:
-        """A whole_mapping strategy that returns a bad value."""
-
-        @compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
-        def broken(self, amount: pd.Series) -> dict[str, pd.Series]:
-            """Returns a bad value."""
-            return returned(amount)  # type: ignore[no-any-return]
+    @compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
+    def broken(amount: pd.Series) -> dict[str, pd.Series]:
+        """Returns a bad value."""
+        return returned(amount)  # type: ignore[no-any-return]
 
     with pytest.raises(ComputeStrategyError, match=message):
-        call(
-            "broken",
+        Strategy.from_function(broken).call(
             {"amount": by_quintile([1, 2, 3, 4, 5, 3])},
             {"amount": "g/day"},
-            strategies=Broken,
         )
