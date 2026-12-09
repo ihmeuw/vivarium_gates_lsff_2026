@@ -108,10 +108,7 @@ def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
     """`global.yaml`, plus the arm file and `location.yaml` of each arm."""
     files = {spec.GLOBAL_FILE}
     for arm in arms:
-        files |= {
-            spec.get_arm_file(arm.location, arm.vehicle),
-            spec.get_location_file(arm.location),
-        }
+        files |= {arm.file, arm.location_file}
     return files
 
 
@@ -120,7 +117,7 @@ def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
 
     Raise one InputError with every missing arm file and every file that is not valid YAML.
     """
-    arm_for_file = {spec.get_arm_file(arm.location, arm.vehicle): arm for arm in active_arms}
+    arm_for_file = {arm.file: arm for arm in active_arms}
     contents_by_path: dict[str, Any] = {}
     problems: list[Problem] = []
     for display_path in sorted(_list_arm_files(active_arms)):

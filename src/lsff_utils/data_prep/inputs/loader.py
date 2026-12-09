@@ -36,11 +36,7 @@ def _build_arm_inputs(
     arm_inputs_by_arm: ArmInputs = {}
     for arm in arms:
         arm_inputs: dict[str, ResolvedNeed] = {}
-        for display_path in (
-            spec.get_arm_file(arm.location, arm.vehicle),
-            spec.get_location_file(arm.location),
-            spec.GLOBAL_FILE,
-        ):
+        for display_path in (arm.file, arm.location_file, spec.GLOBAL_FILE):
             arm_inputs.update(resolved[display_path])
         arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
     return arm_inputs_by_arm

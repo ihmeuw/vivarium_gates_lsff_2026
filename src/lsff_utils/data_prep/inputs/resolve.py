@@ -348,9 +348,7 @@ def resolve_needs(
     Raise one InputError with every problem in the sources, files, units, ranges and
     dimensions of the data needs.
     """
-    scenarios_by_file = {
-        spec.get_arm_file(arm.location, arm.vehicle): arm.scenarios for arm in arms
-    }
+    scenarios_by_file = {arm.file: arm.scenarios for arm in arms}
     resolved: dict[str, dict[str, ResolvedNeed]] = {}
     problems = []
     for display_path, needs in parsed.items():

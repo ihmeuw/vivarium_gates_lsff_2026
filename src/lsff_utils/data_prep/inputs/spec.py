@@ -28,6 +28,16 @@ class Arm:
     run_through: str = "data_prep"
     """The last pipeline stage this arm runs through, or `none` to skip it."""
 
+    @property
+    def file(self) -> str:
+        """The path of the arm's inputs file, such as `nigeria/wheat.yaml`."""
+        return f"{self.location}/{self.vehicle}.yaml"
+
+    @property
+    def location_file(self) -> str:
+        """The path of the arm's location file, such as `nigeria/location.yaml`."""
+        return f"{self.location}/{LOCATION_FILE}"
+
     def is_active(self) -> bool:
         """Whether the arm is active (`run_through` is not `none`), so inputs are checked."""
         return self.run_through in ACTIVE_STAGES
@@ -121,22 +131,12 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 ]
 
 
-def get_arm_file(location: str, vehicle: str) -> str:
-    """The path of an arm's inputs file, relative to the inputs directory."""
-    return f"{location}/{vehicle}.yaml"
-
-
-def get_location_file(location: str) -> str:
-    """The path of a location's inputs file, relative to the inputs directory."""
-    return f"{location}/{LOCATION_FILE}"
-
-
 def get_file_for_level(level: str, arm: Arm) -> str:
     """The inputs file that holds an arm's data needs of the given level."""
     if level == "arm":
-        return get_arm_file(arm.location, arm.vehicle)
+        return arm.file
     if level == "location":
-        return get_location_file(arm.location)
+        return arm.location_file
     return GLOBAL_FILE
 
 
