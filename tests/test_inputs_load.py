@@ -109,7 +109,6 @@ def test_expand_kinds_names_files_and_needs():
     assert iron_concentration.name == "{fortificant}_baseline_concentration"
     assert "wheat_hb_effect" in expanded["global.yaml"]
     assert expanded["global.yaml"]["bw_effect"].name == "bw_effect"
-    assert "nigeria/location.yaml" in expanded
 
 
 def test_configured_arms_come_from_the_arm_list():

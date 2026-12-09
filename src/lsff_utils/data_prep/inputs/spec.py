@@ -2,6 +2,7 @@
 
 import dataclasses
 import itertools
+from collections import defaultdict
 from typing import Callable, Sequence
 
 DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
@@ -151,12 +152,37 @@ def get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
 
 def expand_kinds(
     kinds: Sequence[DataNeedKind], arms: Sequence[Arm]
-) -> dict[str, dict[str, DataNeedKind]]:
-    """The data need names each inputs file may hold, and the kind of each name."""
-    expanded: dict[str, dict[str, DataNeedKind]] = {GLOBAL_FILE: {}}
-    for arm in arms:
-        expanded.setdefault(get_location_file(arm.location), {})
-        expanded.setdefault(get_arm_file(arm.location, arm.vehicle), {})
+) -> defaultdict[str, dict[str, DataNeedKind]]:
+    """Return the data need names each inputs file may hold, and the kind of each name.
+
+    A kind's name can contain `{fortificant}` and `{vehicle}`. For each arm, these are
+    replaced with the arm's fortificants and vehicle. For a wheat arm with iron and folate:
+
+    - `fortifiability` stays `fortifiability`.
+    - `{fortificant}_baseline_coverage` becomes `iron_baseline_coverage` and
+      `folate_baseline_coverage`.
+    - `{vehicle}_hb_effect` becomes `wheat_hb_effect`.
+
+    Each name goes in the file for its kind's level. Arms share `global.yaml` and their
+    location file, so those files get the names of every arm.
+
+    `DataNeedKind.required` is not used here: a file may hold a data need that no arm
+    requires. `model._check_required_needs` checks the required ones.
+
+    Parameters
+    ----------
+    kinds
+        The data need kinds, such as `DATA_NEED_KINDS`.
+    arms
+        The arms whose data need names to fill in.
+
+    Returns
+    -------
+        The data need kinds of each file, as `{path: {data need name: DataNeedKind}}`. The
+        path is relative to the inputs directory, such as `nigeria/wheat.yaml`. A file that
+        may hold no data needs is not a key, and looking it up gives an empty dict.
+    """
+    expanded: defaultdict[str, dict[str, DataNeedKind]] = defaultdict(dict)
     for arm in arms:
         for need_kind in kinds:
             file_needs = expanded[get_file_for_level(need_kind.level, arm)]
