@@ -13,6 +13,7 @@ from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep.inputs import layout
 from lsff_utils.data_prep.inputs.arms import Arm
+from lsff_utils.data_prep.inputs.layout import Level
 from lsff_utils.data_prep.strategies import Parameter
 
 
@@ -35,7 +36,7 @@ class DataNeedKind:
 
     name: str
     """The name, such as `consumption` or `{fortificant}_baseline_coverage`."""
-    level: str = "arm"
+    level: Level = Level.ARM
     """Which file holds it: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
     units: dict[str, str]
     """The unit of each value by value name, such as `{"mean": "g/day", "sd": "g/day"}`."""
@@ -91,13 +92,13 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
     ),
     DataNeedKind(
         name="{vehicle}_hb_effect",
-        level="global",
+        level=Level.GLOBAL,
         units={"value": "g/L"},
         required=_is_iron_arm,
     ),
     DataNeedKind(
         name="bw_effect",
-        level="global",
+        level=Level.GLOBAL,
         units={"value": "g/(mg/person-day)"},
         required=_is_iron_arm,
     ),

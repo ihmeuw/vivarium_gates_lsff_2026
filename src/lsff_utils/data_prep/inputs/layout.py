@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -10,28 +11,37 @@ if TYPE_CHECKING:
 GLOBAL_FILE = "global.yaml"
 LOCATION_FILE = "location.yaml"
 DATA_DIR = "data"
+
+
+class Level(StrEnum):
+    """Which inputs file holds a data need: the arm file, location file or global file."""
+
+    ARM = "arm"
+    LOCATION = "location"
+    GLOBAL = "global"
+
+
 _FILE_TEMPLATES = {
-    "arm": "{location}/{vehicle}.yaml",
-    "location": "{location}/" + LOCATION_FILE,
-    "global": GLOBAL_FILE,
+    Level.ARM: "{location}/{vehicle}.yaml",
+    Level.LOCATION: "{location}/" + LOCATION_FILE,
+    Level.GLOBAL: GLOBAL_FILE,
 }
-LEVELS = tuple(_FILE_TEMPLATES)
 
 
-def get_file(level: str, arm: Arm) -> str:
+def get_file(level: Level, arm: Arm) -> str:
     """Return the path of an arm's file for a level, relative to the inputs directory."""
     return _FILE_TEMPLATES[level].format(location=arm.location, vehicle=arm.vehicle)
 
 
-def describe_file(level: str) -> str:
+def describe_file(level: Level) -> str:
     """Return the path pattern of a level's file, such as `<location>/<vehicle>.yaml`."""
     return _FILE_TEMPLATES[level].format(location="<location>", vehicle="<vehicle>")
 
 
-def get_level(display_path: str) -> str:
-    """Return the level of an inputs file from its path: `arm`, `location` or `global`."""
+def get_level(display_path: str) -> Level:
+    """Return the level of an inputs file from its path."""
     if display_path == GLOBAL_FILE:
-        return "global"
+        return Level.GLOBAL
     if display_path.endswith(f"/{LOCATION_FILE}"):
-        return "location"
-    return "arm"
+        return Level.LOCATION
+    return Level.ARM

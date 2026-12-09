@@ -14,6 +14,7 @@ from lsff_utils.data_prep.inputs import (
     load_inputs,
     loader,
 )
+from lsff_utils.data_prep.inputs.layout import Level
 from lsff_utils.data_prep.strategies import Parameter
 from tests import sample_strategies
 
@@ -58,7 +59,7 @@ TEST_KINDS = [
     ),
     DataNeedKind(
         name="{vehicle}_hb_effect",
-        level="global",
+        level=Level.GLOBAL,
         units={"value": "g/L"},
         required=_is_iron_arm,
     ),

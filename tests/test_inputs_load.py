@@ -4,6 +4,7 @@ import pytest
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, get_configured_arms
 from lsff_utils.data_prep.inputs.arms import build_arms
 from lsff_utils.data_prep.inputs.data_need import expand_kinds
+from lsff_utils.data_prep.inputs.layout import Level
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
 from tests.conftest import NIGERIA_WHEAT, edit, load, use_sample_strategies
 
@@ -88,7 +89,7 @@ def test_real_kinds_are_well_formed():
         "bw_effect",
     } <= names
     for need in DATA_NEED_KINDS:
-        assert need.level in ("arm", "location", "global")
+        assert isinstance(need.level, Level), need.name
         assert set(need.units.values()) <= UNITS, need.name
         assert need.varies_by_scenario == ("_intervention_" in need.name), need.name
 
