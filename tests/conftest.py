@@ -20,10 +20,6 @@ SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
 NIGERIA_WHEAT = Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))
 
 
-def _is_any_arm(arm):
-    return True
-
-
 def _is_nigeria_arm(arm):
     return arm.location == "nigeria"
 
@@ -38,42 +34,27 @@ def _is_iron_arm(arm):
 
 TEST_SPEC = [
     DataNeedSpec(
-        "consumption",
-        "arm",
-        {"share": "proportion", "mean": "g/day", "sd": "g/day"},
-        frozenset({"wealth_quintile"}),
-        _is_any_arm,
+        name="consumption",
+        values={"share": "proportion", "mean": "g/day", "sd": "g/day"},
     ),
     DataNeedSpec(
-        "u5_consumption",
-        "arm",
-        {"mean": "g/day", "sd": "g/day"},
-        frozenset({"sex", "age_group"}),
-        _is_nigeria_arm,
+        name="u5_consumption",
+        values={"mean": "g/day", "sd": "g/day"},
+        required=_is_nigeria_arm,
+    ),
+    DataNeedSpec(name="fortifiability", values={"value": "proportion"}),
+    DataNeedSpec(name="{fortificant}_baseline_concentration", values={"value": "mcg/g"}),
+    DataNeedSpec(
+        name="{fortificant}_intervention_coverage",
+        values={"value": "proportion"},
+        varies_by_scenario=True,
+        required=_is_no_arm,
     ),
     DataNeedSpec(
-        "fortifiability",
-        "arm",
-        {"value": "proportion"},
-        frozenset({"wealth_quintile"}),
-        _is_any_arm,
-    ),
-    DataNeedSpec(
-        "{fortificant}_baseline_concentration",
-        "arm",
-        {"value": "mcg/g"},
-        frozenset({"wealth_quintile"}),
-        _is_any_arm,
-    ),
-    DataNeedSpec(
-        "{fortificant}_intervention_coverage",
-        "arm",
-        {"value": "proportion"},
-        frozenset({"scenario", "wealth_quintile"}),
-        _is_no_arm,
-    ),
-    DataNeedSpec(
-        "{vehicle}_hb_effect", "global", {"value": "g/L"}, frozenset(), _is_iron_arm
+        name="{vehicle}_hb_effect",
+        level="global",
+        values={"value": "g/L"},
+        required=_is_iron_arm,
     ),
 ]
 

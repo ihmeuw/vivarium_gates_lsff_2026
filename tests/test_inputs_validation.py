@@ -347,10 +347,14 @@ def mapping_keys_are_not_a_full_dimension(inputs):
 
 
 @case
-def dimension_not_allowed(inputs):
+def baseline_by_scenario(inputs):
     path = inputs / WHEAT
-    edit(path, "      value: 1.0", "      value: {female: 1.0, male: 1.0}")
-    return WHEAT, line_of(path, "value: assumed_all"), "'fortifiability' does not vary by sex"
+    edit(path, "      value: 40\n", "      value: {intervention: 40}\n")
+    return (
+        WHEAT,
+        line_of(path, "value: nfcms_2021"),
+        "'iron_baseline_concentration' does not vary by scenario",
+    )
 
 
 @case

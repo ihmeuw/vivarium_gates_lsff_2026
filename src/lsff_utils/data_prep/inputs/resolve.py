@@ -246,14 +246,11 @@ class _NeedResolver:
         if not self._check_unit(unit, parameter, strategy, source_name, what, fields_line):
             return None
 
-        disallowed = [
-            dimension
-            for dimension in _get_dimensions(table)
-            if dimension not in self.need.need_spec.dimensions
-        ]
-        for dimension in disallowed:
-            self.add_problem(line, f"'{self.need.name}' does not vary by {dimension}")
-        if disallowed:
+        if (
+            "scenario" in _get_dimensions(table)
+            and not self.need.need_spec.varies_by_scenario
+        ):
+            self.add_problem(line, f"'{self.need.name}' does not vary by scenario")
             return None
         return table, unit
 

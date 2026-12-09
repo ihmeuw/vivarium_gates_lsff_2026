@@ -32,31 +32,31 @@ class Arm:
         return self.run_through in ACTIVE_STAGES
 
 
-@dataclasses.dataclass(frozen=True)
+def _is_any_arm(arm: Arm) -> bool:
+    """Every arm requires the data need."""
+    return True
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class DataNeedSpec:
     """The rules for one kind of data need, before any arm fills in its name.
 
     For example, `{fortificant}_baseline_coverage` is held in each arm file, has one
-    `value` in `proportion` by `wealth_quintile`, and every arm requires it. For an arm
-    with folate and iron, it matches two keys: `folate_baseline_coverage` and
+    `value` in `proportion` that does not vary by scenario, and every arm requires it. For
+    an arm with folate and iron, it matches two keys: `folate_baseline_coverage` and
     `iron_baseline_coverage`.
     """
 
     name: str
     """The name, such as `consumption` or `{fortificant}_baseline_coverage`."""
-    level: str
+    level: str = "arm"
     """Which file holds it: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
     values: dict[str, str]
     """The unit of each value by value name, such as `{"mean": "g/day", "sd": "g/day"}`."""
-    dimensions: frozenset[str]
-    """The dimensions the values may vary by, such as `{"wealth_quintile"}`."""
-    required: Callable[[Arm], bool]
+    varies_by_scenario: bool = False
+    """Whether the values may vary by `scenario`. They may vary by any other dimension."""
+    required: Callable[[Arm], bool] = _is_any_arm
     """Whether an arm requires this data need, such as only arms that fortify with iron."""
-
-
-def _is_any_arm(arm: Arm) -> bool:
-    """Every arm requires the data need."""
-    return True
 
 
 def _is_nigeria_arm(arm: Arm) -> bool:
@@ -69,72 +69,46 @@ def _is_iron_arm(arm: Arm) -> bool:
     return "iron" in arm.fortificants
 
 
-_QUINTILE = frozenset({"wealth_quintile"})
-_SCENARIO_QUINTILE = frozenset({"scenario", "wealth_quintile"})
-
 SPEC: list[DataNeedSpec] = [
     DataNeedSpec(
-        "consumption",
-        "arm",
-        {"share": "proportion", "mean": "g/day", "sd": "g/day"},
-        _QUINTILE,
-        _is_any_arm,
+        name="consumption",
+        values={"share": "proportion", "mean": "g/day", "sd": "g/day"},
     ),
     DataNeedSpec(
-        "u5_consumption",
-        "arm",
-        {"mean": "g/day", "sd": "g/day"},
-        frozenset({"sex"}),
-        _is_nigeria_arm,
+        name="u5_consumption",
+        values={"mean": "g/day", "sd": "g/day"},
+        required=_is_nigeria_arm,
     ),
-    DataNeedSpec("fortifiability", "arm", {"value": "proportion"}, _QUINTILE, _is_any_arm),
+    DataNeedSpec(name="fortifiability", values={"value": "proportion"}),
+    DataNeedSpec(name="{fortificant}_baseline_coverage", values={"value": "proportion"}),
+    DataNeedSpec(name="{fortificant}_baseline_effectiveness", values={"value": "proportion"}),
+    DataNeedSpec(name="{fortificant}_baseline_concentration", values={"value": "mcg/g"}),
     DataNeedSpec(
-        "{fortificant}_baseline_coverage",
-        "arm",
-        {"value": "proportion"},
-        _QUINTILE,
-        _is_any_arm,
-    ),
-    DataNeedSpec(
-        "{fortificant}_baseline_effectiveness",
-        "arm",
-        {"value": "proportion"},
-        _QUINTILE,
-        _is_any_arm,
+        name="{fortificant}_intervention_coverage",
+        values={"value": "proportion"},
+        varies_by_scenario=True,
     ),
     DataNeedSpec(
-        "{fortificant}_baseline_concentration",
-        "arm",
-        {"value": "mcg/g"},
-        _QUINTILE,
-        _is_any_arm,
+        name="{fortificant}_intervention_effectiveness",
+        values={"value": "proportion"},
+        varies_by_scenario=True,
     ),
     DataNeedSpec(
-        "{fortificant}_intervention_coverage",
-        "arm",
-        {"value": "proportion"},
-        _SCENARIO_QUINTILE,
-        _is_any_arm,
+        name="{fortificant}_intervention_concentration",
+        values={"value": "mcg/g"},
+        varies_by_scenario=True,
     ),
     DataNeedSpec(
-        "{fortificant}_intervention_effectiveness",
-        "arm",
-        {"value": "proportion"},
-        _SCENARIO_QUINTILE,
-        _is_any_arm,
+        name="{vehicle}_hb_effect",
+        level="global",
+        values={"value": "g/L"},
+        required=_is_iron_arm,
     ),
     DataNeedSpec(
-        "{fortificant}_intervention_concentration",
-        "arm",
-        {"value": "mcg/g"},
-        frozenset({"scenario"}),
-        _is_any_arm,
-    ),
-    DataNeedSpec(
-        "{vehicle}_hb_effect", "global", {"value": "g/L"}, frozenset(), _is_iron_arm
-    ),
-    DataNeedSpec(
-        "bw_effect", "global", {"value": "g/(mg/person-day)"}, frozenset(), _is_iron_arm
+        name="bw_effect",
+        level="global",
+        values={"value": "g/(mg/person-day)"},
+        required=_is_iron_arm,
     ),
 ]
 

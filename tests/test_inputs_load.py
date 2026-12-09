@@ -1,7 +1,7 @@
 import pytest
 
 from lsff_utils.data_prep.inputs import SPEC, Arm, get_configured_arms
-from lsff_utils.data_prep.inputs.spec import DIMENSIONS, expand_spec
+from lsff_utils.data_prep.inputs.spec import expand_spec
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
 from tests.conftest import NIGERIA_WHEAT, edit, load, use_sample_strategies
 
@@ -88,7 +88,7 @@ def test_real_spec_is_well_formed():
     for need in SPEC:
         assert need.level in ("arm", "location", "global")
         assert set(need.values.values()) <= UNITS, need.name
-        assert need.dimensions <= DIMENSIONS, need.name
+        assert need.varies_by_scenario == ("_intervention_" in need.name), need.name
 
 
 def test_real_spec_expands_for_every_configured_arm():
