@@ -5,8 +5,8 @@ fortifiability, baseline and intervention fortification, and effect sizes. One C
 one data point per row, all in `generated/`, all written by the build:
 
 ```
-integration/lit_long.csv (literature snapshot)  ─┐
-integration/gf_long.csv (GF snapshot)           ─┤
+../extracts/lit_long.csv (literature snapshot)  ─┐
+../extracts/gf_long.csv (GF snapshot)           ─┤
 integration/decisions.csv                       ─┼─► integration/build_extraction.py ─► generated/*.csv ─► prep notebooks
 integration/data_needs.py (which rows)          ─┤   (run by hand; Snakemake checks it)  (never edit)
 0050_config/ (arms and scenarios)               ─┘
@@ -30,8 +30,9 @@ removed in October 2026; they are in git history.
 
 ## Changing a value
 
-- **A value from the literature or GF:** update the source and its snapshot, or record a
-  choice in `integration/decisions.csv`, then rebuild (below).
+- **A value from the literature or GF:** update the source and its snapshot (see
+  `../workbooks/README.md`), or record a choice in `integration/decisions.csv`, then rebuild
+  (below).
 - **A value with no published source** (an assumption): add it to the literature workbook,
   or as a `value:` decision with its rationale.
 - **Never edit `generated/`.** `tests/test_extraction_build.py` fails if it differs from a
@@ -67,9 +68,9 @@ has not been carefully reviewed by a human:
 
 - `0100_data_prep/extraction/build_workbook.py`
 - `0100_data_prep/extraction/integration/`:
-  - `build_extraction.py`, `common.py`, `data_needs.py`, `extract_gf.py`, `extract_lit.py`
-    and `report.py`
+  - `build_extraction.py`, `common.py`, `data_needs.py` and `report.py`
 - `src/lsff_utils/extraction.py`
+- `src/lsff_utils/data_prep/extract/`: `gf.py`, `lit.py` and `vocabulary.py`
 - `tests/`:
   - `test_extraction.py`, `test_extraction_build.py` and `test_data_needs.py`
 

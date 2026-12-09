@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from lsff_utils import config_utils, snakemake_utils
+from lsff_utils.data_prep.extract.snapshot import new_workbooks as new_workbooks_to_snapshot
+from lsff_utils.data_prep.extract.snapshot import take_snapshots
 from snakemake.io import directory, touch
 
 debug = config["debug"]
@@ -55,6 +59,38 @@ rule dhs_mm:
         papermill maternal_mortality_{wildcards.location}.ipynb ../executed/dhs/{wildcards.location}/maternal_mortality_{wildcards.location}.ipynb -k python3 {papermill_engine}
         """
 
+# ETL pipeline. Its first step snapshots the GF and literature workbooks that
+# researchers download into workbooks/ (gitignored). A workbook is new when its
+# SHA-256 differs from the one sources.csv records for its snapshot, and only new
+# workbooks are extracted. With none, snapshot_workbooks is not defined and the
+# committed files in extracts/ are used as they are. Its output is a marker, not
+# the snapshots, because Snakemake deletes a job's outputs before running it, and
+# the marker is removed here so that the rule runs.
+snapshot_marker = "0100_data_prep/build/workbooks_snapshotted"
+new_workbooks = new_workbooks_to_snapshot(
+    {
+        "gf_long.csv": "0100_data_prep/workbooks/Nutrition PST Background Data.xlsx",
+        "lit_long.csv": "0100_data_prep/workbooks/LSFF_model_inputs.xlsx",
+    },
+    "0100_data_prep/extracts/sources.csv",
+)
+snapshot_step = [snapshot_marker] if new_workbooks else []
+
+if new_workbooks:
+    Path(snapshot_marker).unlink(missing_ok=True)
+
+    rule snapshot_workbooks:
+        input:
+            list(new_workbooks.values())
+        output:
+            touch(snapshot_marker)
+        run:
+            take_snapshots(new_workbooks, "0100_data_prep/extracts", "0100_data_prep/extracts/sources.csv")
+
+rule etl:
+    input:
+        snapshot_step
+
 # The extraction tables the data prep notebooks read (extraction/generated/) are built from
 # the data needs spec, the literature and GF snapshots, decisions.csv and the model's arms
 # and scenarios, by extraction/integration/build_extraction.py. Snakemake does NOT run the build: it
@@ -74,8 +110,8 @@ rule check_extraction:
             f"0100_data_prep/extraction/generated/{table}.csv"
             for table in ["country_vehicle", "country_vehicle_fortificant", "scenario_definition", "vehicle"]
         ] + [
-            "0100_data_prep/extraction/integration/lit_long.csv",
-            "0100_data_prep/extraction/integration/gf_long.csv",
+            "0100_data_prep/extracts/lit_long.csv",
+            "0100_data_prep/extracts/gf_long.csv",
             "0050_config/location_fortificant_vehicles.csv",
             # each arm's intervention scenarios (data_needs.read_arms)
             "0050_config/config.yaml",
