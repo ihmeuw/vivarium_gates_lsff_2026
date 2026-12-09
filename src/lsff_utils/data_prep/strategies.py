@@ -43,14 +43,31 @@ class Strategy:
 
     @classmethod
     def from_function(cls, function: StrategyFunction) -> "Strategy":
-        """A Strategy for a function, with the units and whole_mapping its decorator gave."""
+        """A Strategy for a function, with the units and whole_mapping its decorator gave.
+
+        Raise ComputeStrategyError if the decorator leaves out a parameter's unit or gives
+        a unit that is not in UNITS.
+        """
         name = function.__name__
         parameters = () if name == IDENTITY else tuple(inspect.signature(function).parameters)
+        units = dict(getattr(function, "units", {}))
+        missing = [parameter for parameter in parameters if parameter not in units]
+        if missing:
+            raise ComputeStrategyError(
+                f"compute strategy '{name}' has no unit for parameters {missing}. "
+                "Give one in @compute_strategy(units=...)."
+            )
+        unknown = {parameter: unit for parameter, unit in units.items() if unit not in UNITS}
+        if unknown:
+            raise ComputeStrategyError(
+                f"compute strategy '{name}' gives units {unknown} that are not in: "
+                f"{', '.join(sorted(UNITS))}."
+            )
         return cls(
             name,
             function,
             parameters,
-            dict(getattr(function, "units", {})),
+            units,
             bool(getattr(function, "whole_mapping", False)),
         )
 
@@ -67,23 +84,15 @@ class Strategy:
     def call(
         self, parameters: dict[str, pd.DataFrame], units: dict[str, str]
     ) -> pd.DataFrame:
-        """Convert the tables to the strategy's units, call it, and return a long table."""
+        """Convert the tables to the strategy's units, call it, and return a long table.
+
+        The parameters and units must already be validated, as loading the inputs does.
+        identity takes its units as given.
+        """
         where = f"compute strategy '{self.name}'"
-        if self.name != IDENTITY and set(parameters) != set(self.parameters):
-            raise ComputeStrategyError(
-                f"{where} takes parameters {sorted(self.parameters)}, "
-                f"got {sorted(parameters)}."
-            )
-        if not parameters:
-            raise ComputeStrategyError(f"{where} was called with no parameters.")
-        if set(units) != set(parameters):
-            raise ComputeStrategyError(
-                f"{where}: units given for {sorted(units)}, but the parameters are "
-                f"{sorted(parameters)}."
-            )
-        targets = _get_target_units(self, units, where)
+        targets = units if self.name == IDENTITY else self.units
         converted = {
-            parameter: convert(
+            parameter: _convert(
                 table,
                 units[parameter],
                 targets[parameter],
@@ -167,46 +176,16 @@ class StrategyRegistry:
         }
 
 
-def _get_target_units(
-    strategy: Strategy, units: dict[str, str], where: str
-) -> dict[str, str]:
-    """The unit the strategy takes each parameter in. identity takes them as given."""
-    if strategy.name == IDENTITY:
-        not_final = {
-            parameter: unit for parameter, unit in units.items() if unit not in UNITS
-        }
-        if not_final:
-            raise ComputeStrategyError(
-                f"{where} does not convert units, so {not_final} must be given in one of: "
-                f"{', '.join(sorted(UNITS))}."
-            )
-        return units
-    missing = sorted(set(units) - set(strategy.units))
-    if missing:
-        raise ComputeStrategyError(
-            f"{where} has no unit for parameters {missing}. "
-            "Give one in @compute_strategy(units=...)."
-        )
-    return strategy.units
-
-
 def can_convert(given: str, expected: str) -> bool:
     """Whether values in the given unit can be converted to the expected unit."""
     return given == expected or (given, expected) in CONVERSIONS
 
 
-def convert(table: pd.DataFrame, given: str, expected: str, where: str) -> pd.DataFrame:
-    """The table converted from the given unit to the expected one, and range-checked."""
-    if given not in KNOWN_UNITS:
-        raise ComputeStrategyError(
-            f"{where}: unknown unit '{given}'. Known units: {', '.join(sorted(KNOWN_UNITS))}."
-        )
-    if expected not in UNITS:
-        raise ComputeStrategyError(
-            f"{where}: unknown target unit '{expected}'. Known: {', '.join(sorted(UNITS))}."
-        )
-    if not can_convert(given, expected):
-        raise ComputeStrategyError(f"{where}: cannot convert {given} to {expected}.")
+def _convert(table: pd.DataFrame, given: str, expected: str, where: str) -> pd.DataFrame:
+    """The table converted from the given unit to the expected one, and range-checked.
+
+    The units must already be validated: `can_convert(given, expected)` must be true.
+    """
     converted = table.copy()
     if given != expected:
         converted[VALUE] = converted[VALUE] * CONVERSIONS[(given, expected)]

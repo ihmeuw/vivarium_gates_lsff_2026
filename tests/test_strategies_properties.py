@@ -6,12 +6,12 @@ import pandas as pd
 from hypothesis import given
 from hypothesis import strategies as gen
 
+from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.strategies import (
     CONVERSIONS,
     Strategy,
     StrategyRegistry,
     compute_strategy,
-    convert,
 )
 
 DIMENSIONS = ["wealth_quintile", "sex", "scenario"]
@@ -138,7 +138,9 @@ def test_each_entry_is_computed_from_its_own_row(drawn: DrawnTables) -> None:
 def test_convert_multiplies_by_the_factor(pair: tuple[str, str], values: list[float]) -> None:
     """Each conversion multiplies every value by its factor. The same unit is a no-op."""
     given_unit, expected_unit = pair
-    converted = convert(pd.DataFrame({"value": values}), given_unit, expected_unit, "test")
+    converted = strategies._convert(
+        pd.DataFrame({"value": values}), given_unit, expected_unit, "test"
+    )
     assert converted.value.tolist() == [value * CONVERSIONS[pair] for value in values]
-    unchanged = convert(converted, expected_unit, expected_unit, "test")
+    unchanged = strategies._convert(converted, expected_unit, expected_unit, "test")
     pd.testing.assert_frame_equal(unchanged, converted)

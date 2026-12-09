@@ -114,6 +114,7 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
     exec(
         "from os.path import join\n"
         "from lsff_utils.data_prep.strategies import compute_strategy\n"
+        "@compute_strategy(units={'amount': 'g/day'})\n"
         "def doubled(amount): return 2 * amount\n"
         "def _helper(amount): return amount\n"
         "LIMIT = 3\n",
@@ -210,7 +211,6 @@ def test_bare_series_is_the_value() -> None:
 @pytest.mark.parametrize(
     "parameters, message",
     [
-        ({"share": scalar(0.5)}, "takes parameters"),
         ({"share": scalar(0.5), "mean": by_quintile([1, 2]), "sd": scalar(1)}, "different"),
         ({"share": scalar(0.5), "mean": scalar(1), "sd": pd.DataFrame({"x": [1]})}, "column"),
         (
@@ -243,9 +243,6 @@ def test_call_rejects_bad_parameters(
 @pytest.mark.parametrize(
     "units, share, message",
     [
-        ({"share": "proportion", "mean": "g/day"}, 0.5, "units given for"),
-        ({**CONSUMER_UNITS, "share": "furlongs"}, 0.5, "unknown unit 'furlongs'"),
-        ({**CONSUMER_UNITS, "mean": "%"}, 0.5, "cannot convert % to g/day"),
         ({**CONSUMER_UNITS, "share": "%"}, 150.0, "out of range for proportion"),
         (CONSUMER_UNITS, -0.5, "out of range for proportion"),
     ],
@@ -264,29 +261,34 @@ def test_negative_g_per_day_is_out_of_range() -> None:
         consumer_call("consumer_mean", parameters, CONSUMER_UNITS)
 
 
-def test_strategy_missing_a_unit_fails_when_called() -> None:
-    """A strategy whose decorator leaves out a parameter's unit fails when it is called."""
-    parameters = {"share": scalar(0.5), "mean": scalar(1.0)}
+def test_strategy_with_an_unknown_unit_fails_when_built() -> None:
+    """A strategy whose decorator gives a unit that is not in UNITS fails when it is built."""
+
+    @compute_strategy(units={"share": "proportion", "mean": "mg/day"})
+    def bad_unit(share: float, mean: float) -> float:
+        return share * mean
+
+    with pytest.raises(
+        ComputeStrategyError,
+        match=re.escape("gives units {'mean': 'mg/day'} that are not in"),
+    ):
+        Strategy.from_function(bad_unit)
+
+
+def test_strategy_missing_a_unit_fails_when_built() -> None:
+    """A strategy whose decorator leaves out a parameter's unit fails when it is built."""
     with pytest.raises(
         ComputeStrategyError, match=re.escape("no unit for parameters ['mean']")
     ):
-        consumer_call("missing_unit", parameters, {"share": "proportion", "mean": "g/day"})
+        Strategy.from_function(missing_unit)
 
 
-@pytest.mark.parametrize(
-    "unit, value, message",
-    [
-        ("%", 25.0, "does not convert units, so {'share': '%'} must be given in one of"),
-        ("proportion", 25.0, "out of range for proportion"),
-        ("furlongs", 0.5, "{'share': 'furlongs'} must be given in one of"),
-    ],
-)
-def test_identity_rejects_units_it_would_have_to_convert(
-    unit: str, value: float, message: str
-) -> None:
-    """identity takes only final units, and range-checks the values in them."""
-    with pytest.raises(ComputeStrategyError, match=re.escape(message)):
-        REGISTRY.get_strategy("identity").call({"share": scalar(value)}, {"share": unit})
+def test_identity_range_checks_its_values() -> None:
+    """identity range-checks the values in the unit they are given in."""
+    with pytest.raises(ComputeStrategyError, match="out of range for proportion"):
+        REGISTRY.get_strategy("identity").call(
+            {"share": scalar(25.0)}, {"share": "proportion"}
+        )
 
 
 def test_strategy_returning_different_keys_fails() -> None:
