@@ -103,7 +103,7 @@ def test_from_function_describes_the_strategy() -> None:
 
 def test_identity_takes_any_parameters() -> None:
     """identity has no fixed parameters and no units of its own."""
-    strategy = REGISTRY.strategies["identity"]
+    strategy = REGISTRY.get_strategy("identity")
     assert strategy.parameters == ()
     assert strategy.units == {}
 
@@ -120,8 +120,8 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
         vars(module),
     )
     with mock.patch("lsff_utils.data_prep.compute_strategies", module):
-        assert sorted(StrategyRegistry().strategies) == ["doubled"]
-    assert sorted(REGISTRY.strategies) == ["identity"]
+        assert StrategyRegistry().get_strategy_names() == ["doubled"]
+    assert REGISTRY.get_strategy_names() == ["identity"]
 
 
 # Calling. Looping over any dimensions and identity are covered in
@@ -162,7 +162,7 @@ def test_call_converts_units_before_calling() -> None:
 
 def test_identity_does_not_convert_units() -> None:
     """identity returns its values unchanged and range-checks them in their given unit."""
-    result = REGISTRY.strategies["identity"].call(
+    result = REGISTRY.get_strategy("identity").call(
         {"share": scalar(0.25)}, {"share": "proportion"}
     )
     assert result.to_dict("records") == [{"value_name": "share", "value": 0.25}]
@@ -286,7 +286,7 @@ def test_identity_rejects_units_it_would_have_to_convert(
 ) -> None:
     """identity takes only final units, and range-checks the values in them."""
     with pytest.raises(ComputeStrategyError, match=re.escape(message)):
-        REGISTRY.strategies["identity"].call({"share": scalar(value)}, {"share": unit})
+        REGISTRY.get_strategy("identity").call({"share": scalar(value)}, {"share": unit})
 
 
 def test_strategy_returning_different_keys_fails() -> None:

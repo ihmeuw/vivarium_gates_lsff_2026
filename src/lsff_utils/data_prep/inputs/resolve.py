@@ -13,7 +13,11 @@ from lsff_utils.data_prep.inputs import model, spec
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.model import DataNeed, Source
 from lsff_utils.data_prep.inputs.spec import Arm
-from lsff_utils.data_prep.strategies import ComputeStrategyError, Strategy
+from lsff_utils.data_prep.strategies import (
+    ComputeStrategyError,
+    Strategy,
+    StrategyRegistry,
+)
 
 QUINTILES = ("1", "2", "3", "4", "5", "total")
 SEXES = ("female", "male")
@@ -304,7 +308,7 @@ class _NeedResolver:
 
 def resolve_need(
     need: DataNeed,
-    strategies_by_name: dict[str, Strategy],
+    registry: StrategyRegistry,
     inputs_dir: Path,
     scenarios: tuple[str, ...],
 ) -> tuple[ResolvedNeed | None, list[Problem]]:
@@ -312,7 +316,7 @@ def resolve_need(
     resolver = _NeedResolver(need, inputs_dir, scenarios)
     strategy_name = need.compute_strategy
     parameters_line = need.get_field_line("parameters")
-    strategy = strategies_by_name[strategy_name]
+    strategy = registry.get_strategy(strategy_name)
 
     if strategy.name == strategies.IDENTITY:
         value_names = sorted(need.need_spec.values)
@@ -354,7 +358,7 @@ def resolve_need(
 
 def resolve_needs(
     parsed: dict[str, dict[str, DataNeed]],
-    strategies_by_name: dict[str, Strategy],
+    registry: StrategyRegistry,
     inputs_dir: Path,
     arms: Sequence[Arm],
 ) -> dict[str, dict[str, ResolvedNeed]]:
@@ -372,9 +376,7 @@ def resolve_needs(
         scenarios = scenarios_by_file.get(display_path, ())
         resolved[display_path] = {}
         for name, need in needs.items():
-            resolved_need, need_problems = resolve_need(
-                need, strategies_by_name, inputs_dir, scenarios
-            )
+            resolved_need, need_problems = resolve_need(need, registry, inputs_dir, scenarios)
             problems.extend(need_problems)
             if resolved_need is not None:
                 resolved[display_path][name] = resolved_need

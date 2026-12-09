@@ -138,8 +138,20 @@ class StrategyRegistry:
 
     def __init__(self) -> None:
         """Build a Strategy for each public function the compute strategies module defines."""
-        self.strategies = self._load_strategies()
+        self._strategies = self._load_strategies()
         """Each strategy by name, which data needs give in `compute_strategy`."""
+
+    def has_strategy(self, name: str) -> bool:
+        """Return whether a strategy with this name exists."""
+        return name in self._strategies
+
+    def get_strategy(self, name: str) -> Strategy:
+        """Return the strategy with this name. Raise KeyError if no strategy has it."""
+        return self._strategies[name]
+
+    def get_strategy_names(self) -> list[str]:
+        """Return the name of every strategy, sorted."""
+        return sorted(self._strategies)
 
     @staticmethod
     def _load_strategies() -> dict[str, Strategy]:

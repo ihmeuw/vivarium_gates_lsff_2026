@@ -24,8 +24,8 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
     registry = StrategyRegistry()
 
     contents_by_path = reader.read_files(inputs_dir, active_arms)
-    parsed = model.parse_files(contents_by_path, active_arms, registry.strategies)
-    resolved = resolve.resolve_needs(parsed, registry.strategies, inputs_dir, active_arms)
+    parsed = model.parse_files(contents_by_path, active_arms, registry)
+    resolved = resolve.resolve_needs(parsed, registry, inputs_dir, active_arms)
     return _build_arm_inputs(active_arms, resolved)
 
 

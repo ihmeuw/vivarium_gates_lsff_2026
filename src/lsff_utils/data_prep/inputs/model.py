@@ -3,12 +3,13 @@
 import dataclasses
 import datetime
 from collections import defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep.inputs import spec
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.spec import Arm, DataNeedSpec
+from lsff_utils.data_prep.strategies import StrategyRegistry
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
 VALUE_KINDS = ("value", "file")
@@ -210,7 +211,7 @@ def _parse_need(
     need_spec: DataNeedSpec,
     body: Any,
     line: int,
-    strategy_names: Collection[str],
+    registry: StrategyRegistry,
 ) -> tuple[DataNeed | None, list[Problem]]:
     """Check one data need's fields and build its DataNeed, or return its problems."""
     if not isinstance(body, Mapping):
@@ -221,7 +222,7 @@ def _parse_need(
     if problems:
         return None, problems
     strategy_name = body["compute_strategy"]
-    if strategy_name not in strategy_names:
+    if not registry.has_strategy(strategy_name):
         strategy_line = get_key_line(body, "compute_strategy", line)
         message = f"unknown compute strategy '{strategy_name}'"
         return None, [Problem(display_path, strategy_line, message)]
@@ -240,7 +241,7 @@ def parse_file(
     contents: Any,
     expected: dict[str, DataNeedSpec],
     belongs_in: dict[str, str],
-    strategy_names: Collection[str],
+    registry: StrategyRegistry,
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
     """Check a file's data needs and fields, and build its `DataNeed`s."""
     if contents is None:
@@ -261,7 +262,7 @@ def parse_file(
             problems.append(Problem(display_path, line, message))
             continue
         need, need_problems = _parse_need(
-            display_path, name, expected[name], body, line, strategy_names
+            display_path, name, expected[name], body, line, registry
         )
         problems.extend(need_problems)
         if need is not None:
@@ -311,7 +312,7 @@ def _check_required_needs(
 
 
 def parse_files(
-    contents_by_path: dict[str, Any], arms: Sequence[Arm], strategy_names: Collection[str]
+    contents_by_path: dict[str, Any], arms: Sequence[Arm], registry: StrategyRegistry
 ) -> dict[str, dict[str, DataNeed]]:
     """Check every inputs file and build a DataNeed for each data need written in it.
 
@@ -326,8 +327,8 @@ def parse_files(
     arms
         The active arms. They decide which data need names each file may hold and which
         ones each file must hold.
-    strategy_names
-        The names of every registered compute strategy.
+    registry
+        Every compute strategy. A data need must name one of them.
 
     Returns
     -------
@@ -364,7 +365,7 @@ def parse_files(
             contents,
             expected_by_file[display_path],
             belongs_in,
-            strategy_names,
+            registry,
         )
         problems.extend(file_problems)
     problems.extend(_check_required_needs(contents_by_path, arms))
