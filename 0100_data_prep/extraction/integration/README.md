@@ -214,7 +214,7 @@ current state, so they're expected to differ.
 | several literature candidates | The literature has more than one value for the same thing (in an arm the model runs, the build fails until this is resolved, unless a decision covers the row). Pick one with a decision, or mark one `Use in model` in the literature workbook. Marked candidates are listed first and tagged [recommended] or [not recommended]. |
 | conflicting literature recommendations | More than one candidate with different values is marked yes. |
 | proposed decision (not applied) / is invalid | Set its status to active or rejected, or fix it. |
-| literature row needs attention | Fix the row in the literature workbook, or add a typo fix to `common.py`. |
+| literature row needs attention | Fix the row in the literature workbook, or add a typo fix to `lsff_utils/data_prep/extract/vocabulary.py`. |
 | literature row can't be matched | A literature row matches table rows but isn't used: its scenario is blank where the arm has several intervention scenarios, or its units differ from the table's. Fix it in the literature workbook. |
 | literature value has no row in the extraction tables | There's nowhere to put it: its need isn't in the spec for that arm, or its scenario isn't configured. |
 
@@ -252,7 +252,7 @@ Literature values with no row in the tables are listed at the bottom.
 - **Sheets:** any sheet with `Value` and `Data need` columns is read. Sheets named `OLD…` or
   `Sheet1` are skipped.
 - **Columns:** found by header name. Synonyms are in `COLUMN_SYNONYMS` in `lsff_utils/data_prep/extract/lit.py`.
-- **Labels:** normalised to our vocabulary. Typo fixes are in `TYPO_FIXES` in `common.py`.
+- **Labels:** normalised to our vocabulary. Typo fixes are in `TYPO_FIXES` in `lsff_utils/data_prep/extract/vocabulary.py`.
   An unrecognised population (see `POPULATIONS` in `lsff_utils/data_prep/extract/lit.py`) makes the row "needs
   attention", so it isn't used.
 - **Units:** `%` on a 0–100 scale becomes a fraction, `ppm` becomes mcg/g, and `g/dL`

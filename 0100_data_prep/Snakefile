@@ -117,7 +117,7 @@ rule check_extraction:
             "0050_config/config.yaml",
             "0100_data_prep/extraction/integration/decisions.csv",
             "0100_data_prep/extraction/integration/build_extraction.py",
-            "0100_data_prep/extraction/integration/common.py",
+            "src/lsff_utils/data_prep/extract/vocabulary.py",
             "0100_data_prep/extraction/integration/data_needs.py",
             "0100_data_prep/extraction/integration/report.py",
         ]

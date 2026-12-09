@@ -68,7 +68,7 @@ has not been carefully reviewed by a human:
 
 - `0100_data_prep/extraction/build_workbook.py`
 - `0100_data_prep/extraction/integration/`:
-  - `build_extraction.py`, `common.py`, `data_needs.py` and `report.py`
+  - `build_extraction.py`, `data_needs.py` and `report.py`
 - `src/lsff_utils/extraction.py`
 - `src/lsff_utils/data_prep/extract/`: `gf.py`, `lit.py` and `vocabulary.py`
 - `tests/`:

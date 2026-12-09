@@ -12,7 +12,7 @@ import re
 
 import pandas as pd
 
-from common import ALL_SAME, NEEDS, VEH, need_alias, norm
+from lsff_utils.data_prep.extract.vocabulary import ALL_SAME, NEEDS, VEH, need_alias, norm
 
 # Plain names for our data needs
 NEED_LABELS = {
