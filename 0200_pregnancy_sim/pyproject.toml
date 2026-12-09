@@ -39,8 +39,8 @@ interactive = [
     "nbdime",
 ]
 data = [
-    "vivarium-inputs>=9.2.0",
-    "vivarium-gbd-access>=8.0.0",
+    "vivarium-inputs>=10.0.1",
+    "vivarium-gbd-access>=9.0.0",
 ]
 simulation = ["pandas>=2.2.1"]
 dev = ["vivarium_gates_lsff_2026_maternal[test,cluster,lint,interactive,simulation,data]"]

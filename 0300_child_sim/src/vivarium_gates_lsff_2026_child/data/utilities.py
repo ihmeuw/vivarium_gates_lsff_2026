@@ -5,6 +5,11 @@ from typing import Dict, List, Tuple, Union
 import numpy as np
 import pandas as pd
 from vivarium.artifact import EntityKey
+from vivarium.gbd_access import constants as gbd_constants
+from vivarium.gbd_access import gbd
+from vivarium.gbd_access.caching import cache
+from vivarium.gbd_access.gbd import measures
+from vivarium.gbd_access.shared_functions import get_demographics, query
 from vivarium.gbd_mapping import (
     Cause,
     ModelableEntity,
@@ -13,15 +18,10 @@ from vivarium.gbd_mapping import (
     covariates,
     risk_factors,
 )
-from vivarium_gbd_access import constants as gbd_constants
-from vivarium_gbd_access import gbd
-from vivarium_gbd_access.caching import cache
-from vivarium_gbd_access.gbd import measures
-from vivarium_gbd_access.shared_functions import get_demographics, query
-from vivarium_inputs import globals as vi_globals
-from vivarium_inputs import utilities as vi_utils
-from vivarium_inputs import utility_data
-from vivarium_inputs.mapping_extension import AlternativeRiskFactor, alternative_risk_factors
+from vivarium.inputs import globals as vi_globals
+from vivarium.inputs import utilities as vi_utils
+from vivarium.inputs import utility_data
+from vivarium.inputs.mapping_extension import AlternativeRiskFactor, alternative_risk_factors
 
 from vivarium_gates_lsff_2026_child.constants import data_keys, data_values, paths
 from vivarium_gates_lsff_2026_child.constants.metadata import (  # GBD_2019_ROUND_ID,
@@ -57,7 +57,7 @@ def process_exposure(
 ) -> pd.DataFrame:
     data["rei_id"] = entity.gbd_id
 
-    # from vivarium_inputs.extract.extract_exposure
+    # from vivarium.inputs.extract.extract_exposure
     allowable_measures = [
         vi_globals.MEASURES["Proportion"],
         vi_globals.MEASURES["Continuous"],
@@ -72,7 +72,7 @@ def process_exposure(
         )
     data = data[data.measure_id == proper_measure_id.pop()]
 
-    # from vivarium_inputs.core.get_exposure
+    # from vivarium.inputs.core.get_exposure
     data = data.drop(["modelable_entity_id", "model_version_id"], "columns")
 
     if entity.name in vi_globals.EXTRA_RESIDUAL_CATEGORY:
@@ -130,13 +130,13 @@ def process_gbd_2021_relative_risk(
 ) -> pd.DataFrame:
     ## This function is required to make 'morbidity' RRs set to CSMR instead of EMR
 
-    # from vivarium_gbd_access.gbd.get_relative_risk
+    # from vivarium.gbd_access.gbd.get_relative_risk
     data["rei_id"] = entity.gbd_id
 
-    # from vivarium_inputs.extract.extract_relative_risk
+    # from vivarium.inputs.extract.extract_relative_risk
     data = vi_utils.filter_to_most_detailed_causes(data)
 
-    # from vivarium_inputs.core.get_relative_risk
+    # from vivarium.inputs.core.get_relative_risk
     yll_only_causes = set(
         [
             c.gbd_id
@@ -196,13 +196,13 @@ def process_relative_risk(
     age_group_ids: List[int] = None,
     whitelist_sids: bool = False,
 ) -> pd.DataFrame:
-    # from vivarium_gbd_access.gbd.get_relative_risk
+    # from vivarium.gbd_access.gbd.get_relative_risk
     data["rei_id"] = entity.gbd_id
 
-    # from vivarium_inputs.extract.extract_relative_risk
+    # from vivarium.inputs.extract.extract_relative_risk
     data = vi_utils.filter_to_most_detailed_causes(data)
 
-    # from vivarium_inputs.core.get_relative_risk
+    # from vivarium.inputs.core.get_relative_risk
     yll_only_causes = set(
         [
             c.gbd_id
@@ -346,7 +346,7 @@ def validate_and_reshape_gbd_data(
     gbd_release_id: int,
     age_group_ids: List[int] = None,
 ) -> pd.DataFrame:
-    # from vivarium_inputs.core.get_data
+    # from vivarium.inputs.core.get_data
     data = vi_utils.reshape(data, value_cols=vi_globals.DRAW_COLUMNS)
 
     # from interface.get_measure

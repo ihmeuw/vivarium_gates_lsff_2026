@@ -21,30 +21,22 @@ from typing import Dict, List, Tuple, Union
 import numpy as np
 import pandas as pd
 from loguru import logger
-from scipy import stats
 from scipy.interpolate import RectBivariateSpline, griddata
 from vivarium.artifact import EntityKey
-from vivarium.engine.framework.randomness import get_hash
-from vivarium.gbd_mapping import Cause, RiskFactor, sequelae
+from vivarium.gbd_access import gbd
+from vivarium.gbd_mapping import Cause, sequelae
+from vivarium.inputs import globals as vi_globals
+from vivarium.inputs import interface
+from vivarium.inputs import utilities as vi_utils
+from vivarium.inputs import utility_data
+from vivarium.inputs.globals import DRAW_COLUMNS
 from vivarium.public_health.utilities import TargetString
-from vivarium_gbd_access import constants as gbd_constants
-from vivarium_gbd_access import gbd
-from vivarium_inputs import extract
-from vivarium_inputs import globals as vi_globals
-from vivarium_inputs import interface
-from vivarium_inputs import utilities as vi_utils
-from vivarium_inputs import utility_data
-from vivarium_inputs.globals import DEMOGRAPHIC_COLUMNS, DRAW_COLUMNS
-from vivarium_inputs.mapping_extension import AlternativeRiskFactor
 
 from lsff_utils import paths as shared_paths
 from vivarium_gates_lsff_2026_child.constants import data_keys, data_values, metadata, paths
 from vivarium_gates_lsff_2026_child.constants.metadata import ARTIFACT_INDEX_COLUMNS
 from vivarium_gates_lsff_2026_child.data import utilities
-from vivarium_gates_lsff_2026_child.utilities import (
-    get_lognorm_from_quantiles,
-    get_random_variable_draws,
-)
+from vivarium_gates_lsff_2026_child.utilities import get_random_variable_draws
 
 NATIONAL_LEVEL_DATA_KEYS = [
     data_keys.POPULATION.LOCATION,
@@ -1345,7 +1337,7 @@ def load_lbwsg_birth_exposure(key: str, location: str, mean_draw: bool) -> pd.Da
 
     # normalize so all categories sum to 1
     total_exposure = data.groupby(["location_id", "age_group_id", "sex_id"]).transform("sum")
-    # The birth age group is not one vivarium_inputs knows how to scrub onto an age
+    # The birth age group is not one vivarium.inputs knows how to scrub onto an age
     # bin, and this key carries no age dimension anyway, so drop it before reshaping.
     data = (data / total_exposure).reset_index().drop(columns=["age_group_id"])
     data = reshape_to_vivarium_format(data, location)
