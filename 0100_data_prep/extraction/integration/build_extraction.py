@@ -2,8 +2,10 @@
 
 Inputs (all in this directory unless noted):
     data_needs.py    the spec: which rows each arm needs (see DATA_NEEDS.md)
-    lit_long.csv     the literature extraction, from lsff_utils.data_prep.extract.lit
-    gf_long.csv      the GF background data, from lsff_utils.data_prep.extract.gf
+    ../../extracts/lit_long.csv
+                     the literature extraction, from lsff_utils.data_prep.extract.lit
+    ../../extracts/gf_long.csv
+                     the GF background data, from lsff_utils.data_prep.extract.gf
     ../../../0050_config/location_fortificant_vehicles.csv
                      the arms the model runs (those whose run_through isn't "none"):
                      these take default values and are checked; config.yaml next to it
@@ -910,7 +912,7 @@ def dropped_literature(wb, lit, arms):
     """Literature values for the arms the model runs that the build would drop silently.
 
     A value the extractor didn't mark 'Use in model' = no must reach the tables. It is dropped
-    (and GF, or nothing, fills its row instead) when extract_lit couldn't read the row
+    (and GF, or nothing, fills its row instead) when lsff_utils.data_prep.extract.lit couldn't read the row
     (needs_attention) or when its labels match no table row (e.g. quintile 'All (assumed
     same)' where the table has 'Total'). Both fail the build. Out of scope, and not checked:
     fortificants the arm doesn't model, intervention scenarios the arm doesn't run,

@@ -65,7 +65,8 @@ rule dhs_mm:
 # workbooks are extracted. With none, snapshot_workbooks is not defined and the
 # committed files in extracts/ are used as they are. Its output is a marker, not
 # the snapshots, because Snakemake deletes a job's outputs before running it, and
-# the marker is removed here so that the rule runs.
+# the marker is removed here so that the rule runs. This runs whenever Snakemake
+# parses this file, including dry runs and other targets.
 snapshot_marker = "0100_data_prep/build/workbooks_snapshotted"
 new_workbooks = new_workbooks_to_snapshot(
     {
