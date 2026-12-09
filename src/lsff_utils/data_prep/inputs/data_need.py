@@ -1,46 +1,20 @@
-"""The data needs spec: every data need the YAML inputs may hold, and which arms need it."""
+"""Data needs: their kinds, the file each goes in, and each form a data need takes.
+
+A data need has three forms. Its `DataNeedKind` gives the rules it follows. A `DataNeed`
+is the data need as written in the YAML. A `ResolvedNeed` is the data need with its
+parameters resolved, ready for its compute strategy.
+"""
 
 import dataclasses
 import itertools
 from collections import defaultdict
-from typing import Callable, Sequence
+from collections.abc import Mapping
+from typing import Any, Callable, Sequence
 
-DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
-LEVELS = ("arm", "location", "global")
+from lsff_utils.data_prep.inputs.arms import Arm
+from lsff_utils.data_prep.strategies import Parameter
+
 GLOBAL_FILE = "global.yaml"
-LOCATION_FILE = "location.yaml"
-DATA_DIR = "data"
-ACTIVE_STAGES = ("data_prep", "results")
-
-
-@dataclasses.dataclass(frozen=True)
-class Arm:
-    """One location and vehicle pair from the arm list."""
-
-    location: str
-    """The location, such as `nigeria`."""
-    vehicle: str
-    """The vehicle, such as `wheat`."""
-    fortificants: tuple[str, ...]
-    """The fortificants added to the vehicle in this arm."""
-    scenarios: tuple[str, ...]
-    """The intervention scenarios of this arm."""
-    run_through: str = "data_prep"
-    """The last pipeline stage this arm runs through, or `none` to skip it."""
-
-    @property
-    def file(self) -> str:
-        """The path of the arm's inputs file, such as `nigeria/wheat.yaml`."""
-        return f"{self.location}/{self.vehicle}.yaml"
-
-    @property
-    def location_file(self) -> str:
-        """The path of the arm's location file, such as `nigeria/location.yaml`."""
-        return f"{self.location}/{LOCATION_FILE}"
-
-    def is_active(self) -> bool:
-        """Whether the arm is active (`run_through` is not `none`), so inputs are checked."""
-        return self.run_through in ACTIVE_STAGES
 
 
 def _is_any_arm(arm: Arm) -> bool:
@@ -131,7 +105,7 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 ]
 
 
-def get_file_for_level(level: str, arm: Arm) -> str:
+def _get_file_for_level(level: str, arm: Arm) -> str:
     """The inputs file that holds an arm's data needs of the given level."""
     if level == "arm":
         return arm.file
@@ -140,7 +114,7 @@ def get_file_for_level(level: str, arm: Arm) -> str:
     return GLOBAL_FILE
 
 
-def get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
+def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
     """The concrete data need names a kind gives for one arm."""
     fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
     vehicles = (arm.vehicle,) if "{vehicle}" in need_kind.name else ("",)
@@ -167,7 +141,7 @@ def expand_kinds(
     location file, so those files get the names of every arm.
 
     `DataNeedKind.required` is not used here: a file may hold a data need that no arm
-    requires. `model._check_required_needs` checks the required ones.
+    requires. `parser._check_required_needs` checks the required ones.
 
     Parameters
     ----------
@@ -185,7 +159,78 @@ def expand_kinds(
     expanded: defaultdict[str, dict[str, DataNeedKind]] = defaultdict(dict)
     for arm in arms:
         for need_kind in kinds:
-            file_needs = expanded[get_file_for_level(need_kind.level, arm)]
-            for name in get_names_for_arm(need_kind, arm):
+            file_needs = expanded[_get_file_for_level(need_kind.level, arm)]
+            for name in _get_names_for_arm(need_kind, arm):
                 file_needs[name] = need_kind
     return expanded
+
+
+def get_key_line(mapping: Any, key: Any, default: int) -> int:
+    """The 1-based line of a key in a loaded mapping, or `default` if it has none."""
+    return getattr(mapping, "lines", {}).get(key, default)
+
+
+@dataclasses.dataclass(frozen=True)
+class Source:
+    """One source of a data need, as written in the YAML."""
+
+    name: str
+    """The source's key under `sources`, such as `nfcms_2021`."""
+    fields: Mapping[Any, Any]
+    """The source's fields as loaded, such as `citation` and `value`."""
+    line: int
+    """The 1-based line of the source's key."""
+
+
+@dataclasses.dataclass(frozen=True)
+class DataNeed:
+    """One data need, as written in the YAML."""
+
+    name: str
+    """The data need's top-level key, such as `consumption`."""
+    kind: DataNeedKind
+    """The kind of data need this is an example of."""
+    fields: Mapping[Any, Any]
+    """The data need's fields as loaded, such as `reason` and `parameters`."""
+    sources: dict[str, Source]
+    """The data need's sources, by name."""
+    path: str
+    """The file, relative to the inputs directory."""
+    line: int
+    """The 1-based line of the data need's key."""
+
+    @property
+    def compute_strategy(self) -> str:
+        """The name of the compute strategy."""
+        return str(self.fields["compute_strategy"])
+
+    @property
+    def parameters(self) -> dict[str, str]:
+        """The source reference of each parameter, such as `nfcms_2021.mean`."""
+        return {str(key): str(value) for key, value in self.fields["parameters"].items()}
+
+    def get_field_line(self, field: str) -> int:
+        """The 1-based line of one of the data need's fields."""
+        return get_key_line(self.fields, field, self.line)
+
+    def get_parameter_line(self, parameter: str) -> int:
+        """The 1-based line of one parameter under `parameters`."""
+        return get_key_line(
+            self.fields["parameters"], parameter, self.get_field_line("parameters")
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class ResolvedNeed:
+    """A data need whose parameters are checked and ready for its compute strategy."""
+
+    name: str
+    """The data need's name, such as `consumption`."""
+    compute_strategy: str
+    """The name of the compute strategy to call."""
+    parameters: dict[str, Parameter]
+    """Each parameter's broadcast table, and its unit from the YAML. `call` converts them."""
+    path: str
+    """The file the data need is in, relative to the inputs directory."""
+    line: int
+    """The 1-based line of the data need's key."""

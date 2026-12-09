@@ -9,30 +9,16 @@ from typing import Any, Sequence
 import pandas as pd
 
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import model, spec
+from lsff_utils.data_prep.inputs import data_need, parser
+from lsff_utils.data_prep.inputs.arms import Arm
+from lsff_utils.data_prep.inputs.data_need import DataNeed, ResolvedNeed, Source
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
-from lsff_utils.data_prep.inputs.model import DataNeed, Source
-from lsff_utils.data_prep.inputs.spec import Arm
 from lsff_utils.data_prep.strategies import Parameter, Strategy, StrategyRegistry
 
+DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
+DATA_DIR = "data"
 QUINTILES = ("1", "2", "3", "4", "5", "total")
 SEXES = ("female", "male")
-
-
-@dataclasses.dataclass(frozen=True)
-class ResolvedNeed:
-    """A data need whose parameters are checked and ready for its compute strategy."""
-
-    name: str
-    """The data need's name, such as `consumption`."""
-    compute_strategy: str
-    """The name of the compute strategy to call."""
-    parameters: dict[str, Parameter]
-    """Each parameter's broadcast table, and its unit from the YAML. `call` converts them."""
-    path: str
-    """The file the data need is in, relative to the inputs directory."""
-    line: int
-    """The 1-based line of the data need's key."""
 
 
 class BroadcastError(ValueError):
@@ -55,7 +41,7 @@ def _get_dimension_sets(scenarios: Sequence[str]) -> list[tuple[str, tuple[str, 
 
 def _to_number(value: Any) -> float:
     """A value as a finite float. Raise ValueError if it is not one."""
-    if not model.is_number(value):
+    if not parser.is_number(value):
         raise ValueError(f"value {value!r} is not a number")
     number = float(value)
     if not math.isfinite(number):
@@ -65,7 +51,7 @@ def _to_number(value: Any) -> float:
 
 def resolve_value(value: Any, scenarios: Sequence[str]) -> pd.DataFrame:
     """A number or a one-dimension mapping as a table of dimension columns and `value`."""
-    if model.is_number(value):
+    if parser.is_number(value):
         return pd.DataFrame({strategies.VALUE: [_to_number(value)]})
     if not isinstance(value, Mapping):
         raise ValueError(
@@ -91,8 +77,8 @@ def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
     """A long CSV under `data/` as a table of dimension columns and `value`."""
     where = f"file '{relative_path}'"
     parts = PurePosixPath(str(relative_path).replace("\\", "/")).parts
-    if len(parts) < 2 or parts[0] != spec.DATA_DIR or ".." in parts:
-        raise ValueError(f"{where}: file must be under {spec.DATA_DIR}/")
+    if len(parts) < 2 or parts[0] != DATA_DIR or ".." in parts:
+        raise ValueError(f"{where}: file must be under {DATA_DIR}/")
     path = Path(inputs_dir, *parts)
     if not path.is_file():
         raise ValueError(f"{where} does not exist")
@@ -103,7 +89,7 @@ def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
     if strategies.VALUE not in table.columns:
         raise ValueError(f"{where} has no '{strategies.VALUE}' column")
     dimensions = [str(column) for column in table.columns if column != strategies.VALUE]
-    unknown = sorted(set(dimensions) - spec.DIMENSIONS)
+    unknown = sorted(set(dimensions) - DIMENSIONS)
     if unknown:
         raise ValueError(f"{where} has unknown dimension columns {unknown}")
     if table.empty:
@@ -185,7 +171,7 @@ class _NeedResolver:
     def check_source(self, source: Source) -> bool:
         """Check a source the first time it is used, and return whether it is valid."""
         if source.name not in self.source_ok:
-            source_problems = model.check_source(source, self.need.path)
+            source_problems = parser.check_source(source, self.need.path)
             self.problems.extend(source_problems)
             self.source_ok[source.name] = not source_problems
         return self.source_ok[source.name]
@@ -221,7 +207,7 @@ class _NeedResolver:
                 self.add_problem(line, f"source '{source_name}' has no value '{value_name}'")
                 return None
             key = next(key for key in named_values if str(key) == value_name)
-            fields, fields_line = named_values[key], model.get_key_line(
+            fields, fields_line = named_values[key], data_need.get_key_line(
                 named_values, key, source.line
             )
         elif dot:

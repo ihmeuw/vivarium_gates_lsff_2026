@@ -1,14 +1,14 @@
-"""Data needs and sources as written in the YAML, with their line numbers."""
+"""Parse each inputs file: check its data needs and fields, and build its DataNeeds."""
 
-import dataclasses
 import datetime
 from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any, Callable, Sequence
 
-from lsff_utils.data_prep.inputs import spec
+from lsff_utils.data_prep.inputs import arms, data_need
+from lsff_utils.data_prep.inputs.arms import Arm
+from lsff_utils.data_prep.inputs.data_need import DataNeed, DataNeedKind, Source
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
-from lsff_utils.data_prep.inputs.spec import Arm, DataNeedKind
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
@@ -16,64 +16,9 @@ VALUE_KINDS = ("value", "file")
 UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
 _LEVEL_FILES = {
     "arm": "an arm's <location>/<vehicle>.yaml",
-    "location": f"a <location>/{spec.LOCATION_FILE}",
-    "global": spec.GLOBAL_FILE,
+    "location": f"a <location>/{arms.LOCATION_FILE}",
+    "global": data_need.GLOBAL_FILE,
 }
-
-
-def get_key_line(mapping: Any, key: Any, default: int) -> int:
-    """The 1-based line of a key in a loaded mapping, or `default` if it has none."""
-    return getattr(mapping, "lines", {}).get(key, default)
-
-
-@dataclasses.dataclass(frozen=True)
-class Source:
-    """One source of a data need, as written in the YAML."""
-
-    name: str
-    """The source's key under `sources`, such as `nfcms_2021`."""
-    fields: Mapping[Any, Any]
-    """The source's fields as loaded, such as `citation` and `value`."""
-    line: int
-    """The 1-based line of the source's key."""
-
-
-@dataclasses.dataclass(frozen=True)
-class DataNeed:
-    """One data need, as written in the YAML."""
-
-    name: str
-    """The data need's top-level key, such as `consumption`."""
-    kind: DataNeedKind
-    """The kind of data need this is an example of."""
-    fields: Mapping[Any, Any]
-    """The data need's fields as loaded, such as `reason` and `parameters`."""
-    sources: dict[str, Source]
-    """The data need's sources, by name."""
-    path: str
-    """The file, relative to the inputs directory."""
-    line: int
-    """The 1-based line of the data need's key."""
-
-    @property
-    def compute_strategy(self) -> str:
-        """The name of the compute strategy."""
-        return str(self.fields["compute_strategy"])
-
-    @property
-    def parameters(self) -> dict[str, str]:
-        """The source reference of each parameter, such as `nfcms_2021.mean`."""
-        return {str(key): str(value) for key, value in self.fields["parameters"].items()}
-
-    def get_field_line(self, field: str) -> int:
-        """The 1-based line of one of the data need's fields."""
-        return get_key_line(self.fields, field, self.line)
-
-    def get_parameter_line(self, parameter: str) -> int:
-        """The 1-based line of one parameter under `parameters`."""
-        return get_key_line(
-            self.fields["parameters"], parameter, self.get_field_line("parameters")
-        )
 
 
 def is_number(value: Any) -> bool:
@@ -148,7 +93,7 @@ def _check_fields(
     """Unknown, wrongly typed and missing fields. `owner` is like "source 'nfcms'"."""
     problems = []
     for field, value in mapping.items():
-        field_line = get_key_line(mapping, field, line)
+        field_line = data_need.get_key_line(mapping, field, line)
         if field not in field_types:
             message = f"unknown field '{field}' in {owner}"
             problems.append(Problem(display_path, field_line, message))
@@ -186,7 +131,7 @@ def check_source(source: Source, display_path: str) -> list[Problem]:
 def _check_named_values(source: Source, display_path: str) -> list[Problem]:
     """Problems with the entries under a source's `values`, which each need their units."""
     if "units" in source.fields:
-        line = get_key_line(source.fields, "units", source.line)
+        line = data_need.get_key_line(source.fields, "units", source.line)
         message = f"'units' of source '{source.name}' goes under each of its values"
         return [Problem(display_path, line, message)]
     values = source.fields["values"]
@@ -194,7 +139,7 @@ def _check_named_values(source: Source, display_path: str) -> list[Problem]:
         return []
     problems = []
     for value_name, entry in values.items():
-        line = get_key_line(values, value_name, source.line)
+        line = data_need.get_key_line(values, value_name, source.line)
         owner = f"value '{value_name}' of source '{source.name}'"
         problems.extend(
             _check_fields(display_path, entry, line, owner, _NAMED_VALUE_TYPES, ("units",))
@@ -223,13 +168,15 @@ def _parse_need(
         return None, problems
     strategy_name = body["compute_strategy"]
     if not registry.has_strategy(strategy_name):
-        strategy_line = get_key_line(body, "compute_strategy", line)
+        strategy_line = data_need.get_key_line(body, "compute_strategy", line)
         message = f"unknown compute strategy '{strategy_name}'"
         return None, [Problem(display_path, strategy_line, message)]
     raw_sources = body["sources"]
     sources = {
         str(source_name): Source(
-            str(source_name), source_body, get_key_line(raw_sources, source_name, line)
+            str(source_name),
+            source_body,
+            data_need.get_key_line(raw_sources, source_name, line),
         )
         for source_name, source_body in raw_sources.items()
     }
@@ -253,7 +200,7 @@ def parse_file(
     problems = []
     for raw_name, body in contents.items():
         name = str(raw_name)
-        line = get_key_line(contents, raw_name, 1)
+        line = data_need.get_key_line(contents, raw_name, 1)
         if name not in expected:
             if name in belongs_in:
                 message = f"'{name}' belongs in {belongs_in[name]}"
@@ -272,15 +219,15 @@ def parse_file(
 
 def _get_file_level(display_path: str) -> str:
     """Whether a file is an arm, location or global file, from its path."""
-    if display_path == spec.GLOBAL_FILE:
+    if display_path == data_need.GLOBAL_FILE:
         return "global"
-    if display_path.endswith(f"/{spec.LOCATION_FILE}"):
+    if display_path.endswith(f"/{arms.LOCATION_FILE}"):
         return "location"
     return "arm"
 
 
 def _check_required_needs(
-    contents_by_path: dict[str, Any], arms: Sequence[Arm]
+    contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
 ) -> list[Problem]:
     """A problem for each data need an arm requires that its file does not hold.
 
@@ -288,16 +235,16 @@ def _check_required_needs(
     data need with a bad field is reported once, for its field, and not also as missing.
     """
     missing: defaultdict[tuple[str, str], list[Arm]] = defaultdict(list)
-    for arm in arms:
-        for need_kind in spec.DATA_NEED_KINDS:
-            if not need_kind.required(arm):
-                continue
-            display_path = spec.get_file_for_level(need_kind.level, arm)
+    for arm in active_arms:
+        required_kinds = [
+            need_kind for need_kind in data_need.DATA_NEED_KINDS if need_kind.required(arm)
+        ]
+        for display_path, needs in data_need.expand_kinds(required_kinds, [arm]).items():
             contents = contents_by_path[display_path]
             if contents is not None and not isinstance(contents, Mapping):
                 continue  # parse_file already reports that the file is not a mapping
             written = {str(key) for key in contents or {}}
-            for name in spec.get_names_for_arm(need_kind, arm):
+            for name in needs:
                 if name not in written:
                     missing[(display_path, name)].append(arm)
     return [
@@ -312,7 +259,7 @@ def _check_required_needs(
 
 
 def parse_files(
-    contents_by_path: dict[str, Any], arms: Sequence[Arm], registry: StrategyRegistry
+    contents_by_path: dict[str, Any], active_arms: Sequence[Arm], registry: StrategyRegistry
 ) -> dict[str, dict[str, DataNeed]]:
     """Check every inputs file and build a DataNeed for each data need written in it.
 
@@ -324,7 +271,7 @@ def parse_files(
         `nigeria/location.yaml` or `global.yaml`. The value is the file's top-level
         mapping, or None when the file is empty, or is a `location.yaml` or `global.yaml`
         that does not exist.
-    arms
+    active_arms
         The active arms. They decide which data need names each file may hold and which
         ones each file must hold.
     registry
@@ -344,12 +291,11 @@ def parse_files(
         With every problem found: unknown or misplaced data needs, bad fields, unknown
         compute strategies, and data needs that an arm requires but its file lacks.
     """
-    expected_by_file = spec.expand_kinds(spec.DATA_NEED_KINDS, arms)
+    expected_by_file = data_need.expand_kinds(data_need.DATA_NEED_KINDS, active_arms)
     level_for_name = {
         name: need_kind.level
-        for need_kind in spec.DATA_NEED_KINDS
-        for arm in arms
-        for name in spec.get_names_for_arm(need_kind, arm)
+        for needs in expected_by_file.values()
+        for name, need_kind in needs.items()
     }
     parsed = {}
     problems = []
@@ -368,7 +314,7 @@ def parse_files(
             registry,
         )
         problems.extend(file_problems)
-    problems.extend(_check_required_needs(contents_by_path, arms))
+    problems.extend(_check_required_needs(contents_by_path, active_arms))
     if problems:
         raise InputError(problems)
     return parsed

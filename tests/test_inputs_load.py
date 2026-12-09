@@ -1,7 +1,9 @@
+import pandas as pd
 import pytest
 
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, get_configured_arms
-from lsff_utils.data_prep.inputs.spec import expand_kinds
+from lsff_utils.data_prep.inputs.arms import build_arms
+from lsff_utils.data_prep.inputs.data_need import expand_kinds
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
 from tests.conftest import NIGERIA_WHEAT, edit, load, use_sample_strategies
 
@@ -109,6 +111,23 @@ def test_expand_kinds_names_files_and_needs():
     assert iron_concentration.name == "{fortificant}_baseline_concentration"
     assert "wheat_hb_effect" in expanded["global.yaml"]
     assert expanded["global.yaml"]["bw_effect"].name == "bw_effect"
+
+
+def test_build_arms_expands_all_and_dedupes_fortificants():
+    rows = pd.DataFrame(
+        {
+            "location": ["nigeria", "nigeria", "india"],
+            "fortificant": ["iron", "all", "iron"],
+            "vehicle": ["wheat", "wheat", "salt"],
+            "run_through": ["data_prep", "data_prep", "none"],
+        }
+    )
+    scenarios = {("nigeria", "wheat"): ["intervention"], ("india", "salt"): ["pds_80"]}
+    built = build_arms(rows, ["folate", "iron"], scenarios)
+    assert built == [
+        Arm("nigeria", "wheat", ("folate", "iron"), ("intervention",), "data_prep"),
+        Arm("india", "salt", ("iron",), ("pds_80",), "none"),
+    ]
 
 
 def test_configured_arms_come_from_the_arm_list():

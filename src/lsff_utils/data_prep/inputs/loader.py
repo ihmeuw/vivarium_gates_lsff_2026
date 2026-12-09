@@ -1,13 +1,12 @@
 """Load, check and resolve every YAML inputs file for the configured arms."""
 
-from collections import defaultdict
 from pathlib import Path
 from typing import Sequence
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import model, reader, resolve, spec
-from lsff_utils.data_prep.inputs.resolve import ResolvedNeed
-from lsff_utils.data_prep.inputs.spec import Arm
+from lsff_utils.data_prep.inputs import arms, data_need, parser, reader, resolve
+from lsff_utils.data_prep.inputs.arms import Arm
+from lsff_utils.data_prep.inputs.data_need import ResolvedNeed
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 ArmInputs = dict[tuple[str, str], dict[str, ResolvedNeed]]
@@ -24,19 +23,19 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
     registry = StrategyRegistry()
 
     contents_by_path = reader.read_files(inputs_dir, active_arms)
-    parsed = model.parse_files(contents_by_path, active_arms, registry)
+    parsed = parser.parse_files(contents_by_path, active_arms, registry)
     resolved = resolve.resolve_needs(parsed, registry, inputs_dir, active_arms)
     return _build_arm_inputs(active_arms, resolved)
 
 
 def _build_arm_inputs(
-    arms: Sequence[Arm], resolved: dict[str, dict[str, ResolvedNeed]]
+    active_arms: Sequence[Arm], resolved: dict[str, dict[str, ResolvedNeed]]
 ) -> ArmInputs:
     """Each arm's resolved data needs, from its arm file, location.yaml and global.yaml."""
     arm_inputs_by_arm: ArmInputs = {}
-    for arm in arms:
+    for arm in active_arms:
         arm_inputs: dict[str, ResolvedNeed] = {}
-        for display_path in (arm.file, arm.location_file, spec.GLOBAL_FILE):
+        for display_path in (arm.file, arm.location_file, data_need.GLOBAL_FILE):
             arm_inputs.update(resolved[display_path])
         arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
     return arm_inputs_by_arm
@@ -46,25 +45,12 @@ def get_configured_arms() -> list[Arm]:
     """One Arm per location and vehicle in the arm list, including `none` arms."""
     config = config_utils.get_config()
     location_fortificant_vehicles = config_utils.get_location_fortificant_vehicles()
-    fortificants_by_arm: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
-    run_through_by_arm: dict[tuple[str, str], str] = {}
-    for row in location_fortificant_vehicles.itertuples(index=False):
-        key = (row.location, row.vehicle)
-        if row.fortificant == "all":
-            fortificants_by_arm[key].extend(config["all_fortificants"])
-        else:
-            fortificants_by_arm[key].append(row.fortificant)
-        run_through_by_arm[key] = row.run_through
-    return [
-        Arm(
-            location=location,
-            vehicle=vehicle,
-            # Dedupe and sort: a fortificant can be in two rows, by name and in "all"
-            fortificants=tuple(sorted(set(fortificants))),
-            scenarios=tuple(
-                config_utils.get_intervention_scenarios(location, vehicle, config)
-            ),
-            run_through=run_through_by_arm[(location, vehicle)],
+    scenarios_by_arm = {
+        (row.location, row.vehicle): config_utils.get_intervention_scenarios(
+            row.location, row.vehicle, config
         )
-        for (location, vehicle), fortificants in fortificants_by_arm.items()
-    ]
+        for row in location_fortificant_vehicles.itertuples(index=False)
+    }
+    return arms.build_arms(
+        location_fortificant_vehicles, config["all_fortificants"], scenarios_by_arm
+    )

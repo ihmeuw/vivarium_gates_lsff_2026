@@ -10,9 +10,9 @@ from lsff_utils.data_prep.inputs import (
     Arm,
     DataNeedKind,
     InputError,
+    data_need,
     load_inputs,
     loader,
-    spec,
 )
 from lsff_utils.data_prep.strategies import Parameter
 from tests import sample_strategies
@@ -82,7 +82,7 @@ def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
     """Load inputs_dir with the test spec, the sample strategies and these arms."""
     with (
         mock.patch.object(loader, "get_configured_arms", return_value=list(arms)),
-        mock.patch.object(spec, "DATA_NEED_KINDS", TEST_KINDS),
+        mock.patch.object(data_need, "DATA_NEED_KINDS", TEST_KINDS),
         use_sample_strategies(),
     ):
         return load_inputs(inputs_dir)

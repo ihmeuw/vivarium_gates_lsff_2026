@@ -6,9 +6,9 @@ from typing import Any, Sequence
 
 import yaml
 
-from lsff_utils.data_prep.inputs import spec
+from lsff_utils.data_prep.inputs import data_need
+from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
-from lsff_utils.data_prep.inputs.spec import Arm
 
 
 class LineMapping(dict):  # type: ignore[type-arg]
@@ -106,7 +106,7 @@ def read_yaml(path: Path, display_path: str) -> tuple[Any, list[Problem]]:
 
 def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
     """`global.yaml`, plus the arm file and `location.yaml` of each arm."""
-    files = {spec.GLOBAL_FILE}
+    files = {data_need.GLOBAL_FILE}
     for arm in arms:
         files |= {arm.file, arm.location_file}
     return files
