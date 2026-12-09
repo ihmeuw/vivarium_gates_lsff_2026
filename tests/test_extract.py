@@ -39,13 +39,48 @@ def write_lit_workbook(path: pathlib.Path) -> pathlib.Path:
     wb = openpyxl.Workbook()
     sheet = wb.active
     sheet.title = "Extraction"
-    sheet.append(["Country", "Vehicle", "Fortificant", "Population", "Data need", "Data point name",
-                  "Units", "Value", "Data source"])
-    sheet.append(["Nigeria", "Wheat flour", None, "Non-pregnant WRA", "Vehicle consumption by WRA -- any",
-                  "percentage", "%", 28.2, "NFCMS"])
-    sheet.append(["Nigera", "Rice", "Iron", "WRA", "Vehicle fortification at baseline -- any",
-                  "percentage", "%", 10, "Survey"])
-    sheet.append(["Nigeria", "Wheat", None, "WRA", "Something else", "mean", "g/day", 5, "Other"])
+    sheet.append(
+        [
+            "Country",
+            "Vehicle",
+            "Fortificant",
+            "Population",
+            "Data need",
+            "Data point name",
+            "Units",
+            "Value",
+            "Data source",
+        ]
+    )
+    sheet.append(
+        [
+            "Nigeria",
+            "Wheat flour",
+            None,
+            "Non-pregnant WRA",
+            "Vehicle consumption by WRA -- any",
+            "percentage",
+            "%",
+            28.2,
+            "NFCMS",
+        ]
+    )
+    sheet.append(
+        [
+            "Nigera",
+            "Rice",
+            "Iron",
+            "WRA",
+            "Vehicle fortification at baseline -- any",
+            "percentage",
+            "%",
+            10,
+            "Survey",
+        ]
+    )
+    sheet.append(
+        ["Nigeria", "Wheat", None, "WRA", "Something else", "mean", "g/day", 5, "Other"]
+    )
     ignored = wb.create_sheet("Sheet1")
     ignored.append(["Value", "Data need"])
     ignored.append([1, "any"])
@@ -62,7 +97,9 @@ def paths(tmp_path: pathlib.Path) -> dict:
     extracts.mkdir()
     return {
         "workbooks": {
-            "gf_long.csv": write_gf_workbook(workbook_dir / "Nutrition PST Background Data.xlsx"),
+            "gf_long.csv": write_gf_workbook(
+                workbook_dir / "Nutrition PST Background Data.xlsx"
+            ),
             "lit_long.csv": write_lit_workbook(workbook_dir / "LSFF_model_inputs.xlsx"),
         },
         "extracts": extracts,
@@ -72,14 +109,68 @@ def paths(tmp_path: pathlib.Path) -> dict:
 
 def test_gf_extract_rows(paths: dict) -> None:
     df = gf.extract(paths["workbooks"]["gf_long.csv"])
-    columns = ["source_sheet", "source_cell", "vehicle", "stratum_type", "stratum", "metric", "year", "value"]
+    columns = [
+        "source_sheet",
+        "source_cell",
+        "vehicle",
+        "stratum_type",
+        "stratum",
+        "metric",
+        "year",
+        "value",
+    ]
     expected = pd.DataFrame(
         [
-            ["Burden x Vehicle Matrix", "C3", "Wheat", "national", "National", "consolidation", "current", 0.5],
-            ["Burden x Vehicle Matrix", "E3", None, "national", "National", "burden:iron", "current", 1000],
-            ["Nigeria (stratified)", "B5", "Wheat", "wealth_quintile", "Lowest", "coverage", "current", 0.2],
-            ["Nigeria (stratified)", "B6", "Wheat", "wealth_quintile", "Highest", "coverage", "current", None],
-            ["Coverage Over Time", "C2", "Wheat", "national", "National", "compliance", "2035", 0.9],
+            [
+                "Burden x Vehicle Matrix",
+                "C3",
+                "Wheat",
+                "national",
+                "National",
+                "consolidation",
+                "current",
+                0.5,
+            ],
+            [
+                "Burden x Vehicle Matrix",
+                "E3",
+                None,
+                "national",
+                "National",
+                "burden:iron",
+                "current",
+                1000,
+            ],
+            [
+                "Nigeria (stratified)",
+                "B5",
+                "Wheat",
+                "wealth_quintile",
+                "Lowest",
+                "coverage",
+                "current",
+                0.2,
+            ],
+            [
+                "Nigeria (stratified)",
+                "B6",
+                "Wheat",
+                "wealth_quintile",
+                "Highest",
+                "coverage",
+                "current",
+                None,
+            ],
+            [
+                "Coverage Over Time",
+                "C2",
+                "Wheat",
+                "national",
+                "National",
+                "compliance",
+                "2035",
+                0.9,
+            ],
         ],
         columns=columns,
     )
@@ -110,7 +201,9 @@ def test_lit_extract_rejects_duplicate_ids(tmp_path: pathlib.Path) -> None:
 def test_snapshots_match_extracts(paths: dict) -> None:
     snapshot.take_snapshots(paths["workbooks"], paths["extracts"], paths["sources"])
     for name, module in [("gf_long.csv", gf), ("lit_long.csv", lit)]:
-        expected = module.extract(paths["workbooks"][name]).to_csv(index=False, lineterminator="\n")
+        expected = module.extract(paths["workbooks"][name]).to_csv(
+            index=False, lineterminator="\n"
+        )
         assert (paths["extracts"] / name).read_text() == expected
     sources = pd.read_csv(paths["sources"], dtype=str)
     assert list(sources.columns) == snapshot.SOURCES_COLUMNS
@@ -121,7 +214,11 @@ def test_snapshots_match_extracts(paths: dict) -> None:
 
 def test_snapshotting_twice_gives_identical_bytes(paths: dict) -> None:
     snapshot.take_snapshots(paths["workbooks"], paths["extracts"], paths["sources"])
-    outputs = [paths["extracts"] / "gf_long.csv", paths["extracts"] / "lit_long.csv", paths["sources"]]
+    outputs = [
+        paths["extracts"] / "gf_long.csv",
+        paths["extracts"] / "lit_long.csv",
+        paths["sources"],
+    ]
     before = {p: p.read_bytes() for p in outputs}
     snapshot.take_snapshots(paths["workbooks"], paths["extracts"], paths["sources"])
     assert {p: p.read_bytes() for p in outputs} == before
@@ -129,11 +226,19 @@ def test_snapshotting_twice_gives_identical_bytes(paths: dict) -> None:
 
 def test_snapshotting_one_workbook_keeps_the_other_row(paths: dict) -> None:
     snapshot.take_snapshots(paths["workbooks"], paths["extracts"], paths["sources"])
-    lit_row = pd.read_csv(paths["sources"], dtype=str).set_index("snapshot").loc["lit_long.csv"]
+    lit_row = (
+        pd.read_csv(paths["sources"], dtype=str).set_index("snapshot").loc["lit_long.csv"]
+    )
     write_gf_workbook(paths["workbooks"]["gf_long.csv"], compliance=0.8)
-    snapshot.take_snapshots({"gf_long.csv": paths["workbooks"]["gf_long.csv"]}, paths["extracts"], paths["sources"])
+    snapshot.take_snapshots(
+        {"gf_long.csv": paths["workbooks"]["gf_long.csv"]},
+        paths["extracts"],
+        paths["sources"],
+    )
     sources = pd.read_csv(paths["sources"], dtype=str).set_index("snapshot")
-    assert sources.loc["gf_long.csv", "sha256"] == snapshot.sha256(paths["workbooks"]["gf_long.csv"])
+    assert sources.loc["gf_long.csv", "sha256"] == snapshot.sha256(
+        paths["workbooks"]["gf_long.csv"]
+    )
     pd.testing.assert_series_equal(sources.loc["lit_long.csv"], lit_row)
 
 
@@ -163,8 +268,10 @@ def test_new_workbooks_skips_a_missing_workbook(paths: dict) -> None:
 
 def test_record_source_replaces_old_columns(tmp_path: pathlib.Path, paths: dict) -> None:
     sources = tmp_path / "sources.csv"
-    sources.write_text("snapshot,source_file,source_modified,sha256,extracted_on\n"
-                       "gf_long.csv,old.xlsx,2026-01-01 00:00,abc,2026-01-02\n")
+    sources.write_text(
+        "snapshot,source_file,source_modified,sha256,extracted_on\n"
+        "gf_long.csv,old.xlsx,2026-01-01 00:00,abc,2026-01-02\n"
+    )
     snapshot.record_source(sources, "gf_long.csv", paths["workbooks"]["gf_long.csv"])
     header, row = sources.read_text().splitlines()
     assert header == ",".join(snapshot.SOURCES_COLUMNS)

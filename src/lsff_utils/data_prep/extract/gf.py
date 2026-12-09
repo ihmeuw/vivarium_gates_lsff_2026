@@ -32,7 +32,12 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from lsff_utils.data_prep.extract.vocabulary import QUINTILE_LABELS, VEHICLES, norm
 
-VEHICLE_METRICS = {"cons": "consolidation", "cov": "coverage", "g/cap": "g_per_capita", "compl": "compliance"}
+VEHICLE_METRICS = {
+    "cons": "consolidation",
+    "cov": "coverage",
+    "g/cap": "g_per_capita",
+    "compl": "compliance",
+}
 """GF's vehicle column sub-headers to our metric names."""
 
 
@@ -53,7 +58,9 @@ def as_number(value: Any) -> int | float | None:
 
 def header_row(ws: Worksheet) -> int:
     """The row of a sheet whose first cell is 'Country' or 'Stratum'."""
-    return next(r for r in range(1, 30) if norm(ws.cell(r, 1).value) in ("country", "stratum"))
+    return next(
+        r for r in range(1, 30) if norm(ws.cell(r, 1).value) in ("country", "stratum")
+    )
 
 
 def column_metrics(ws: Worksheet, sub_row: int) -> dict[int, tuple[str | None, str]]:
@@ -89,9 +96,20 @@ def extract_matrix(wb: Workbook, rows: list[dict], skipped: list[str]) -> None:
             if is_formula(cell.value):
                 skipped.append(cell.coordinate)
                 continue
-            rows.append(dict(source_sheet=ws.title, source_cell=cell.coordinate, country=country,
-                             vehicle=vehicle, stratum_type="national", stratum="National", metric=metric,
-                             year="current", value=as_number(cell.value), raw=cell.value))
+            rows.append(
+                dict(
+                    source_sheet=ws.title,
+                    source_cell=cell.coordinate,
+                    country=country,
+                    vehicle=vehicle,
+                    stratum_type="national",
+                    stratum="National",
+                    metric=metric,
+                    year="current",
+                    value=as_number(cell.value),
+                    raw=cell.value,
+                )
+            )
 
 
 def extract_stratified(wb: Workbook, rows: list[dict], skipped: list[str]) -> None:
@@ -112,7 +130,11 @@ def extract_stratified(wb: Workbook, rows: list[dict], skipped: list[str]) -> No
                 stratum_type = slug(label)
                 continue
             if norm(label) == "national":  # links to the cover sheet; read there instead
-                skipped.extend(ws.cell(r, c).coordinate for c in metrics if is_formula(ws.cell(r, c).value))
+                skipped.extend(
+                    ws.cell(r, c).coordinate
+                    for c in metrics
+                    if is_formula(ws.cell(r, c).value)
+                )
                 continue
             stratum = label
             if stratum_type == "wealth_quintile":
@@ -124,9 +146,20 @@ def extract_stratified(wb: Workbook, rows: list[dict], skipped: list[str]) -> No
                 if is_formula(cell.value):
                     skipped.append(f"{ws.title}!{cell.coordinate}")
                     continue
-                rows.append(dict(source_sheet=ws.title, source_cell=cell.coordinate, country=country,
-                                 vehicle=vehicle, stratum_type=stratum_type, stratum=stratum, metric=metric,
-                                 year="current", value=as_number(cell.value), raw=cell.value))
+                rows.append(
+                    dict(
+                        source_sheet=ws.title,
+                        source_cell=cell.coordinate,
+                        country=country,
+                        vehicle=vehicle,
+                        stratum_type=stratum_type,
+                        stratum=stratum,
+                        metric=metric,
+                        year="current",
+                        value=as_number(cell.value),
+                        raw=cell.value,
+                    )
+                )
 
 
 def extract_coverage_over_time(wb: Workbook, rows: list[dict], skipped: list[str]) -> None:
@@ -146,14 +179,27 @@ def extract_coverage_over_time(wb: Workbook, rows: list[dict], skipped: list[str
             continue
         for col, (year, metric) in columns.items():
             cell = ws.cell(r, col)
-            if cell.value is None or metric == "effective_coverage":  # computed by GF, not data
+            if (
+                cell.value is None or metric == "effective_coverage"
+            ):  # computed by GF, not data
                 continue
             if is_formula(cell.value):
                 skipped.append(f"{ws.title}!{cell.coordinate}")
                 continue
-            rows.append(dict(source_sheet=ws.title, source_cell=cell.coordinate, country=country,
-                             vehicle=vehicle, stratum_type="national", stratum="National", metric=metric,
-                             year=year, value=as_number(cell.value), raw=cell.value))
+            rows.append(
+                dict(
+                    source_sheet=ws.title,
+                    source_cell=cell.coordinate,
+                    country=country,
+                    vehicle=vehicle,
+                    stratum_type="national",
+                    stratum="National",
+                    metric=metric,
+                    year=year,
+                    value=as_number(cell.value),
+                    raw=cell.value,
+                )
+            )
 
 
 def extract(workbook: str | pathlib.Path) -> pd.DataFrame:
@@ -171,9 +217,14 @@ def extract(workbook: str | pathlib.Path) -> pd.DataFrame:
     dupes = df[df.duplicated(key, keep=False)]
     for _, group in dupes.groupby(key, dropna=False):
         if group["value"].nunique(dropna=False) > 1:
-            cells = ", ".join(f"{s}!{c}={v}" for s, c, v in zip(group.source_sheet, group.source_cell, group.raw))
+            cells = ", ".join(
+                f"{s}!{c}={v}"
+                for s, c, v in zip(group.source_sheet, group.source_cell, group.raw)
+            )
             logger.warning(f"GF disagrees with itself: {cells}")
 
-    logger.info(f"GF workbook: {len(df)} values ({df.value.notna().sum()} numeric); "
-                f"skipped {len(skipped)} formula cells")
+    logger.info(
+        f"GF workbook: {len(df)} values ({df.value.notna().sum()} numeric); "
+        f"skipped {len(skipped)} formula cells"
+    )
     return df

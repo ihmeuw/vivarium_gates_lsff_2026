@@ -55,23 +55,39 @@ def saved_date(workbook: pathlib.Path) -> datetime.datetime:
     return modified or datetime.datetime.fromtimestamp(workbook.stat().st_mtime)
 
 
-def record_source(sources: str | pathlib.Path, snapshot: str | pathlib.Path, workbook: str | pathlib.Path) -> None:
+def record_source(
+    sources: str | pathlib.Path, snapshot: str | pathlib.Path, workbook: str | pathlib.Path
+) -> None:
     """Replace the row of sources.csv for a snapshot with the workbook it came from."""
     sources, workbook = pathlib.Path(sources), pathlib.Path(workbook)
     name = pathlib.Path(snapshot).name
-    table = (pd.read_csv(sources, dtype=str, keep_default_na=False) if sources.exists()
-             else pd.DataFrame(columns=SOURCES_COLUMNS))
-    row = {"snapshot": name, "source_file": workbook.name,
-           "source_modified": saved_date(workbook).strftime("%Y-%m-%d %H:%M"), "sha256": sha256(workbook)}
+    table = (
+        pd.read_csv(sources, dtype=str, keep_default_na=False)
+        if sources.exists()
+        else pd.DataFrame(columns=SOURCES_COLUMNS)
+    )
+    row = {
+        "snapshot": name,
+        "source_file": workbook.name,
+        "source_modified": saved_date(workbook).strftime("%Y-%m-%d %H:%M"),
+        "sha256": sha256(workbook),
+    }
     table = pd.concat([table[table.snapshot != name], pd.DataFrame([row])])
-    table.sort_values("snapshot")[SOURCES_COLUMNS].to_csv(sources, index=False, lineterminator="\n")
+    table.sort_values("snapshot")[SOURCES_COLUMNS].to_csv(
+        sources, index=False, lineterminator="\n"
+    )
 
 
 def take_snapshots(
-    workbooks: dict[str, str | pathlib.Path], extracts: str | pathlib.Path, sources: str | pathlib.Path
+    workbooks: dict[str, str | pathlib.Path],
+    extracts: str | pathlib.Path,
+    sources: str | pathlib.Path,
 ) -> None:
     """Extract each workbook into its snapshot in extracts, then record it in sources.csv."""
-    tables = {snapshot: EXTRACTORS[snapshot](pathlib.Path(workbook)) for snapshot, workbook in workbooks.items()}
+    tables = {
+        snapshot: EXTRACTORS[snapshot](pathlib.Path(workbook))
+        for snapshot, workbook in workbooks.items()
+    }
     for snapshot, df in tables.items():
         df.to_csv(pathlib.Path(extracts) / snapshot, index=False, lineterminator="\n")
         record_source(sources, snapshot, workbooks[snapshot])

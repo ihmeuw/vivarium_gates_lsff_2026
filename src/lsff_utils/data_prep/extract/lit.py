@@ -35,8 +35,18 @@ import pandas as pd
 from loguru import logger
 
 from lsff_utils.data_prep.extract.vocabulary import (
-    ALL_SAME, COUNTRIES, CVF, FORTIFICANTS, NEEDS, QUINTILE_LABELS, SCEN, VEHICLES, canonical,
-    need_alias, norm, stable_id,
+    ALL_SAME,
+    COUNTRIES,
+    CVF,
+    FORTIFICANTS,
+    NEEDS,
+    QUINTILE_LABELS,
+    SCEN,
+    VEHICLES,
+    canonical,
+    need_alias,
+    norm,
+    stable_id,
 )
 
 IGNORE_SHEETS = {"sheet1"}  # Sheet1 is a copy of our own Vehicle Extraction tab
@@ -69,13 +79,24 @@ COLUMN_SYNONYMS = {
 }
 
 POINT_NAMES = {
-    "percentage": "percentage", "mean": "mean", "standard deviation": "standard deviation",
-    "sd": "standard deviation", "concentration": "concentration", "mean difference": "Mean difference",
+    "percentage": "percentage",
+    "mean": "mean",
+    "standard deviation": "standard deviation",
+    "sd": "standard deviation",
+    "concentration": "concentration",
+    "mean difference": "Mean difference",
 }
 
 USE_IN_MODEL = {
-    "yes": "yes", "y": "yes", "true": "yes", "1": "yes", "x": "yes",
-    "no": "no", "n": "no", "false": "no", "0": "no",
+    "yes": "yes",
+    "y": "yes",
+    "true": "yes",
+    "1": "yes",
+    "x": "yes",
+    "no": "no",
+    "n": "no",
+    "false": "no",
+    "0": "no",
 }
 
 # population label -> (age group, sex)
@@ -90,13 +111,28 @@ POPULATIONS = {
 }
 
 # Sex column label -> our sex
-SEXES = {"female": "Female", "male": "Male", "total": "Total", "all": "Total", "all (assumed same)": ALL_SAME}
+SEXES = {
+    "female": "Female",
+    "male": "Male",
+    "total": "Total",
+    "all": "Total",
+    "all (assumed same)": ALL_SAME,
+}
 
 
 def find_columns(ws):
     """Our column name -> column number, from a sheet's header row."""
-    headers = {norm(ws.cell(1, c).value): c for c in range(1, ws.max_column + 1) if ws.cell(1, c).value}
-    return {ours: headers[s] for ours, syns in COLUMN_SYNONYMS.items() for s in syns if s in headers}
+    headers = {
+        norm(ws.cell(1, c).value): c
+        for c in range(1, ws.max_column + 1)
+        if ws.cell(1, c).value
+    }
+    return {
+        ours: headers[s]
+        for ours, syns in COLUMN_SYNONYMS.items()
+        for s in syns
+        if s in headers
+    }
 
 
 def convert_units(value, units):
@@ -108,12 +144,20 @@ def convert_units(value, units):
     """
     u = norm(units)
     if u == "%":
-        issue = "percentage below 1 on a 0-100 scale; check it isn't already a fraction" if 0 < value < 1 else ""
+        issue = (
+            "percentage below 1 on a 0-100 scale; check it isn't already a fraction"
+            if 0 < value < 1
+            else ""
+        )
         return float(f"{value / 100:.12g}"), "%", issue
     if u == "ppm":
         return value, "mcg/g", ""
     if u == "g/dl":
-        return float(f"{value * 10:.12g}"), "g/L", "converted from g/dL; check the source really is g/dL"
+        return (
+            float(f"{value * 10:.12g}"),
+            "g/L",
+            "converted from g/dL; check the source really is g/dL",
+        )
     return value, units, ""
 
 
@@ -136,7 +180,11 @@ def normalise(sheet_name, r, raw):
     issues = []
     rec = {"source_sheet": sheet_name, "source_row": r}
 
-    for field, mapping in [("country", COUNTRIES), ("vehicle", VEHICLES), ("fortificant", FORTIFICANTS)]:
+    for field, mapping in [
+        ("country", COUNTRIES),
+        ("vehicle", VEHICLES),
+        ("fortificant", FORTIFICANTS),
+    ]:
         value, text = canonical(mapping, raw.get(field))
         rec[field] = value or (text or None)
         if raw.get(field) is not None and value is None and field == "country":
@@ -148,7 +196,9 @@ def normalise(sheet_name, r, raw):
     population = norm(raw.get("population"))
     age_group, sex = POPULATIONS.get(population, (None, None))
     if population and population not in POPULATIONS:
-        issues.append(f"unknown population '{raw.get('population')}' (known: {', '.join(POPULATIONS)})")
+        issues.append(
+            f"unknown population '{raw.get('population')}' (known: {', '.join(POPULATIONS)})"
+        )
     rec["population"] = raw.get("population")
 
     alias = need_alias(raw.get("data_need"))
@@ -183,8 +233,12 @@ def normalise(sheet_name, r, raw):
 
     scenario = raw.get("scenario")
     rec["scenario"] = scenario
-    if alias and alias.startswith("intervention") and norm(scenario) not in ("", "intervention") and \
-            not norm(scenario).startswith("intervention"):
+    if (
+        alias
+        and alias.startswith("intervention")
+        and norm(scenario) not in ("", "intervention")
+        and not norm(scenario).startswith("intervention")
+    ):
         issues.append(f"scenario '{scenario}' is not an intervention scenario")
 
     point = POINT_NAMES.get(norm(raw.get("data_point_name")))
@@ -192,7 +246,9 @@ def normalise(sheet_name, r, raw):
 
     value = raw.get("value")
     rec["raw_value"], rec["raw_units"] = value, raw.get("units")
-    if isinstance(value, (int, float)) and not (isinstance(value, float) and math.isnan(value)):
+    if isinstance(value, (int, float)) and not (
+        isinstance(value, float) and math.isnan(value)
+    ):
         rec["value"], rec["units"], unit_issue = convert_units(float(value), raw.get("units"))
         if unit_issue:
             issues.append(unit_issue)
@@ -201,8 +257,18 @@ def normalise(sheet_name, r, raw):
         if value is not None:
             issues.append(f"non-numeric value '{value}'")
 
-    for field in ["ci", "se", "year", "data_source", "data_source_title", "url", "gf_input",
-                  "limitations", "notes", "term"]:
+    for field in [
+        "ci",
+        "se",
+        "year",
+        "data_source",
+        "data_source_title",
+        "url",
+        "gf_input",
+        "limitations",
+        "notes",
+        "term",
+    ]:
         rec[field] = raw.get(field)
 
     use = raw.get("use_in_model")
@@ -212,10 +278,23 @@ def normalise(sheet_name, r, raw):
 
     explicit = " ".join(str(raw.get("id") or "").split())
     rec["_explicit_id"] = bool(explicit)
-    rec["lit_id"] = (explicit if explicit.startswith("lit:") else f"lit:{explicit}") if explicit else stable_id(
-        "lit", rec["country"], rec["vehicle"], rec["fortificant"], rec["scenario"], rec["quintile"],
-        rec["population"], *([sex_text] if sex_text else []), rec["need"] or rec["data_need"], rec["data_point_name"], rec["data_source"],
-        rec["term"],
+    rec["lit_id"] = (
+        (explicit if explicit.startswith("lit:") else f"lit:{explicit}")
+        if explicit
+        else stable_id(
+            "lit",
+            rec["country"],
+            rec["vehicle"],
+            rec["fortificant"],
+            rec["scenario"],
+            rec["quintile"],
+            rec["population"],
+            *([sex_text] if sex_text else []),
+            rec["need"] or rec["data_need"],
+            rec["data_point_name"],
+            rec["data_source"],
+            rec["term"],
+        )
     )
     if rec["value"] is None:
         rec["status"] = "no_value"
@@ -247,17 +326,41 @@ def extract(workbook: str | pathlib.Path) -> pd.DataFrame:
     explicit = df[df.pop("_explicit_id")]
     if explicit.lit_id.duplicated().any():
         dups = explicit[explicit.lit_id.duplicated(keep=False)]
-        raise ValueError("Duplicate IDs in the literature workbook: " + "; ".join(
-            f"{r.lit_id} ({r.source_sheet} row {r.source_row})" for r in dups.itertuples()))
+        raise ValueError(
+            "Duplicate IDs in the literature workbook: "
+            + "; ".join(
+                f"{r.lit_id} ({r.source_sheet} row {r.source_row})" for r in dups.itertuples()
+            )
+        )
     # Identical keys (e.g. two 'Assumption' rows) would share an ID; make them unique
     dup = df.groupby("lit_id").cumcount()
     df.loc[dup > 0, "lit_id"] = df.loc[dup > 0, "lit_id"] + "-" + dup[dup > 0].astype(str)
 
-    first = ["lit_id", "status", "issues", "table", "need", "country", "vehicle", "fortificant",
-             "scenario", "quintile", "sex", "population", "data_point_name", "value", "units", "use_in_model"]
+    first = [
+        "lit_id",
+        "status",
+        "issues",
+        "table",
+        "need",
+        "country",
+        "vehicle",
+        "fortificant",
+        "scenario",
+        "quintile",
+        "sex",
+        "population",
+        "data_point_name",
+        "value",
+        "units",
+        "use_in_model",
+    ]
     df = df[first + [c for c in df.columns if c not in first]]
-    logger.info(f"Literature workbook: {len(df)} rows; "
-                + ", ".join(f"{k}: {v}" for k, v in df.status.value_counts().items()))
+    logger.info(
+        f"Literature workbook: {len(df)} rows; "
+        + ", ".join(f"{k}: {v}" for k, v in df.status.value_counts().items())
+    )
     for _, row in df[df.status == "needs_attention"].iterrows():
-        logger.warning(f"needs attention: {row.source_sheet} row {row.source_row}: {row.issues}")
+        logger.warning(
+            f"needs attention: {row.source_sheet} row {row.source_row}: {row.issues}"
+        )
     return df

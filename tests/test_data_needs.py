@@ -18,7 +18,15 @@ try:
     import build_extraction
     import data_needs
     from build_extraction import Workbook
-    from lsff_utils.data_prep.extract.vocabulary import ALL_SAME, CV, CVF, QUINTILES, SCEN, VEH
+
+    from lsff_utils.data_prep.extract.vocabulary import (
+        ALL_SAME,
+        CV,
+        CVF,
+        QUINTILES,
+        SCEN,
+        VEH,
+    )
 finally:
     sys.path.remove(str(INTEGRATION_DIR))
 

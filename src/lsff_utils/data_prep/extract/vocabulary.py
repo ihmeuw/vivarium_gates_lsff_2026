@@ -18,13 +18,22 @@ NEEDS = {
     "amount": (CV, "Vehicle consumption by WRA -- amount"),
     "u5_any": (CV, "Vehicle consumption by U5 children -- any"),
     "u5_amount": (CV, "Vehicle consumption by U5 children -- amount"),
-    "fortifiability": (CV, 'Vehicle "fortifiability" (essentially amount industrially produced)'),
+    "fortifiability": (
+        CV,
+        'Vehicle "fortifiability" (essentially amount industrially produced)',
+    ),
     "baseline_any": (CVF, "Vehicle fortification at baseline -- any"),
-    "baseline_concentration": (CVF, "Vehicle fortification at baseline -- amount among fortified"),
+    "baseline_concentration": (
+        CVF,
+        "Vehicle fortification at baseline -- amount among fortified",
+    ),
     "baseline_effectiveness": (CVF, "Baseline effective % of fortified"),
     "intervention_coverage": (SCEN, "Intervention coverage % of fortifiable"),
     "intervention_effectiveness": (SCEN, "Intervention effective % of fortified"),
-    "intervention_concentration": (SCEN, "Vehicle fortification in intervention -- amount among fortified"),
+    "intervention_concentration": (
+        SCEN,
+        "Vehicle fortification in intervention -- amount among fortified",
+    ),
     "hb_effect": (VEH, "Iron fortification/consumption effect on hemoglobin"),
     "bw_effect": (VEH, "Iron fortification/consumption effect on birthweight"),
 }
@@ -44,18 +53,38 @@ TYPO_FIXES = {
 COUNTRIES = {"nigeria": "Nigeria", "ethiopia": "Ethiopia", "india": "India"}
 """Normalised country label to our spelling."""
 VEHICLES = {
-    "wheat": "Wheat", "wheat flour": "Wheat", "rice": "Rice", "salt": "Salt", "salt (dfs)": "Salt",
-    "salt/dfs": "Salt", "bouillon": "Bouillon", "edible oil": "Oil", "oil": "Oil",
-    "maize flour": "Maize", "maize": "Maize",
+    "wheat": "Wheat",
+    "wheat flour": "Wheat",
+    "rice": "Rice",
+    "salt": "Salt",
+    "salt (dfs)": "Salt",
+    "salt/dfs": "Salt",
+    "bouillon": "Bouillon",
+    "edible oil": "Oil",
+    "oil": "Oil",
+    "maize flour": "Maize",
+    "maize": "Maize",
 }
 """Normalised vehicle label to our spelling."""
 FORTIFICANTS = {"iron": "Iron", "folate": "Folate", "folic acid": "Folate", "fa": "Folate"}
 """Normalised fortificant label to our spelling."""
 QUINTILE_LABELS = {
-    "lowest": "Lowest", "poorest": "Lowest", "second": "Second", "2nd": "Second",
-    "middle": "Middle", "third": "Middle", "3rd": "Middle", "fourth": "Fourth", "4th": "Fourth",
-    "highest": "Highest", "wealthiest": "Highest", "richest": "Highest",
-    "total": "Total", "all": "Total", "national": "Total", "all (assumed same)": ALL_SAME,
+    "lowest": "Lowest",
+    "poorest": "Lowest",
+    "second": "Second",
+    "2nd": "Second",
+    "middle": "Middle",
+    "third": "Middle",
+    "3rd": "Middle",
+    "fourth": "Fourth",
+    "4th": "Fourth",
+    "highest": "Highest",
+    "wealthiest": "Highest",
+    "richest": "Highest",
+    "total": "Total",
+    "all": "Total",
+    "national": "Total",
+    "all (assumed same)": ALL_SAME,
 }
 """Normalised wealth quintile label to our spelling."""
 
