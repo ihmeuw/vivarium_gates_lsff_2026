@@ -90,7 +90,7 @@ def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
     assert len(mean) == 4
 
 
-def test_identity_value_in_the_spec_unit_loads(inputs_dir):
+def test_identity_value_in_the_kind_unit_loads(inputs_dir):
     hb = load(inputs_dir)[("nigeria", "wheat")]["wheat_hb_effect"]
     assert hb.parameters["value"]["value"].tolist() == [2.08]
     assert hb.units == {"value": "g/L"}

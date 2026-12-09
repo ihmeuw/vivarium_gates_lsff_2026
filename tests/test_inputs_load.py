@@ -1,7 +1,7 @@
 import pytest
 
-from lsff_utils.data_prep.inputs import SPEC, Arm, get_configured_arms
-from lsff_utils.data_prep.inputs.spec import expand_spec
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, get_configured_arms
+from lsff_utils.data_prep.inputs.spec import expand_kinds
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
 from tests.conftest import NIGERIA_WHEAT, edit, load, use_sample_strategies
 
@@ -70,8 +70,8 @@ def test_empty_file_has_no_data_needs(inputs_dir):
     assert ("nigeria", "wheat") in load(inputs_dir)
 
 
-def test_real_spec_is_well_formed():
-    names = {need.name for need in SPEC}
+def test_real_kinds_are_well_formed():
+    names = {need.name for need in DATA_NEED_KINDS}
     assert {
         "consumption",
         "u5_consumption",
@@ -85,22 +85,22 @@ def test_real_spec_is_well_formed():
         "{vehicle}_hb_effect",
         "bw_effect",
     } <= names
-    for need in SPEC:
+    for need in DATA_NEED_KINDS:
         assert need.level in ("arm", "location", "global")
         assert set(need.values.values()) <= UNITS, need.name
         assert need.varies_by_scenario == ("_intervention_" in need.name), need.name
 
 
-def test_real_spec_expands_for_every_configured_arm():
+def test_real_kinds_expand_for_every_configured_arm():
     arms = [arm for arm in get_configured_arms() if arm.run_through != "none"]
-    expanded = expand_spec(SPEC, arms)
+    expanded = expand_kinds(DATA_NEED_KINDS, arms)
     for arm in arms:
         assert "consumption" in expanded[f"{arm.location}/{arm.vehicle}.yaml"]
 
 
-def test_expand_spec_names_files_and_needs():
-    expanded = expand_spec(
-        SPEC, [Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))]
+def test_expand_kinds_names_files_and_needs():
+    expanded = expand_kinds(
+        DATA_NEED_KINDS, [Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))]
     )
     assert "iron_baseline_concentration" in expanded["nigeria/wheat.yaml"]
     assert "folate_intervention_coverage" in expanded["nigeria/wheat.yaml"]

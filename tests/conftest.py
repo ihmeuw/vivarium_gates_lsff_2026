@@ -8,7 +8,7 @@ from lsff_utils import data_prep
 from lsff_utils.data_prep import compute_strategies  # noqa: F401 (the patch replaces it)
 from lsff_utils.data_prep.inputs import (
     Arm,
-    DataNeedSpec,
+    DataNeedKind,
     InputError,
     load_inputs,
     loader,
@@ -32,25 +32,25 @@ def _is_iron_arm(arm):
     return "iron" in arm.fortificants
 
 
-TEST_SPEC = [
-    DataNeedSpec(
+TEST_KINDS = [
+    DataNeedKind(
         name="consumption",
         values={"share": "proportion", "mean": "g/day", "sd": "g/day"},
     ),
-    DataNeedSpec(
+    DataNeedKind(
         name="u5_consumption",
         values={"mean": "g/day", "sd": "g/day"},
         required=_is_nigeria_arm,
     ),
-    DataNeedSpec(name="fortifiability", values={"value": "proportion"}),
-    DataNeedSpec(name="{fortificant}_baseline_concentration", values={"value": "mcg/g"}),
-    DataNeedSpec(
+    DataNeedKind(name="fortifiability", values={"value": "proportion"}),
+    DataNeedKind(name="{fortificant}_baseline_concentration", values={"value": "mcg/g"}),
+    DataNeedKind(
         name="{fortificant}_intervention_coverage",
         values={"value": "proportion"},
         varies_by_scenario=True,
         required=_is_no_arm,
     ),
-    DataNeedSpec(
+    DataNeedKind(
         name="{vehicle}_hb_effect",
         level="global",
         values={"value": "g/L"},
@@ -76,7 +76,7 @@ def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
     """Load inputs_dir with the test spec, the sample strategies and these arms."""
     with (
         mock.patch.object(loader, "get_configured_arms", return_value=list(arms)),
-        mock.patch.object(spec, "SPEC", TEST_SPEC),
+        mock.patch.object(spec, "DATA_NEED_KINDS", TEST_KINDS),
         use_sample_strategies(),
     ):
         return load_inputs(inputs_dir)

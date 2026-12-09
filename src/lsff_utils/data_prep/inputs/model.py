@@ -8,7 +8,7 @@ from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep.inputs import spec
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
-from lsff_utils.data_prep.inputs.spec import Arm, DataNeedSpec
+from lsff_utils.data_prep.inputs.spec import Arm, DataNeedKind
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
@@ -44,8 +44,8 @@ class DataNeed:
 
     name: str
     """The data need's top-level key, such as `consumption`."""
-    need_spec: DataNeedSpec
-    """The spec entry the data need's name comes from."""
+    kind: DataNeedKind
+    """The kind of data need this is an example of."""
     fields: Mapping[Any, Any]
     """The data need's fields as loaded, such as `reason` and `parameters`."""
     sources: dict[str, Source]
@@ -208,7 +208,7 @@ def _check_named_values(source: Source, display_path: str) -> list[Problem]:
 def _parse_need(
     display_path: str,
     name: str,
-    need_spec: DataNeedSpec,
+    need_kind: DataNeedKind,
     body: Any,
     line: int,
     registry: StrategyRegistry,
@@ -233,13 +233,13 @@ def _parse_need(
         )
         for source_name, source_body in raw_sources.items()
     }
-    return DataNeed(name, need_spec, body, sources, display_path, line), []
+    return DataNeed(name, need_kind, body, sources, display_path, line), []
 
 
 def parse_file(
     display_path: str,
     contents: Any,
-    expected: dict[str, DataNeedSpec],
+    expected: dict[str, DataNeedKind],
     belongs_in: dict[str, str],
     registry: StrategyRegistry,
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
@@ -289,15 +289,15 @@ def _check_required_needs(
     """
     missing: defaultdict[tuple[str, str], list[Arm]] = defaultdict(list)
     for arm in arms:
-        for need_spec in spec.SPEC:
-            if not need_spec.required(arm):
+        for need_kind in spec.DATA_NEED_KINDS:
+            if not need_kind.required(arm):
                 continue
-            display_path = spec.get_file_for_level(need_spec.level, arm)
+            display_path = spec.get_file_for_level(need_kind.level, arm)
             contents = contents_by_path[display_path]
             if contents is not None and not isinstance(contents, Mapping):
                 continue  # parse_file already reports that the file is not a mapping
             written = {str(key) for key in contents or {}}
-            for name in spec.get_names_for_arm(need_spec, arm):
+            for name in spec.get_names_for_arm(need_kind, arm):
                 if name not in written:
                     missing[(display_path, name)].append(arm)
     return [
@@ -344,12 +344,12 @@ def parse_files(
         With every problem found: unknown or misplaced data needs, bad fields, unknown
         compute strategies, and data needs that an arm requires but its file lacks.
     """
-    expected_by_file = spec.expand_spec(spec.SPEC, arms)
+    expected_by_file = spec.expand_kinds(spec.DATA_NEED_KINDS, arms)
     level_for_name = {
-        name: need_spec.level
-        for need_spec in spec.SPEC
+        name: need_kind.level
+        for need_kind in spec.DATA_NEED_KINDS
         for arm in arms
-        for name in spec.get_names_for_arm(need_spec, arm)
+        for name in spec.get_names_for_arm(need_kind, arm)
     }
     parsed = {}
     problems = []

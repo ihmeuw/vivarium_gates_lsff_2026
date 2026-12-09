@@ -246,10 +246,7 @@ class _NeedResolver:
         if not self._check_unit(unit, parameter, strategy, source_name, what, fields_line):
             return None
 
-        if (
-            "scenario" in _get_dimensions(table)
-            and not self.need.need_spec.varies_by_scenario
-        ):
+        if "scenario" in _get_dimensions(table) and not self.need.kind.varies_by_scenario:
             self.add_problem(line, f"'{self.need.name}' does not vary by scenario")
             return None
         return table, unit
@@ -268,7 +265,7 @@ class _NeedResolver:
             self.add_problem(line, f"source '{source_name}': unknown unit '{unit}'")
             return False
         if strategy.name == strategies.IDENTITY:
-            target = self.need.need_spec.values.get(parameter)
+            target = self.need.kind.values.get(parameter)
             if target is not None and unit != target:
                 self.add_problem(
                     line,
@@ -302,7 +299,7 @@ def resolve_need(
     strategy = registry.get_strategy(strategy_name)
 
     if strategy.name == strategies.IDENTITY:
-        value_names = sorted(need.need_spec.values)
+        value_names = sorted(need.kind.values)
         if sorted(need.parameters) != value_names:
             resolver.add_problem(
                 parameters_line,

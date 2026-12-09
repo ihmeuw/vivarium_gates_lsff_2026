@@ -38,8 +38,10 @@ def _is_any_arm(arm: Arm) -> bool:
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
-class DataNeedSpec:
-    """The rules for one kind of data need, before any arm fills in its name.
+class DataNeedKind:
+    """A kind of data need, before any arm fills in its name.
+
+    Each data need in an inputs file is an example of one kind, and follows its rules.
 
     For example, `{fortificant}_baseline_coverage` is held in each arm file, has one
     `value` in `proportion` that does not vary by scenario, and every arm requires it. For
@@ -69,42 +71,42 @@ def _is_iron_arm(arm: Arm) -> bool:
     return "iron" in arm.fortificants
 
 
-SPEC: list[DataNeedSpec] = [
-    DataNeedSpec(
+DATA_NEED_KINDS: list[DataNeedKind] = [
+    DataNeedKind(
         name="consumption",
         values={"share": "proportion", "mean": "g/day", "sd": "g/day"},
     ),
-    DataNeedSpec(
+    DataNeedKind(
         name="u5_consumption",
         values={"mean": "g/day", "sd": "g/day"},
         required=_is_nigeria_arm,
     ),
-    DataNeedSpec(name="fortifiability", values={"value": "proportion"}),
-    DataNeedSpec(name="{fortificant}_baseline_coverage", values={"value": "proportion"}),
-    DataNeedSpec(name="{fortificant}_baseline_effectiveness", values={"value": "proportion"}),
-    DataNeedSpec(name="{fortificant}_baseline_concentration", values={"value": "mcg/g"}),
-    DataNeedSpec(
+    DataNeedKind(name="fortifiability", values={"value": "proportion"}),
+    DataNeedKind(name="{fortificant}_baseline_coverage", values={"value": "proportion"}),
+    DataNeedKind(name="{fortificant}_baseline_effectiveness", values={"value": "proportion"}),
+    DataNeedKind(name="{fortificant}_baseline_concentration", values={"value": "mcg/g"}),
+    DataNeedKind(
         name="{fortificant}_intervention_coverage",
         values={"value": "proportion"},
         varies_by_scenario=True,
     ),
-    DataNeedSpec(
+    DataNeedKind(
         name="{fortificant}_intervention_effectiveness",
         values={"value": "proportion"},
         varies_by_scenario=True,
     ),
-    DataNeedSpec(
+    DataNeedKind(
         name="{fortificant}_intervention_concentration",
         values={"value": "mcg/g"},
         varies_by_scenario=True,
     ),
-    DataNeedSpec(
+    DataNeedKind(
         name="{vehicle}_hb_effect",
         level="global",
         values={"value": "g/L"},
         required=_is_iron_arm,
     ),
-    DataNeedSpec(
+    DataNeedKind(
         name="bw_effect",
         level="global",
         values={"value": "g/(mg/person-day)"},
@@ -132,27 +134,27 @@ def get_file_for_level(level: str, arm: Arm) -> str:
     return GLOBAL_FILE
 
 
-def get_names_for_arm(need_spec: DataNeedSpec, arm: Arm) -> list[str]:
-    """The concrete data need names a spec entry gives for one arm."""
-    fortificants = arm.fortificants if "{fortificant}" in need_spec.name else ("",)
-    vehicles = (arm.vehicle,) if "{vehicle}" in need_spec.name else ("",)
+def get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
+    """The concrete data need names a kind gives for one arm."""
+    fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
+    vehicles = (arm.vehicle,) if "{vehicle}" in need_kind.name else ("",)
     return [
-        need_spec.name.replace("{fortificant}", fortificant).replace("{vehicle}", vehicle)
+        need_kind.name.replace("{fortificant}", fortificant).replace("{vehicle}", vehicle)
         for fortificant, vehicle in itertools.product(fortificants, vehicles)
     ]
 
 
-def expand_spec(
-    spec: Sequence[DataNeedSpec], arms: Sequence[Arm]
-) -> dict[str, dict[str, DataNeedSpec]]:
-    """The data need names each inputs file may hold, and the spec entry of each name."""
-    expanded: dict[str, dict[str, DataNeedSpec]] = {GLOBAL_FILE: {}}
+def expand_kinds(
+    kinds: Sequence[DataNeedKind], arms: Sequence[Arm]
+) -> dict[str, dict[str, DataNeedKind]]:
+    """The data need names each inputs file may hold, and the kind of each name."""
+    expanded: dict[str, dict[str, DataNeedKind]] = {GLOBAL_FILE: {}}
     for arm in arms:
         expanded.setdefault(get_location_file(arm.location), {})
         expanded.setdefault(get_arm_file(arm.location, arm.vehicle), {})
     for arm in arms:
-        for need_spec in spec:
-            file_needs = expanded[get_file_for_level(need_spec.level, arm)]
-            for name in get_names_for_arm(need_spec, arm):
-                file_needs[name] = need_spec
+        for need_kind in kinds:
+            file_needs = expanded[get_file_for_level(need_kind.level, arm)]
+            for name in get_names_for_arm(need_kind, arm):
+                file_needs[name] = need_kind
     return expanded
