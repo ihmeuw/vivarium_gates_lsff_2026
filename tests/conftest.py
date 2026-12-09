@@ -14,10 +14,16 @@ from lsff_utils.data_prep.inputs import (
     loader,
     spec,
 )
+from lsff_utils.data_prep.strategies import Parameter
 from tests import sample_strategies
 
 SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
 NIGERIA_WHEAT = Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))
+
+
+def make_parameters(tables, units):
+    """A Parameter for each table, with the unit of the same name."""
+    return {name: Parameter(table, units[name]) for name, table in tables.items()}
 
 
 def _is_nigeria_arm(arm):
@@ -35,25 +41,25 @@ def _is_iron_arm(arm):
 TEST_KINDS = [
     DataNeedKind(
         name="consumption",
-        values={"share": "proportion", "mean": "g/day", "sd": "g/day"},
+        units={"share": "proportion", "mean": "g/day", "sd": "g/day"},
     ),
     DataNeedKind(
         name="u5_consumption",
-        values={"mean": "g/day", "sd": "g/day"},
+        units={"mean": "g/day", "sd": "g/day"},
         required=_is_nigeria_arm,
     ),
-    DataNeedKind(name="fortifiability", values={"value": "proportion"}),
-    DataNeedKind(name="{fortificant}_baseline_concentration", values={"value": "mcg/g"}),
+    DataNeedKind(name="fortifiability", units={"value": "proportion"}),
+    DataNeedKind(name="{fortificant}_baseline_concentration", units={"value": "mcg/g"}),
     DataNeedKind(
         name="{fortificant}_intervention_coverage",
-        values={"value": "proportion"},
+        units={"value": "proportion"},
         varies_by_scenario=True,
         required=_is_no_arm,
     ),
     DataNeedKind(
         name="{vehicle}_hb_effect",
         level="global",
-        values={"value": "g/L"},
+        units={"value": "g/L"},
         required=_is_iron_arm,
     ),
 ]

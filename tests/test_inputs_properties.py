@@ -114,7 +114,7 @@ def test_values_written_as_yaml_resolve_to_themselves(drawn):
 
         resolved = load(inputs)[("nigeria", "wheat")]["fortifiability"]
 
-    table = resolved.parameters["value"]
+    table = resolved.parameters["value"].table
     if isinstance(value, float):
         assert table["value"].tolist() == [value]
     else:

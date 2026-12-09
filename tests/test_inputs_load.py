@@ -26,13 +26,13 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
 
     consumption = arm["consumption"]
     strategy = SAMPLE_STRATEGIES.get_strategy(consumption.compute_strategy)
-    result = strategy.call(consumption.parameters, consumption.units)
+    result = strategy.call(consumption.parameters)
     assert set(result.value_name) == {"share", "mean", "sd"}
     assert len(result) == 18
 
     concentration = arm["iron_baseline_concentration"]
     strategy = SAMPLE_STRATEGIES.get_strategy(concentration.compute_strategy)
-    result = strategy.call(concentration.parameters, concentration.units)
+    result = strategy.call(concentration.parameters)
     assert result.value.tolist() == [40.0]
 
 
@@ -87,7 +87,7 @@ def test_real_kinds_are_well_formed():
     } <= names
     for need in DATA_NEED_KINDS:
         assert need.level in ("arm", "location", "global")
-        assert set(need.values.values()) <= UNITS, need.name
+        assert set(need.units.values()) <= UNITS, need.name
         assert need.varies_by_scenario == ("_intervention_" in need.name), need.name
 
 

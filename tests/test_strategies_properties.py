@@ -13,6 +13,7 @@ from lsff_utils.data_prep.strategies import (
     StrategyRegistry,
     compute_strategy,
 )
+from tests.conftest import make_parameters
 
 DIMENSIONS = ["wealth_quintile", "sex", "scenario"]
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
@@ -62,7 +63,7 @@ def test_identity_returns_every_input_unchanged(drawn: DrawnTables) -> None:
     """identity returns every parameter's table unchanged, with any dimensions."""
     dimensions, tables = drawn
     units = {name: "ratio" for name in tables}
-    result = StrategyRegistry().get_strategy("identity").call(tables, units)
+    result = StrategyRegistry().get_strategy("identity").call(make_parameters(tables, units))
 
     assert list(result.columns) == [*dimensions, "value_name", "value"]
     assert len(result) == len(next(iter(tables.values()))) * len(tables)
@@ -88,7 +89,7 @@ def consumer_mean(share: float, mean: float) -> dict[str, float]:
 
 def _consumer_mean(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Call consumer_mean."""
-    return Strategy.from_function(consumer_mean).call(tables, CONSUMER_UNITS)
+    return Strategy.from_function(consumer_mean).call(make_parameters(tables, CONSUMER_UNITS))
 
 
 @given(parameter_tables(["share", "mean"], values=positive_values), gen.randoms())

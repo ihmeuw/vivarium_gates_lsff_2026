@@ -27,6 +27,16 @@ class ComputeStrategyError(ValueError):
 
 
 @dataclasses.dataclass(frozen=True)
+class Parameter:
+    """A parameter's values, and the unit they are given in."""
+
+    table: pd.DataFrame
+    """A long table of dimension columns and `value`."""
+    unit: str
+    """The unit the values are given in. `call` converts them to the strategy's unit."""
+
+
+@dataclasses.dataclass(frozen=True)
 class Strategy:
     """A compute strategy and what it expects."""
 
@@ -34,10 +44,9 @@ class Strategy:
     """The function's name, which data needs give in `compute_strategy`."""
     function: StrategyFunction
     """The function that computes the data need's values."""
-    parameters: tuple[str, ...]
-    """The names of the function's parameters. Empty for `identity`, which takes any names."""
     units: dict[str, str]
-    """The unit each parameter is converted to before the call, by parameter name."""
+    """The unit each parameter is converted to before the call, by parameter name, in the
+    function's order. Empty for `identity`, which takes any parameters in their own units."""
     whole_mapping: bool
     """Whether the function is called once with Series, not once per entry with floats."""
 
@@ -46,30 +55,31 @@ class Strategy:
         """A Strategy for a function, with the units and whole_mapping its decorator gave.
 
         Raise ComputeStrategyError if the decorator leaves out a parameter's unit or gives
-        a unit that is not in UNITS.
+        a unit that is not in UNITS. A unit for a name that is not a parameter is dropped.
         """
         name = function.__name__
-        parameters = () if name == IDENTITY else tuple(inspect.signature(function).parameters)
         units = dict(getattr(function, "units", {}))
-        missing = [parameter for parameter in parameters if parameter not in units]
-        if missing:
-            raise ComputeStrategyError(
-                f"compute strategy '{name}' has no unit for parameters {missing}. "
-                "Give one in @compute_strategy(units=...)."
-            )
+        if name != IDENTITY:
+            parameter_names = list(inspect.signature(function).parameters)
+            missing = [parameter for parameter in parameter_names if parameter not in units]
+            if missing:
+                raise ComputeStrategyError(
+                    f"compute strategy '{name}' has no unit for parameters {missing}. "
+                    "Give one in @compute_strategy(units=...)."
+                )
+            units = {parameter: units[parameter] for parameter in parameter_names}
         unknown = {parameter: unit for parameter, unit in units.items() if unit not in UNITS}
         if unknown:
             raise ComputeStrategyError(
                 f"compute strategy '{name}' gives units {unknown} that are not in: "
                 f"{', '.join(sorted(UNITS))}."
             )
-        return cls(
-            name,
-            function,
-            parameters,
-            units,
-            bool(getattr(function, "whole_mapping", False)),
-        )
+        return cls(name, function, units, bool(getattr(function, "whole_mapping", False)))
+
+    @property
+    def parameter_names(self) -> list[str]:
+        """The names of the function's parameters. Empty for `identity`."""
+        return list(self.units)
 
     @property
     def docstring(self) -> str:
@@ -81,24 +91,21 @@ class Strategy:
         """The first line of the function's docstring."""
         return self.docstring.split("\n", 1)[0]
 
-    def call(
-        self, parameters: dict[str, pd.DataFrame], units: dict[str, str]
-    ) -> pd.DataFrame:
-        """Convert the tables to the strategy's units, call it, and return a long table.
+    def call(self, parameters: dict[str, Parameter]) -> pd.DataFrame:
+        """Convert the parameters to the strategy's units, call it, and return a long table.
 
-        The parameters and units must already be validated, as loading the inputs does.
-        identity takes its units as given.
+        The parameters must already be validated, as loading the inputs does. identity takes
+        each parameter in its own unit.
         """
         where = f"compute strategy '{self.name}'"
-        targets = units if self.name == IDENTITY else self.units
         converted = {
-            parameter: _convert(
-                table,
-                units[parameter],
-                targets[parameter],
-                f"{where}: parameter '{parameter}'",
+            name: _convert(
+                parameter.table,
+                parameter.unit,
+                parameter.unit if self.name == IDENTITY else self.units[name],
+                f"{where}: parameter '{name}'",
             )
-            for parameter, table in parameters.items()
+            for name, parameter in parameters.items()
         }
 
         dims, table = _align(converted, where)

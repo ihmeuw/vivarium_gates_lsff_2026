@@ -69,11 +69,12 @@ def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
     consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption"]
     assert consumption.compute_strategy == "consumer_cv"
     assert set(consumption.parameters) == {"share", "mean", "survey_sd"}
-    assert consumption.units == {"share": "%", "mean": "g/day", "survey_sd": "g/day"}
+    units = {name: parameter.unit for name, parameter in consumption.parameters.items()}
+    assert units == {"share": "%", "mean": "g/day", "survey_sd": "g/day"}
 
-    share = as_dict(consumption.parameters["share"], "wealth_quintile")
-    mean = as_dict(consumption.parameters["mean"], "wealth_quintile")
-    survey_sd = as_dict(consumption.parameters["survey_sd"], "wealth_quintile")
+    share = as_dict(consumption.parameters["share"].table, "wealth_quintile")
+    mean = as_dict(consumption.parameters["mean"].table, "wealth_quintile")
+    survey_sd = as_dict(consumption.parameters["survey_sd"].table, "wealth_quintile")
     assert share["1"] == 19.1
     assert mean["1"] == 16.1
     assert survey_sd["total"] == 32.44
@@ -81,16 +82,16 @@ def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
 
 def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
     u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption"]
-    sd = u5.parameters["sd"]
+    sd = u5.parameters["sd"].table
     assert set(sd.columns) == {"sex", "age_group", "value"}
     assert len(sd) == 4
     assert set(sd[sd.sex == "female"].value) == {54.8}
     assert set(sd[sd.sex == "male"].value) == {56.0}
-    mean = u5.parameters["mean"]
+    mean = u5.parameters["mean"].table
     assert len(mean) == 4
 
 
 def test_identity_value_in_the_kind_unit_loads(inputs_dir):
     hb = load(inputs_dir)[("nigeria", "wheat")]["wheat_hb_effect"]
-    assert hb.parameters["value"]["value"].tolist() == [2.08]
-    assert hb.units == {"value": "g/L"}
+    assert hb.parameters["value"].table["value"].tolist() == [2.08]
+    assert hb.parameters["value"].unit == "g/L"

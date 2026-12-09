@@ -13,6 +13,7 @@ from lsff_utils.data_prep.strategies import (
     StrategyRegistry,
     compute_strategy,
 )
+from tests.conftest import make_parameters
 
 QUINTILES = ["1", "2", "3", "4", "5", "total"]
 CONSUMER_UNITS = {"share": "proportion", "mean": "g/day", "sd": "g/day"}
@@ -84,7 +85,9 @@ def consumer_call(
     name: str, parameters: dict[str, pd.DataFrame], units: dict[str, str]
 ) -> pd.DataFrame:
     """Call a strategy from CONSUMER_STRATEGIES."""
-    return Strategy.from_function(CONSUMER_STRATEGIES[name]).call(parameters, units)
+    return Strategy.from_function(CONSUMER_STRATEGIES[name]).call(
+        make_parameters(parameters, units)
+    )
 
 
 # Lookup
@@ -93,7 +96,7 @@ def consumer_call(
 def test_from_function_describes_the_strategy() -> None:
     """from_function gives the strategy's parameters, units, whole_mapping and docstring."""
     strategy = Strategy.from_function(consumer_mean)
-    assert strategy.parameters == ("share", "mean", "sd")
+    assert strategy.parameter_names == ["share", "mean", "sd"]
     assert strategy.units == CONSUMER_UNITS
     assert strategy.whole_mapping is False
     assert strategy.summary == "Mean among consumers, and the survey CV."
@@ -104,7 +107,7 @@ def test_from_function_describes_the_strategy() -> None:
 def test_identity_takes_any_parameters() -> None:
     """identity has no fixed parameters and no units of its own."""
     strategy = REGISTRY.get_strategy("identity")
-    assert strategy.parameters == ()
+    assert strategy.parameter_names == []
     assert strategy.units == {}
 
 
@@ -164,7 +167,7 @@ def test_call_converts_units_before_calling() -> None:
 def test_identity_does_not_convert_units() -> None:
     """identity returns its values unchanged and range-checks them in their given unit."""
     result = REGISTRY.get_strategy("identity").call(
-        {"share": scalar(0.25)}, {"share": "proportion"}
+        make_parameters({"share": scalar(0.25)}, {"share": "proportion"})
     )
     assert result.to_dict("records") == [{"value_name": "share", "value": 0.25}]
 
@@ -287,7 +290,7 @@ def test_identity_range_checks_its_values() -> None:
     """identity range-checks the values in the unit they are given in."""
     with pytest.raises(ComputeStrategyError, match="out of range for proportion"):
         REGISTRY.get_strategy("identity").call(
-            {"share": scalar(25.0)}, {"share": "proportion"}
+            make_parameters({"share": scalar(25.0)}, {"share": "proportion"})
         )
 
 
@@ -301,8 +304,7 @@ def test_strategy_returning_different_keys_fails() -> None:
 
     with pytest.raises(ComputeStrategyError, match="for one entry"):
         Strategy.from_function(flaky).call(
-            {"amount": by_quintile([0.5, 2.0])},
-            {"amount": "ratio"},
+            make_parameters({"amount": by_quintile([0.5, 2.0])}, {"amount": "ratio"})
         )
 
 
@@ -327,7 +329,9 @@ def test_strategy_returning_bad_values_fails(returned: Any, message: str) -> Non
         return returned  # type: ignore[no-any-return]
 
     with pytest.raises(ComputeStrategyError, match=message):
-        Strategy.from_function(broken).call({"amount": scalar(1.0)}, {"amount": "ratio"})
+        Strategy.from_function(broken).call(
+            make_parameters({"amount": scalar(1.0)}, {"amount": "ratio"})
+        )
 
 
 @pytest.mark.parametrize(
@@ -352,6 +356,5 @@ def test_whole_mapping_returning_bad_values_fails(
 
     with pytest.raises(ComputeStrategyError, match=message):
         Strategy.from_function(broken).call(
-            {"amount": by_quintile([1, 2, 3, 4, 5, 3])},
-            {"amount": "g/day"},
+            make_parameters({"amount": by_quintile([1, 2, 3, 4, 5, 3])}, {"amount": "g/day"})
         )

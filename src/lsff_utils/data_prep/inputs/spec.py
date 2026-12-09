@@ -53,12 +53,17 @@ class DataNeedKind:
     """The name, such as `consumption` or `{fortificant}_baseline_coverage`."""
     level: str = "arm"
     """Which file holds it: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
-    values: dict[str, str]
+    units: dict[str, str]
     """The unit of each value by value name, such as `{"mean": "g/day", "sd": "g/day"}`."""
     varies_by_scenario: bool = False
     """Whether the values may vary by `scenario`. They may vary by any other dimension."""
     required: Callable[[Arm], bool] = _is_any_arm
     """Whether an arm requires this data need, such as only arms that fortify with iron."""
+
+    @property
+    def value_names(self) -> list[str]:
+        """The names of the data need's values, such as `["mean", "sd"]`."""
+        return list(self.units)
 
 
 def _is_nigeria_arm(arm: Arm) -> bool:
@@ -74,42 +79,42 @@ def _is_iron_arm(arm: Arm) -> bool:
 DATA_NEED_KINDS: list[DataNeedKind] = [
     DataNeedKind(
         name="consumption",
-        values={"share": "proportion", "mean": "g/day", "sd": "g/day"},
+        units={"share": "proportion", "mean": "g/day", "sd": "g/day"},
     ),
     DataNeedKind(
         name="u5_consumption",
-        values={"mean": "g/day", "sd": "g/day"},
+        units={"mean": "g/day", "sd": "g/day"},
         required=_is_nigeria_arm,
     ),
-    DataNeedKind(name="fortifiability", values={"value": "proportion"}),
-    DataNeedKind(name="{fortificant}_baseline_coverage", values={"value": "proportion"}),
-    DataNeedKind(name="{fortificant}_baseline_effectiveness", values={"value": "proportion"}),
-    DataNeedKind(name="{fortificant}_baseline_concentration", values={"value": "mcg/g"}),
+    DataNeedKind(name="fortifiability", units={"value": "proportion"}),
+    DataNeedKind(name="{fortificant}_baseline_coverage", units={"value": "proportion"}),
+    DataNeedKind(name="{fortificant}_baseline_effectiveness", units={"value": "proportion"}),
+    DataNeedKind(name="{fortificant}_baseline_concentration", units={"value": "mcg/g"}),
     DataNeedKind(
         name="{fortificant}_intervention_coverage",
-        values={"value": "proportion"},
+        units={"value": "proportion"},
         varies_by_scenario=True,
     ),
     DataNeedKind(
         name="{fortificant}_intervention_effectiveness",
-        values={"value": "proportion"},
+        units={"value": "proportion"},
         varies_by_scenario=True,
     ),
     DataNeedKind(
         name="{fortificant}_intervention_concentration",
-        values={"value": "mcg/g"},
+        units={"value": "mcg/g"},
         varies_by_scenario=True,
     ),
     DataNeedKind(
         name="{vehicle}_hb_effect",
         level="global",
-        values={"value": "g/L"},
+        units={"value": "g/L"},
         required=_is_iron_arm,
     ),
     DataNeedKind(
         name="bw_effect",
         level="global",
-        values={"value": "g/(mg/person-day)"},
+        units={"value": "g/(mg/person-day)"},
         required=_is_iron_arm,
     ),
 ]

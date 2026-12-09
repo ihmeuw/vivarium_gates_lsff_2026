@@ -13,7 +13,7 @@ from lsff_utils.data_prep.inputs import model, spec
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.model import DataNeed, Source
 from lsff_utils.data_prep.inputs.spec import Arm
-from lsff_utils.data_prep.strategies import Strategy, StrategyRegistry
+from lsff_utils.data_prep.strategies import Parameter, Strategy, StrategyRegistry
 
 QUINTILES = ("1", "2", "3", "4", "5", "total")
 SEXES = ("female", "male")
@@ -27,10 +27,8 @@ class ResolvedNeed:
     """The data need's name, such as `consumption`."""
     compute_strategy: str
     """The name of the compute strategy to call."""
-    parameters: dict[str, pd.DataFrame]
-    """Each parameter as a long table of dimension columns and `value`, broadcast."""
-    units: dict[str, str]
-    """The unit each parameter is given in, from the YAML. `call` converts them."""
+    parameters: dict[str, Parameter]
+    """Each parameter's broadcast table, and its unit from the YAML. `call` converts them."""
     path: str
     """The file the data need is in, relative to the inputs directory."""
     line: int
@@ -194,7 +192,7 @@ class _NeedResolver:
 
     def resolve_parameter(
         self, parameter: str, reference: str, strategy: Strategy
-    ) -> tuple[pd.DataFrame, str] | None:
+    ) -> Parameter | None:
         """Follow a parameter to its source, and return its table and unit, or None."""
         line = self.need.get_parameter_line(parameter)
         source_name, dot, value_name = reference.partition(".")
@@ -249,7 +247,7 @@ class _NeedResolver:
         if "scenario" in _get_dimensions(table) and not self.need.kind.varies_by_scenario:
             self.add_problem(line, f"'{self.need.name}' does not vary by scenario")
             return None
-        return table, unit
+        return Parameter(table, unit)
 
     def _check_unit(
         self,
@@ -265,7 +263,7 @@ class _NeedResolver:
             self.add_problem(line, f"source '{source_name}': unknown unit '{unit}'")
             return False
         if strategy.name == strategies.IDENTITY:
-            target = self.need.kind.values.get(parameter)
+            target = self.need.kind.units.get(parameter)
             if target is not None and unit != target:
                 self.add_problem(
                     line,
@@ -299,39 +297,42 @@ def resolve_need(
     strategy = registry.get_strategy(strategy_name)
 
     if strategy.name == strategies.IDENTITY:
-        value_names = sorted(need.kind.values)
+        value_names = sorted(need.kind.value_names)
         if sorted(need.parameters) != value_names:
             resolver.add_problem(
                 parameters_line,
                 f"identity parameters must be the value names of '{need.name}': "
                 f"{value_names}, got {sorted(need.parameters)}",
             )
-    elif set(need.parameters) != set(strategy.parameters):
+    elif set(need.parameters) != set(strategy.parameter_names):
         resolver.add_problem(
             parameters_line,
             f"compute strategy '{strategy_name}' takes parameters "
-            f"{sorted(strategy.parameters)}, got {sorted(need.parameters)}",
+            f"{sorted(strategy.parameter_names)}, got {sorted(need.parameters)}",
         )
 
-    tables = {}
-    units = {}
-    for parameter, reference in need.parameters.items():
-        resolved = resolver.resolve_parameter(parameter, reference, strategy)
-        if resolved is not None:
-            tables[parameter], units[parameter] = resolved
+    parameters = {}
+    for name, reference in need.parameters.items():
+        parameter = resolver.resolve_parameter(name, reference, strategy)
+        if parameter is not None:
+            parameters[name] = parameter
     if resolver.problems:
         return None, resolver.problems
-    if not tables:
+    if not parameters:
         resolver.add_problem(parameters_line, f"data need '{need.name}' has no parameters")
         return None, resolver.problems
 
     try:
-        tables = broadcast(tables)
+        tables = broadcast({name: parameter.table for name, parameter in parameters.items()})
     except BroadcastError as error:
         resolver.add_problem(need.get_parameter_line(error.parameter), str(error))
         return None, resolver.problems
+    broadcast_parameters = {
+        name: Parameter(tables[name], parameter.unit)
+        for name, parameter in parameters.items()
+    }
     return (
-        ResolvedNeed(need.name, strategy_name, tables, units, need.path, need.line),
+        ResolvedNeed(need.name, strategy_name, broadcast_parameters, need.path, need.line),
         resolver.problems,
     )
 
