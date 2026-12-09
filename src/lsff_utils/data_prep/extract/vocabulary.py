@@ -1,8 +1,4 @@
-"""Our spellings of the labels in the GF and literature workbooks, and helpers to map them.
-
-Copied from 0100_data_prep/extraction/integration/common.py, which keeps its own copy for the
-old build until that build is removed.
-"""
+"""Our spellings of the labels in the GF and literature workbooks, and helpers to map them."""
 
 import hashlib
 import math
@@ -34,6 +30,8 @@ NEEDS = {
 }
 """Data need alias to its table and its full text in the literature workbook."""
 
+QUINTILES = ["Lowest", "Second", "Middle", "Fourth", "Highest"]
+"""Our wealth quintile labels, lowest first."""
 ALL_SAME = "All (assumed same)"
 """The label for a value that applies to every quintile or sex."""
 
