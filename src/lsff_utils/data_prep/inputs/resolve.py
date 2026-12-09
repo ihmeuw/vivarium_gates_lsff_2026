@@ -9,14 +9,13 @@ from typing import Any, Sequence
 import pandas as pd
 
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import data_need, parser
+from lsff_utils.data_prep.inputs import data_need, layout, parser
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed, ResolvedNeed, Source
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.strategies import Parameter, Strategy, StrategyRegistry
 
 DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
-DATA_DIR = "data"
 QUINTILES = ("1", "2", "3", "4", "5", "total")
 SEXES = ("female", "male")
 
@@ -77,8 +76,8 @@ def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
     """A long CSV under `data/` as a table of dimension columns and `value`."""
     where = f"file '{relative_path}'"
     parts = PurePosixPath(str(relative_path).replace("\\", "/")).parts
-    if len(parts) < 2 or parts[0] != DATA_DIR or ".." in parts:
-        raise ValueError(f"{where}: file must be under {DATA_DIR}/")
+    if len(parts) < 2 or parts[0] != layout.DATA_DIR or ".." in parts:
+        raise ValueError(f"{where}: file must be under {layout.DATA_DIR}/")
     path = Path(inputs_dir, *parts)
     if not path.is_file():
         raise ValueError(f"{where} does not exist")

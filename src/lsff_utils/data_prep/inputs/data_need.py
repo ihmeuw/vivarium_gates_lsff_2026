@@ -11,10 +11,9 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any, Callable, Sequence
 
+from lsff_utils.data_prep.inputs import layout
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.strategies import Parameter
-
-GLOBAL_FILE = "global.yaml"
 
 
 def _is_any_arm(arm: Arm) -> bool:
@@ -105,15 +104,6 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 ]
 
 
-def _get_file_for_level(level: str, arm: Arm) -> str:
-    """The inputs file that holds an arm's data needs of the given level."""
-    if level == "arm":
-        return arm.file
-    if level == "location":
-        return arm.location_file
-    return GLOBAL_FILE
-
-
 def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
     """The concrete data need names a kind gives for one arm."""
     fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
@@ -159,7 +149,7 @@ def expand_kinds(
     expanded: defaultdict[str, dict[str, DataNeedKind]] = defaultdict(dict)
     for arm in arms:
         for need_kind in kinds:
-            file_needs = expanded[_get_file_for_level(need_kind.level, arm)]
+            file_needs = expanded[layout.get_file(need_kind.level, arm)]
             for name in _get_names_for_arm(need_kind, arm):
                 file_needs[name] = need_kind
     return expanded

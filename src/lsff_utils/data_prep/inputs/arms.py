@@ -6,7 +6,8 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
-LOCATION_FILE = "location.yaml"
+from lsff_utils.data_prep.inputs import layout
+
 ACTIVE_STAGES = ("data_prep", "results")
 
 
@@ -28,12 +29,12 @@ class Arm:
     @property
     def file(self) -> str:
         """The path of the arm's inputs file, such as `nigeria/wheat.yaml`."""
-        return f"{self.location}/{self.vehicle}.yaml"
+        return layout.get_file("arm", self)
 
     @property
     def location_file(self) -> str:
         """The path of the arm's location file, such as `nigeria/location.yaml`."""
-        return f"{self.location}/{LOCATION_FILE}"
+        return layout.get_file("location", self)
 
     def is_active(self) -> bool:
         """Whether the arm is active (`run_through` is not `none`), so inputs are checked."""

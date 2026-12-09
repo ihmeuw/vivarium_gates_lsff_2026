@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Sequence
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import arms, data_need, parser, reader, resolve
+from lsff_utils.data_prep.inputs import arms, layout, parser, reader, resolve
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import ResolvedNeed
 from lsff_utils.data_prep.strategies import StrategyRegistry
@@ -35,7 +35,7 @@ def _build_arm_inputs(
     arm_inputs_by_arm: ArmInputs = {}
     for arm in active_arms:
         arm_inputs: dict[str, ResolvedNeed] = {}
-        for display_path in (arm.file, arm.location_file, data_need.GLOBAL_FILE):
+        for display_path in (arm.file, arm.location_file, layout.GLOBAL_FILE):
             arm_inputs.update(resolved[display_path])
         arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
     return arm_inputs_by_arm

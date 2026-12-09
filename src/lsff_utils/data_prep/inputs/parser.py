@@ -5,7 +5,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any, Callable, Sequence
 
-from lsff_utils.data_prep.inputs import arms, data_need
+from lsff_utils.data_prep.inputs import data_need, layout
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed, DataNeedKind, Source
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
@@ -14,11 +14,6 @@ from lsff_utils.data_prep.strategies import StrategyRegistry
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
 VALUE_KINDS = ("value", "file")
 UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
-_LEVEL_FILES = {
-    "arm": "an arm's <location>/<vehicle>.yaml",
-    "location": f"a <location>/{arms.LOCATION_FILE}",
-    "global": data_need.GLOBAL_FILE,
-}
 
 
 def is_number(value: Any) -> bool:
@@ -217,15 +212,6 @@ def parse_file(
     return needs, problems
 
 
-def _get_file_level(display_path: str) -> str:
-    """Whether a file is an arm, location or global file, from its path."""
-    if display_path == data_need.GLOBAL_FILE:
-        return "global"
-    if display_path.endswith(f"/{arms.LOCATION_FILE}"):
-        return "location"
-    return "arm"
-
-
 def _check_required_needs(
     contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
 ) -> list[Problem]:
@@ -300,9 +286,9 @@ def parse_files(
     parsed = {}
     problems = []
     for display_path, contents in contents_by_path.items():
-        file_level = _get_file_level(display_path)
+        file_level = layout.get_level(display_path)
         belongs_in = {
-            name: _LEVEL_FILES[level]
+            name: layout.describe_file(level)
             for name, level in level_for_name.items()
             if level != file_level
         }
