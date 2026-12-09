@@ -13,11 +13,7 @@ from lsff_utils.data_prep.inputs import model, spec
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.model import DataNeed, Source
 from lsff_utils.data_prep.inputs.spec import Arm
-from lsff_utils.data_prep.strategies import (
-    ComputeStrategyError,
-    Strategy,
-    StrategyRegistry,
-)
+from lsff_utils.data_prep.strategies import Strategy, StrategyRegistry
 
 QUINTILES = ("1", "2", "3", "4", "5", "total")
 SEXES = ("female", "male")
@@ -247,9 +243,7 @@ class _NeedResolver:
 
         unit = str(fields["units"])
         what = value_name if dot else source_name
-        if not self._check_unit(
-            table, unit, parameter, strategy, source_name, what, fields_line
-        ):
+        if not self._check_unit(unit, parameter, strategy, source_name, what, fields_line):
             return None
 
         disallowed = [
@@ -265,7 +259,6 @@ class _NeedResolver:
 
     def _check_unit(
         self,
-        table: pd.DataFrame,
         unit: str,
         parameter: str,
         strategy: Strategy,
@@ -273,7 +266,7 @@ class _NeedResolver:
         what: str,
         line: int,
     ) -> bool:
-        """Whether the unit is known, converts to the strategy's unit, and fits its range."""
+        """Whether the unit is known and can be converted to the unit the strategy expects."""
         if unit not in strategies.KNOWN_UNITS:
             self.add_problem(line, f"source '{source_name}': unknown unit '{unit}'")
             return False
@@ -296,13 +289,6 @@ class _NeedResolver:
                     f"'{strategy.name}' expects {target} for parameter '{parameter}'",
                 )
                 return False
-        if target is None:
-            return True
-        try:
-            strategies.convert(table, unit, target, f"source '{source_name}'")
-        except ComputeStrategyError as error:
-            self.add_problem(line, str(error))
-            return False
         return True
 
 

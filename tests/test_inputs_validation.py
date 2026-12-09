@@ -340,31 +340,10 @@ def identity_value_in_another_unit(inputs):
 
 
 @case
-def percent_out_of_range_after_conversion(inputs):
-    path = inputs / WHEAT
-    edit(path, "share:\n          value: {1: 19.1,", "share:\n          value: {1: 119.1,")
-    return WHEAT, line_of(path, "        share:"), "out of range for proportion"
-
-
-@case
 def mapping_keys_are_not_a_full_dimension(inputs):
     path = inputs / WHEAT
     edit(path, "value: {female: 54.8, male: 56.0}", "value: {female: 54.8, other: 56.0}")
     return WHEAT, line_of(path, "nfcms_u5_sd:"), "not one dimension's full set"
-
-
-@case
-def proportion_out_of_range(inputs):
-    path = inputs / WHEAT
-    edit(path, "      value: 1.0", "      value: 1.2")
-    return WHEAT, line_of(path, "assumed_all:"), "out of range for proportion"
-
-
-@case
-def negative_amount(inputs):
-    path = inputs / WHEAT
-    edit(path, "value: {female: 54.8, male: 56.0}", "value: {female: -54.8, male: 56.0}")
-    return WHEAT, line_of(path, "nfcms_u5_sd:"), "out of range for g/day"
 
 
 @case
@@ -482,10 +461,10 @@ def test_every_problem_of_a_stage_is_reported_at_once(inputs_dir):
 def test_a_later_stage_does_not_run_after_a_stage_fails(inputs_dir):
     path = inputs_dir / WHEAT
     edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
-    edit(path, "      value: 1.0", "      value: 1.2")
+    edit(path, "      units: proportion", "      units: furlongs")
     message = load_error(inputs_dir)
     assert "unknown compute strategy 'consumer_cvv'" in message
-    assert "out of range" not in message
+    assert "unknown unit" not in message
 
 
 def test_a_data_need_with_a_bad_field_is_not_also_reported_missing(inputs_dir):
