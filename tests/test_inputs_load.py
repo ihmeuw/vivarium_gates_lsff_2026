@@ -1,7 +1,8 @@
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, get_configured_arms
+from lsff_utils import config_utils
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm
 from lsff_utils.data_prep.inputs.arms import build_arms
 from lsff_utils.data_prep.inputs.data_need import expand_kinds
 from lsff_utils.data_prep.inputs.layout import Level
@@ -12,6 +13,11 @@ with use_sample_strategies():
     SAMPLE_STRATEGIES = StrategyRegistry()
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
+
+
+def _get_real_arms() -> list[Arm]:
+    """The arms that the real arm list configures, including `none` arms."""
+    return build_arms(config_utils.get_location_fortificant_vehicle_intervention_scenarios())
 
 
 def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
@@ -95,7 +101,7 @@ def test_real_kinds_are_well_formed():
 
 
 def test_real_kinds_expand_for_every_configured_arm():
-    arms = [arm for arm in get_configured_arms() if arm.run_through != "none"]
+    arms = [arm for arm in _get_real_arms() if arm.run_through != "none"]
     expanded = expand_kinds(DATA_NEED_KINDS, arms)
     for arm in arms:
         assert "consumption" in expanded[f"{arm.location}/{arm.vehicle}.yaml"]
@@ -114,25 +120,33 @@ def test_expand_kinds_names_files_and_needs():
     assert expanded["global.yaml"]["bw_effect"].name == "bw_effect"
 
 
-def test_build_arms_expands_all_and_dedupes_fortificants():
+def test_build_arms_gives_one_arm_per_location_and_vehicle():
     rows = pd.DataFrame(
-        {
-            "location": ["nigeria", "nigeria", "india"],
-            "fortificant": ["iron", "all", "iron"],
-            "vehicle": ["wheat", "wheat", "salt"],
-            "run_through": ["data_prep", "data_prep", "none"],
-        }
+        [
+            ("nigeria", "iron", "wheat", "low", "data_prep"),
+            ("nigeria", "iron", "wheat", "high", "data_prep"),
+            ("nigeria", "folate", "wheat", "low", "data_prep"),
+            ("nigeria", "folate", "wheat", "high", "data_prep"),
+            ("nigeria", "iron", "wheat", "low", "data_prep"),
+            ("nigeria", "iron", "wheat", "high", "data_prep"),
+            ("india", "iron", "salt", "intervention", "none"),
+        ],
+        columns=[
+            "location",
+            "fortificant",
+            "vehicle",
+            "intervention_scenario",
+            "run_through",
+        ],
     )
-    scenarios = {("nigeria", "wheat"): ["intervention"], ("india", "salt"): ["pds_80"]}
-    built = build_arms(rows, ["folate", "iron"], scenarios)
-    assert built == [
-        Arm("nigeria", "wheat", ("folate", "iron"), ("intervention",), "data_prep"),
-        Arm("india", "salt", ("iron",), ("pds_80",), "none"),
+    assert build_arms(rows) == [
+        Arm("nigeria", "wheat", ("folate", "iron"), ("low", "high"), "data_prep"),
+        Arm("india", "salt", ("iron",), ("intervention",), "none"),
     ]
 
 
 def test_configured_arms_come_from_the_arm_list():
-    arms = {(arm.location, arm.vehicle): arm for arm in get_configured_arms()}
+    arms = {(arm.location, arm.vehicle): arm for arm in _get_real_arms()}
     wheat = arms[("nigeria", "wheat")]
     assert set(wheat.fortificants) == {"iron", "folate"}
     assert wheat.scenarios == ("intervention",)

@@ -19,7 +19,7 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
     Each stage checks everything it covers, and raises one InputError with all of its
     problems before the next stage starts.
     """
-    active_arms = [arm for arm in get_configured_arms() if arm.is_active()]
+    active_arms = [arm for arm in _get_configured_arms() if arm.is_active()]
     registry = StrategyRegistry()
 
     contents_by_path = reader.read_files(inputs_dir, active_arms)
@@ -41,16 +41,8 @@ def _build_arm_inputs(
     return arm_inputs_by_arm
 
 
-def get_configured_arms() -> list[Arm]:
+def _get_configured_arms() -> list[Arm]:
     """One Arm per location and vehicle in the arm list, including `none` arms."""
-    config = config_utils.get_config()
-    location_fortificant_vehicles = config_utils.get_location_fortificant_vehicles()
-    scenarios_by_arm = {
-        (row.location, row.vehicle): config_utils.get_intervention_scenarios(
-            row.location, row.vehicle, config
-        )
-        for row in location_fortificant_vehicles.itertuples(index=False)
-    }
     return arms.build_arms(
-        location_fortificant_vehicles, config["all_fortificants"], scenarios_by_arm
+        config_utils.get_location_fortificant_vehicle_intervention_scenarios()
     )

@@ -82,7 +82,7 @@ def use_sample_strategies():
 def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
     """Load inputs_dir with the test spec, the sample strategies and these arms."""
     with (
-        mock.patch.object(loader, "get_configured_arms", return_value=list(arms)),
+        mock.patch.object(loader, "_get_configured_arms", return_value=list(arms)),
         mock.patch.object(data_need, "DATA_NEED_KINDS", TEST_KINDS),
         use_sample_strategies(),
     ):
