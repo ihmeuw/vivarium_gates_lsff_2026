@@ -18,15 +18,15 @@ from functools import cache
 import numpy as np
 import pandas as pd
 import vivarium.gbd_mapping as gbd_mapping
-import vivarium_inputs.validation.sim as validation
-from scipy import integrate, stats
+import vivarium.inputs.validation.sim as validation
+from scipy import integrate
 from vivarium.artifact import EntityKey
 from vivarium.engine.framework.randomness import get_hash
-from vivarium_gbd_access.caching import cache as disk_cache
-from vivarium_inputs import core as vi_core
-from vivarium_inputs import globals as vi_globals
-from vivarium_inputs import interface
-from vivarium_inputs import utilities as vi_utils
+from vivarium.gbd_access.caching import cache as disk_cache
+from vivarium.inputs import core as vi_core
+from vivarium.inputs import globals as vi_globals
+from vivarium.inputs import interface
+from vivarium.inputs import utilities as vi_utils
 
 from lsff_utils import data_processing, hemoglobin_distribution
 from vivarium_gates_lsff_2026_maternal.constants import (
@@ -150,7 +150,7 @@ def load_population_structure(key: str, location: str, mean_draw: bool) -> pd.Da
         paths.DATA_PREP_RESULTS_ROOT / "population" / "total" / (location.lower() + ".csv")
     )
     # NOTE: The data prep notebook drops year_start/year_end from
-    # vivarium_inputs.get_population_structure output, so the year bin has to be restamped
+    # vivarium.inputs.get_population_structure output, so the year bin has to be restamped
     # here. It must match GBD_EXTRACT_YEAR: this key is the rate-aggregation weight for every
     # GBD-sourced rate, and those carry [GBD_EXTRACT_YEAR, GBD_EXTRACT_YEAR + 1). A literal
     # 2021/2022 here left population.structure unable to join against any of them -- invisible

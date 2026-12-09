@@ -43,8 +43,8 @@ cluster = [
 # repositories, so they are kept out of the other extras: an install without [data]
 # can run simulations but cannot make artifacts or run data prep.
 data = [
-    "vivarium-inputs>=9.2.0,<10.0.0",
-    "vivarium-gbd-access>=8.0.0,<9.0.0",
+    "vivarium-inputs>=10.0.1,<11.0.0",
+    "vivarium-gbd-access>=9.0.0,<10.0.0",
 ]
 # Dependencies of the notebooks Snakemake runs through papermill (0100_data_prep,
 # 0400, 0500 and 5000_analyze_results). These were previously listed in

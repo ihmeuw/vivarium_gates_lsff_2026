@@ -6,13 +6,13 @@ GBD Data
 Shared helpers for pulling GBD data into the analysis notebooks.
 
 This is the fetch-and-normalize layer that sits between the notebooks and
-``vivarium_gbd_access`` / ``vivarium_inputs``; :mod:`lsff_utils.data_processing`
+``vivarium.gbd_access`` / ``vivarium.inputs``; :mod:`lsff_utils.data_processing`
 handles reshaping once the data is in hand. The two 0400 notebooks previously
 carried verbatim copies of everything here, which is how they drifted apart.
 
 .. warning::
 
-   This module imports ``vivarium_gbd_access`` and ``vivarium_inputs``, which
+   This module imports ``vivarium.gbd_access`` and ``vivarium.inputs``, which
    are installed only with the ``[data]`` extra. That is safe because
    ``lsff_utils/__init__.py`` is empty, so the simulation packages'
    ``from lsff_utils import paths`` (and friends) never load this module. Do not
@@ -29,11 +29,11 @@ from enum import IntEnum
 from functools import cache
 
 import loguru
-import vivarium_gbd_access.caching as vgc
-from vivarium_gbd_access import gbd
-from vivarium_inputs import globals as vi_globals
-from vivarium_inputs import utilities as vi_utils
-from vivarium_inputs import utility_data
+import vivarium.gbd_access.caching as vgc
+from vivarium.gbd_access import gbd
+from vivarium.inputs import globals as vi_globals
+from vivarium.inputs import utilities as vi_utils
+from vivarium.inputs import utility_data
 
 
 class Verbosity(IntEnum):
@@ -42,10 +42,10 @@ class Verbosity(IntEnum):
     The two things a pull emits are not the same kind of thing, so they get
     separate treatment rather than a single on/off:
 
-    - *bookkeeping* -- ``vivarium_gbd_access`` config dumps and cache-hit
+    - *bookkeeping* -- ``vivarium.gbd_access`` config dumps and cache-hit
       notices, plus joblib's cache banners. Pure volume; nothing is ever lost
       by dropping it, and it is dropped at every level below ``ALL``.
-    - *data quality* -- ``vivarium_inputs`` warnings about missing age groups,
+    - *data quality* -- ``vivarium.inputs`` warnings about missing age groups,
       unexpected columns, absent disability weights and the like. These can
       matter, especially across a GBD round change, so they are recorded even
       when they are not displayed.
@@ -70,7 +70,7 @@ the top of a notebook to change every pull below it."""
 
 # Bookkeeping-only loguru trees: 26 info + 3 debug records, no warnings or
 # errors anywhere in the package, so disabling loses no information.
-BOOKKEEPING_LOGGERS = ["vivarium_gbd_access"]
+BOOKKEEPING_LOGGERS = ["vivarium.gbd_access"]
 
 # Modules whose loguru warnings are data quality, not bookkeeping. Their
 # module-level ``logger`` is swapped for a collector rather than disabled --
@@ -78,9 +78,9 @@ BOOKKEEPING_LOGGERS = ["vivarium_gbd_access"]
 # logger cannot be recorded. Every one of these does `from loguru import
 # logger` at module scope, which is what makes the swap possible.
 WARNING_SOURCE_MODULES = [
-    "vivarium_inputs.validation.raw",
-    "vivarium_inputs.validation.shared",
-    "vivarium_inputs.core",
+    "vivarium.inputs.validation.raw",
+    "vivarium.inputs.validation.shared",
+    "vivarium.inputs.core",
 ]
 
 # Python warnings dropped by :func:`quiet_gbd_logs`, matched as substrings and
@@ -92,7 +92,7 @@ SUPPRESSED_WARNINGS = ["No version_id was specified"]
 _quiet_depth = 0
 
 # The draw set every pull in this project is reduced to -- 250 columns in GBD
-# 2023. Modelable entities return 1,000 raw draws while vivarium_inputs measures
+# 2023. Modelable entities return 1,000 raw draws while vivarium.inputs measures
 # return 250, and the two get combined (e.g. non-iron-responsive prevalence is
 # divided by GBD anemia prevalence), so they must agree on the same labels.
 # Defined here rather than per-notebook so there is one place to change it --
@@ -141,7 +141,7 @@ def _report_suppressed(collectors, warning_counts):
     lines = []
     if messages:
         lines.append(
-            f"{sum(messages.values())} data-quality warning(s) from vivarium_inputs, "
+            f"{sum(messages.values())} data-quality warning(s) from vivarium.inputs, "
             f"{len(messages)} distinct:"
         )
         lines += [f"    {n}x  {text}" for text, n in messages.most_common()]
@@ -174,9 +174,9 @@ def quiet_gbd_logs(verbosity=None):
     per :func:`pull_sequelae_prevalence` call that buries the notebook, so this
     turns off several sources at once:
 
-    - ``vivarium_gbd_access`` re-emits a multi-line config dump on *every*
+    - ``vivarium.gbd_access`` re-emits a multi-line config dump on *every*
       cached call, plus an INFO line per cache hit.
-    - ``vivarium_gbd_access.caching.cache`` hardcodes
+    - ``vivarium.gbd_access.caching.cache`` hardcodes
       ``joblib.Memory(verbose=1)``, so the module's ``Memory`` is swapped for
       one that builds the same cache in the same location, quietly. It has to
       be replaced rather than mutated: ``Memory.cache()`` reads the private
@@ -187,10 +187,10 @@ def quiet_gbd_logs(verbosity=None):
       by an "ignore" filter, because a ``filterwarnings`` call elsewhere prepends
       its filter and outranks one installed here. Filters decide whether a
       warning is emitted, while ``showwarning`` decides how it is displayed.
-      Shared functions in ``vivarium_gbd_access`` 8.x run in a worker process,
-      so their warnings arrive as a DEBUG record under ``vivarium_gbd_access``,
+      Shared functions in ``vivarium-gbd-access`` run in a worker process,
+      so their warnings arrive as a DEBUG record under ``vivarium.gbd_access``,
       which the first item disables, and not as Python warnings.
-    - ``vivarium_inputs`` data-quality warnings, which are *recorded* rather
+    - ``vivarium.inputs`` data-quality warnings, which are *recorded* rather
       than dropped -- see :class:`Verbosity`.
 
     Parameters
@@ -307,9 +307,9 @@ def most_recent_year(verbosity=None) -> int:
 
 
 def patch_population_validation_ceiling(ceiling: int = 1_000_000_000) -> int:
-    """Raise ``vivarium_inputs``' hardcoded upper bound on a population value.
+    """Raise ``vivarium.inputs``' hardcoded upper bound on a population value.
 
-    ``vivarium_inputs.validation.raw.MAX_POP`` is ``695_000_000``, commented
+    ``vivarium.inputs.validation.raw.MAX_POP`` is ``695_000_000``, commented
     "Number pulled from GBD global population largest 5 year age bin". It was
     calibrated on an earlier round and GBD 2023 has outgrown it, so
     ``get_population_structure("Global")`` raises ``DataAbnormalError``.
@@ -321,9 +321,9 @@ def patch_population_validation_ceiling(ceiling: int = 1_000_000_000) -> int:
 
     Returns the previous value.
 
-    TODO: Remove once vivarium_inputs raises MAX_POP for GBD 2023.
+    TODO: Remove once vivarium.inputs raises MAX_POP for GBD 2023.
     """
-    from vivarium_inputs.validation import raw as vi_raw
+    from vivarium.inputs.validation import raw as vi_raw
 
     previous = vi_raw.MAX_POP
     vi_raw.MAX_POP = ceiling
@@ -365,7 +365,7 @@ def pull_modelable_entity_draws(
     """Pull draws for a modelable entity, reshaped to the Vivarium convention.
 
     Named to match :func:`pull_sequelae_prevalence` rather than the
-    ``vivarium_gbd_access`` function it wraps -- the two take different
+    ``vivarium.gbd_access`` function it wraps -- the two take different
     arguments and return different shapes, so sharing a name invites misreading
     at the call site.
 
@@ -381,14 +381,14 @@ def pull_modelable_entity_draws(
         Draw columns to keep. Defaults to the module-level :data:`DRAWS`,
         resolved at call time so reassigning it takes effect here. Modelable
         entities return 1,000 raw draws, so this truncates to the first 250 --
-        matching what ``vivarium_inputs`` returns for the measures these get
+        matching what ``vivarium.inputs`` returns for the measures these get
         combined with.
     verbosity
         A :class:`Verbosity`. Defaults to :data:`DEFAULT_VERBOSITY`. Ignored
         when already inside a :func:`quiet_gbd_logs` block -- the outermost
         block governs.
     release_id
-        GBD release ID. Defaults to the ``vivarium_gbd_access`` current release.
+        GBD release ID. Defaults to the ``vivarium.gbd_access`` current release.
     """
     # This block is the one that matters, and it cannot be replaced by passing
     # verbosity down to the calls below: resolve_location and

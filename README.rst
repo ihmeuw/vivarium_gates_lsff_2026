@@ -132,7 +132,7 @@ Hemoglobin PAF cache                      Its entry in the GBD cache (see below)
 Analysis only                             Nothing. Add ``--forcerun dalys_by_scenario cases_by_scenario``
 ========================================  =======================================================
 
-* Deleting an artifact does not clear the GBD cache. ``vivarium_gbd_access`` keys
+* Deleting an artifact does not clear the GBD cache. ``vivarium.gbd_access`` keys
   its cache on function name and arguments, so a changed hemoglobin PAF loader
   still returns the old cached value. Clear only that function, because the cache
   is shared with other model repos::

@@ -56,7 +56,7 @@ DEMOGRAPHIC_COLUMNS = [
 DRAW_COUNT = 250
 ARTIFACT_COLUMNS = pd.Index([f"draw_{i}" for i in range(DRAW_COUNT)])
 # Must be one of the current release's estimation years, which no longer include 2021.
-# 2023 is what vivarium_inputs resolves to when no year is requested, and matches the
+# 2023 is what vivarium.inputs resolves to when no year is requested, and matches the
 # year the maternal package's artifact is built with.
 GBD_EXTRACT_YEAR = 2023
 
@@ -85,7 +85,7 @@ class __AgeGroup(NamedTuple):
     GBD_2019_LBWSG_RELATIVE_RISK = {EARLY_NEONATAL_ID, LATE_NEONATAL_ID}
     GBD_2019_SIDS = {LATE_NEONATAL_ID}
 
-    ## Could make this through vivarium_inputs instead of defining it here
+    ## Could make this through vivarium.inputs instead of defining it here
     # NOTE: These are standard GBD age group ids and are not release specific, so the
     # name deliberately does not mention a release.
     UNDER_FIVE = {
