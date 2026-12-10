@@ -182,12 +182,13 @@ def parse_file(
     display_path: str,
     contents: Any,
     need_kinds: dict[str, DataNeedKind],
+    requiring_arms: dict[str, list[Arm]],
     belongs_in: dict[str, str],
     registry: StrategyRegistry,
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
     """Check a file's data needs and fields, and build its `DataNeed`s."""
     if contents is None:
-        return {}, []
+        contents = {}
     if not isinstance(contents, Mapping):
         message = f"{display_path} must be a mapping of data needs"
         return {}, [Problem(display_path, 1, message)]
@@ -209,39 +210,37 @@ def parse_file(
         problems.extend(need_problems)
         if need is not None:
             needs[name] = need
+    # Compare with the keys written in the file, not with the data needs that parsed, so
+    # a data need with a bad field is reported once, for its field, and not also as missing
+    written = {str(raw_name) for raw_name in contents}
+    for name, arms in requiring_arms.items():
+        if name not in written:
+            arm_names = ", ".join(f"{arm.location} {arm.vehicle}" for arm in arms)
+            message = f"missing data need '{name}', required for {arm_names}"
+            problems.append(Problem(display_path, 1, message))
     return needs, problems
 
 
-def _check_required_needs(
-    contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
-) -> list[Problem]:
-    """A problem for each data need an arm requires that its file does not hold.
+def _get_requiring_arms(
+    active_arms: Sequence[Arm],
+) -> defaultdict[str, defaultdict[str, list[Arm]]]:
+    """Return the arms that require each data need, as `{path: {data need name: [arms]}}`.
 
-    This looks at the keys written in each file, not at the data needs that parsed, so a
-    data need with a bad field is reported once, for its field, and not also as missing.
+    The path is the file that must hold the data need. Arms share `global.yaml` and their
+    location file, so a data need in those files can have several arms.
     """
-    missing: defaultdict[tuple[str, str], list[Arm]] = defaultdict(list)
+    requiring_arms: defaultdict[str, defaultdict[str, list[Arm]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for arm in active_arms:
         required_kinds = [
             need_kind for need_kind in data_need.DATA_NEED_KINDS if need_kind.required(arm)
         ]
-        for display_path, needs in data_need.expand_kinds(required_kinds, [arm]).items():
-            contents = contents_by_path[display_path]
-            if contents is not None and not isinstance(contents, Mapping):
-                continue  # parse_file already reports that the file is not a mapping
-            written = {str(key) for key in contents or {}}
-            for name in needs:
-                if name not in written:
-                    missing[(display_path, name)].append(arm)
-    return [
-        Problem(
-            display_path,
-            1,
-            f"missing data need '{name}', required for "
-            + ", ".join(f"{arm.location} {arm.vehicle}" for arm in requiring),
-        )
-        for (display_path, name), requiring in missing.items()
-    ]
+        required_by_path = data_need.expand_kinds(required_kinds, [arm])
+        for display_path, need_kinds in required_by_path.items():
+            for name in need_kinds:
+                requiring_arms[display_path][name].append(arm)
+    return requiring_arms
 
 
 def parse_files(
@@ -278,6 +277,7 @@ def parse_files(
         compute strategies, and data needs that an arm requires but its file lacks.
     """
     need_kinds_by_path = data_need.expand_kinds(data_need.DATA_NEED_KINDS, active_arms)
+    requiring_arms_by_path = _get_requiring_arms(active_arms)
     scope_for_name = {
         name: need_kind.scope
         for need_kinds in need_kinds_by_path.values()
@@ -296,11 +296,11 @@ def parse_files(
             display_path=display_path,
             contents=contents,
             need_kinds=need_kinds_by_path[display_path],
+            requiring_arms=requiring_arms_by_path[display_path],
             belongs_in=belongs_in,
             registry=registry,
         )
         problems.extend(file_problems)
-    problems.extend(_check_required_needs(contents_by_path, active_arms))
     if problems:
         raise InputError(problems)
     return parsed

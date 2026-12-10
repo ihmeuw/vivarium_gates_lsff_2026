@@ -260,6 +260,12 @@ def missing_required_data_need(inputs):
 
 
 @case
+def empty_file_misses_required_data_needs(inputs):
+    (inputs / WHEAT).write_text("")
+    return WHEAT, 1, "missing data need 'fortifiability', required for nigeria wheat"
+
+
+@case
 def missing_arm_file(inputs):
     (inputs / WHEAT).unlink()
     return WHEAT, 1, "does not exist; it is required for arm nigeria wheat"
@@ -480,3 +486,10 @@ def test_a_data_need_with_a_bad_field_is_not_also_reported_missing(inputs_dir):
     message = load_error(inputs_dir)
     assert "data need 'fortifiability' is missing 'reason'" in message
     assert "missing data need 'fortifiability'" not in message
+
+
+def test_a_file_that_is_not_a_mapping_has_no_missing_data_needs(inputs_dir):
+    (inputs_dir / WHEAT).write_text("- fortifiability\n")
+    message = load_error(inputs_dir)
+    assert f"{WHEAT} must be a mapping of data needs" in message
+    assert "missing data need" not in message

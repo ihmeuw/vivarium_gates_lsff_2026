@@ -132,7 +132,7 @@ def expand_kinds(
     location file, so those files get the names of every arm.
 
     `DataNeedKind.required` is not used here: a file may hold a data need that no arm
-    requires. `parser._check_required_needs` checks the required ones.
+    requires. `parser.parse_file` checks the required ones.
 
     Parameters
     ----------
