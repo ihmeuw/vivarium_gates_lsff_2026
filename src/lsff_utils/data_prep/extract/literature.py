@@ -1,4 +1,4 @@
-"""Literature workbook (LSFF_model_inputs.xlsx) -> lit_long.csv, in our terms.
+"""Literature workbook (LSFF_model_inputs.xlsx) -> literature_long.csv, in our terms.
 
 Built to survive the source workbook being edited and reformatted:
 
@@ -176,7 +176,7 @@ def read_sheet(ws):
 
 
 def normalise(sheet_name, r, raw):
-    """One lit_long record from a raw row, with its status and issues."""
+    """One literature_long record from a raw row, with its status and issues."""
     issues = []
     rec = {"source_sheet": sheet_name, "source_row": r}
 
@@ -309,7 +309,7 @@ def normalise(sheet_name, r, raw):
 
 
 def extract(workbook: str | pathlib.Path) -> pd.DataFrame:
-    """The lit_long table of the literature workbook."""
+    """The literature_long table of the literature workbook."""
     wb = openpyxl.load_workbook(workbook, data_only=True)
     records = []
     for ws in wb:

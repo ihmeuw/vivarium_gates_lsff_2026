@@ -6,7 +6,7 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.extract import gf, lit, snapshot
+from lsff_utils.data_prep.extract import gates_foundation, literature, snapshot
 
 
 def write_gf_workbook(path: pathlib.Path, compliance: float = 0.9) -> pathlib.Path:
@@ -97,10 +97,12 @@ def paths(tmp_path: pathlib.Path) -> dict:
     extracts.mkdir()
     return {
         "workbooks": {
-            "gf_long.csv": write_gf_workbook(
+            "gates_foundation_long.csv": write_gf_workbook(
                 workbook_dir / "Nutrition PST Background Data.xlsx"
             ),
-            "lit_long.csv": write_lit_workbook(workbook_dir / "LSFF_model_inputs.xlsx"),
+            "literature_long.csv": write_lit_workbook(
+                workbook_dir / "LSFF_model_inputs.xlsx"
+            ),
         },
         "extracts": extracts,
         "sources": extracts / "sources.csv",
@@ -108,7 +110,7 @@ def paths(tmp_path: pathlib.Path) -> dict:
 
 
 def test_gf_extract_rows(paths: dict) -> None:
-    df = gf.extract(paths["workbooks"]["gf_long.csv"])
+    df = gates_foundation.extract(paths["workbooks"]["gates_foundation_long.csv"])
     columns = [
         "source_sheet",
         "source_cell",
@@ -179,7 +181,7 @@ def test_gf_extract_rows(paths: dict) -> None:
 
 
 def test_lit_extract_rows(paths: dict) -> None:
-    df = lit.extract(paths["workbooks"]["lit_long.csv"])
+    df = literature.extract(paths["workbooks"]["literature_long.csv"])
     assert list(df.source_sheet.unique()) == ["Extraction"]
     assert list(df.country) == ["Nigeria", "Nigeria", "Nigeria"]
     assert list(df.status) == ["ok", "ok", "no_target"]
@@ -195,12 +197,15 @@ def test_lit_extract_rejects_duplicate_ids(tmp_path: pathlib.Path) -> None:
     wb.active.append(["a", 2, "any"])
     wb.save(tmp_path / "lit.xlsx")
     with pytest.raises(ValueError, match="Duplicate IDs"):
-        lit.extract(tmp_path / "lit.xlsx")
+        literature.extract(tmp_path / "lit.xlsx")
 
 
 def test_snapshots_match_extracts(paths: dict) -> None:
     snapshot.take_snapshots(paths["workbooks"], paths["extracts"], paths["sources"])
-    for name, module in [("gf_long.csv", gf), ("lit_long.csv", lit)]:
+    for name, module in [
+        ("gates_foundation_long.csv", gates_foundation),
+        ("literature_long.csv", literature),
+    ]:
         expected = module.extract(paths["workbooks"][name]).to_csv(
             index=False, lineterminator="\n"
         )
@@ -215,8 +220,8 @@ def test_snapshots_match_extracts(paths: dict) -> None:
 def test_snapshotting_twice_gives_identical_bytes(paths: dict) -> None:
     snapshot.take_snapshots(paths["workbooks"], paths["extracts"], paths["sources"])
     outputs = [
-        paths["extracts"] / "gf_long.csv",
-        paths["extracts"] / "lit_long.csv",
+        paths["extracts"] / "gates_foundation_long.csv",
+        paths["extracts"] / "literature_long.csv",
         paths["sources"],
     ]
     before = {p: p.read_bytes() for p in outputs}
@@ -227,19 +232,21 @@ def test_snapshotting_twice_gives_identical_bytes(paths: dict) -> None:
 def test_snapshotting_one_workbook_keeps_the_other_row(paths: dict) -> None:
     snapshot.take_snapshots(paths["workbooks"], paths["extracts"], paths["sources"])
     lit_row = (
-        pd.read_csv(paths["sources"], dtype=str).set_index("snapshot").loc["lit_long.csv"]
+        pd.read_csv(paths["sources"], dtype=str)
+        .set_index("snapshot")
+        .loc["literature_long.csv"]
     )
-    write_gf_workbook(paths["workbooks"]["gf_long.csv"], compliance=0.8)
+    write_gf_workbook(paths["workbooks"]["gates_foundation_long.csv"], compliance=0.8)
     snapshot.take_snapshots(
-        {"gf_long.csv": paths["workbooks"]["gf_long.csv"]},
+        {"gates_foundation_long.csv": paths["workbooks"]["gates_foundation_long.csv"]},
         paths["extracts"],
         paths["sources"],
     )
     sources = pd.read_csv(paths["sources"], dtype=str).set_index("snapshot")
-    assert sources.loc["gf_long.csv", "sha256"] == snapshot.sha256(
-        paths["workbooks"]["gf_long.csv"]
+    assert sources.loc["gates_foundation_long.csv", "sha256"] == snapshot.sha256(
+        paths["workbooks"]["gates_foundation_long.csv"]
     )
-    pd.testing.assert_series_equal(sources.loc["lit_long.csv"], lit_row)
+    pd.testing.assert_series_equal(sources.loc["literature_long.csv"], lit_row)
 
 
 def test_new_workbooks_with_no_sources_is_every_workbook_present(paths: dict) -> None:
@@ -253,16 +260,16 @@ def test_new_workbooks_is_empty_after_snapshotting(paths: dict) -> None:
 
 def test_new_workbooks_finds_a_changed_workbook(paths: dict) -> None:
     snapshot.take_snapshots(paths["workbooks"], paths["extracts"], paths["sources"])
-    write_gf_workbook(paths["workbooks"]["gf_long.csv"], compliance=0.8)
+    write_gf_workbook(paths["workbooks"]["gates_foundation_long.csv"], compliance=0.8)
     assert snapshot.new_workbooks(paths["workbooks"], paths["sources"]) == {
-        "gf_long.csv": paths["workbooks"]["gf_long.csv"]
+        "gates_foundation_long.csv": paths["workbooks"]["gates_foundation_long.csv"]
     }
 
 
 def test_new_workbooks_skips_a_missing_workbook(paths: dict) -> None:
-    paths["workbooks"]["lit_long.csv"].unlink()
+    paths["workbooks"]["literature_long.csv"].unlink()
     assert snapshot.new_workbooks(paths["workbooks"], paths["sources"]) == {
-        "gf_long.csv": paths["workbooks"]["gf_long.csv"]
+        "gates_foundation_long.csv": paths["workbooks"]["gates_foundation_long.csv"]
     }
 
 
@@ -270,9 +277,11 @@ def test_record_source_replaces_old_columns(tmp_path: pathlib.Path, paths: dict)
     sources = tmp_path / "sources.csv"
     sources.write_text(
         "snapshot,source_file,source_modified,sha256,extracted_on\n"
-        "gf_long.csv,old.xlsx,2026-01-01 00:00,abc,2026-01-02\n"
+        "gates_foundation_long.csv,old.xlsx,2026-01-01 00:00,abc,2026-01-02\n"
     )
-    snapshot.record_source(sources, "gf_long.csv", paths["workbooks"]["gf_long.csv"])
+    snapshot.record_source(
+        sources, "gates_foundation_long.csv", paths["workbooks"]["gates_foundation_long.csv"]
+    )
     header, row = sources.read_text().splitlines()
     assert header == ",".join(snapshot.SOURCES_COLUMNS)
-    assert row.startswith("gf_long.csv,Nutrition PST Background Data.xlsx,")
+    assert row.startswith("gates_foundation_long.csv,Nutrition PST Background Data.xlsx,")

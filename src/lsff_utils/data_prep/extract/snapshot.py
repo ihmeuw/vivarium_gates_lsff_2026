@@ -8,14 +8,14 @@ from typing import Callable
 import openpyxl
 import pandas as pd
 
-from lsff_utils.data_prep.extract import gf, lit
+from lsff_utils.data_prep.extract import gates_foundation, literature
 
 SOURCES_COLUMNS = ["snapshot", "source_file", "source_modified", "sha256"]
 """The columns of sources.csv."""
 
 EXTRACTORS: dict[str, Callable[[pathlib.Path], pd.DataFrame]] = {
-    "gf_long.csv": gf.extract,
-    "lit_long.csv": lit.extract,
+    "gates_foundation_long.csv": gates_foundation.extract,
+    "literature_long.csv": literature.extract,
 }
 """Snapshot file name to the function that extracts it from its workbook."""
 

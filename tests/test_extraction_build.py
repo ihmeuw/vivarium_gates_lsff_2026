@@ -1,7 +1,7 @@
 """The committed generated extraction tables must equal a fresh build.
 
 generated/ is written only by 0100_data_prep/extraction/integration/build_extraction.py.
-A commit that changes its inputs (lit_long.csv, gf_long.csv, decisions.csv, the data needs
+A commit that changes its inputs (literature_long.csv, gates_foundation_long.csv, decisions.csv, the data needs
 spec, 0050_config/location_fortificant_vehicles.csv or config.yaml, or the build code) without
 rebuilding, or that edits generated/ by hand, fails here. Fix it by rebuilding:
 
@@ -81,7 +81,7 @@ def test_dropped_literature_fails_the_build(fresh_build, tmp_path, tamper, expec
         lit.loc[rows, ["status", "issues"]] = ["needs_attention", "unreadable row"]
     else:
         lit.loc[rows, "quintile"] = "All (assumed same)"
-    path = tmp_path / "lit_long.csv"
+    path = tmp_path / "literature_long.csv"
     lit.to_csv(path, index=False)
     problems = module.build(lit_long=path).problems
     assert any("literature workbook" in p and expected in p for p in problems), problems

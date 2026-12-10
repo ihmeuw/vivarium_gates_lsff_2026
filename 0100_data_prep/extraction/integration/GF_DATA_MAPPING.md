@@ -26,11 +26,11 @@ open. For how to run the scripts, see `README.md`.
 Quintile labels: Poorest/Lowest → Lowest, Second/2nd → Second, Third/3rd → Middle,
 Fourth/4th → Fourth, Wealthiest → Highest.
 
-`lsff_utils/data_prep/extract/gf.py` reads only typed-in GF cells. Formula cells are skipped, because the GF
+`lsff_utils/data_prep/extract/gates_foundation.py` reads only typed-in GF cells. Formula cells are skipped, because the GF
 file's cached formula results may be stale (it was saved with `fullCalcOnLoad`). Where the
 same current value is typed in two places, the GF defaults use the cover sheet ('Burden x
 Vehicle Matrix'). The one place they disagree (India wheat compliance) is listed under
-"Questions to raise with GF" below, and `lsff_utils/data_prep/extract/gf.py` prints a warning for it.
+"Questions to raise with GF" below, and `lsff_utils/data_prep/extract/gates_foundation.py` prints a warning for it.
 
 India rice is special. Its consumption and who eats government rice (PDS, school and
 anganwadi meals) come from HCES microdata (`0100_data_prep/hces`). Government rice stands in
@@ -96,7 +96,7 @@ overridden with a decision.
 | Compliance is split equally: coverage = effectiveness = √compliance, rounded to 2 d.p. | `gf_baseline`, `gf_intervention` | All arms. |
 | GF compliance is per vehicle, so iron and folate get the same baseline and intervention values. | `gf_baseline`, `gf_intervention` | Wrong if a vehicle is fortified with only one nutrient today; override with a decision for the other fortificant. |
 | A value from the literature brings its Year, CI and SE; GF values bring none. | `build_extraction.Workbook.outputs` | GF publishes point values only. |
-| Literature units: % on a 0–100 scale becomes a fraction, ppm becomes mcg/g, g/dL becomes g/L. | `lsff_utils.data_prep.extract.lit.convert_units` | The g/dL conversion is flagged for checking. |
+| Literature units: % on a 0–100 scale becomes a fraction, ppm becomes mcg/g, g/dL becomes g/L. | `lsff_utils.data_prep.extract.literature.convert_units` | The g/dL conversion is flagged for checking. |
 
 ## Questions to raise with GF
 
@@ -224,7 +224,7 @@ If it trips again, weight that mean (or loosen `rtol`).
    figure and double-counted government rice. Sensitivity: 0.065 matches only GF's increase.
 7. **Literature row IDs** are hashes of each row's content, so editing key fields in the
    literature workbook (e.g. fixing a scenario label) changes the ID and breaks decisions that
-   use it. The build stops and suggests replacements. `lsff_utils/data_prep/extract/lit.py` already reads an `ID`
+   use it. The build stops and suggests replacements. `lsff_utils/data_prep/extract/literature.py` already reads an `ID`
    column; adding one to the workbook would prevent this.
 8. **Coverage Totals: literature vs GF.** GF's national coverage rounds NFCMS (rice 0.54 vs
    0.536, wheat 0.28 vs 0.282). The literature's figures are used (D025 and D026, which kept

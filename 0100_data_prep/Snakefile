@@ -70,8 +70,8 @@ rule dhs_mm:
 snapshot_marker = "0100_data_prep/build/workbooks_snapshotted"
 new_workbooks = new_workbooks_to_snapshot(
     {
-        "gf_long.csv": "0100_data_prep/workbooks/Nutrition PST Background Data.xlsx",
-        "lit_long.csv": "0100_data_prep/workbooks/LSFF_model_inputs.xlsx",
+        "gates_foundation_long.csv": "0100_data_prep/workbooks/Nutrition PST Background Data.xlsx",
+        "literature_long.csv": "0100_data_prep/workbooks/LSFF_model_inputs.xlsx",
     },
     "0100_data_prep/extracts/sources.csv",
 )
@@ -111,8 +111,8 @@ rule check_extraction:
             f"0100_data_prep/extraction/generated/{table}.csv"
             for table in ["country_vehicle", "country_vehicle_fortificant", "scenario_definition", "vehicle"]
         ] + [
-            "0100_data_prep/extracts/lit_long.csv",
-            "0100_data_prep/extracts/gf_long.csv",
+            "0100_data_prep/extracts/literature_long.csv",
+            "0100_data_prep/extracts/gates_foundation_long.csv",
             "0050_config/location_fortificant_vehicles.csv",
             # each arm's intervention scenarios (data_needs.read_arms)
             "0050_config/config.yaml",

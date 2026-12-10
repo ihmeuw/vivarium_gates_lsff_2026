@@ -2,10 +2,10 @@
 
 Inputs (all in this directory unless noted):
     data_needs.py    the spec: which rows each arm needs (see DATA_NEEDS.md)
-    ../../extracts/lit_long.csv
-                     the literature extraction, from lsff_utils.data_prep.extract.lit
-    ../../extracts/gf_long.csv
-                     the GF background data, from lsff_utils.data_prep.extract.gf
+    ../../extracts/literature_long.csv
+                     the literature extraction, from lsff_utils.data_prep.extract.literature
+    ../../extracts/gates_foundation_long.csv
+                     the GF background data, from lsff_utils.data_prep.extract.gates_foundation
     ../../../0050_config/location_fortificant_vehicles.csv
                      the arms the model runs (those whose run_through isn't "none"):
                      these take default values and are checked; config.yaml next to it
@@ -80,8 +80,8 @@ GENERATED_DIR = EXTRACTION_DIR / "generated"
 
 # The snapshots of the source workbooks, written by the snapshot_workbooks rule
 EXTRACTS_DIR = EXTRACTION_DIR.parent / "extracts"
-GF_LONG = EXTRACTS_DIR / "gf_long.csv"
-LIT_LONG = EXTRACTS_DIR / "lit_long.csv"
+GF_LONG = EXTRACTS_DIR / "gates_foundation_long.csv"
+LIT_LONG = EXTRACTS_DIR / "literature_long.csv"
 # The arms the model runs; the build fills in and checks these (see README.md)
 MODEL_ARMS_FILE = EXTRACTION_DIR.parent.parent / "0050_config" / "location_fortificant_vehicles.csv"
 DECISIONS_FILE = HERE / "decisions.csv"
@@ -350,7 +350,7 @@ def blank(x):
 
 
 class GF:
-    """Lookups into gf_long.csv."""
+    """Lookups into gates_foundation_long.csv."""
 
     def __init__(self, path):
         self.df = pd.read_csv(path, dtype={"year": str}, float_precision="round_trip")
@@ -912,7 +912,7 @@ def dropped_literature(wb, lit, arms):
     """Literature values for the arms the model runs that the build would drop silently.
 
     A value the extractor didn't mark 'Use in model' = no must reach the tables. It is dropped
-    (and GF, or nothing, fills its row instead) when lsff_utils.data_prep.extract.lit couldn't read the row
+    (and GF, or nothing, fills its row instead) when lsff_utils.data_prep.extract.literature couldn't read the row
     (needs_attention) or when its labels match no table row (e.g. quintile 'All (assumed
     same)' where the table has 'Total'). Both fail the build. Out of scope, and not checked:
     fortificants the arm doesn't model, intervention scenarios the arm doesn't run,

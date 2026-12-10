@@ -39,7 +39,7 @@ Keep *p* and the published mean *m*, give consumers the survey CV = *s*/*m*, and
     σ = CV × μ
     SD over all women = sqrt( p σ² + p (1 − p) μ² )
 
-This is decisions D007 and D008 (Nigeria wheat) and P008 and D032 (Nigeria rice) in `decisions.csv` (`source = method:consumer_cv`, amount SD rows, WRA and U5). `method_consumer_cv()` in `build_extraction.py` reads the NFCMS mean and SD from `lit_long.csv`: the literature row an active `lit:` decision chose for the row, if any, otherwise by the literature extraction's `Use in model` pick when there are several candidates, and takes *p* from the build's current coverage values. U5 rows use national WRA coverage, since children get the women's coverage.
+This is decisions D007 and D008 (Nigeria wheat) and P008 and D032 (Nigeria rice) in `decisions.csv` (`source = method:consumer_cv`, amount SD rows, WRA and U5). `method_consumer_cv()` in `build_extraction.py` reads the NFCMS mean and SD from `literature_long.csv`: the literature row an active `lit:` decision chose for the row, if any, otherwise by the literature extraction's `Use in model` pick when there are several candidates, and takes *p* from the build's current coverage values. U5 rows use national WRA coverage, since children get the women's coverage.
 
 It keeps the published mean (birthweight) and GF's coverage (effective coverage, hemoglobin), and consumer variance is always positive. It gives up the NFCMS SD over all women (45–101 for wheat vs. 13–33), assumes the usual-intake CV carries over to consumers, and still clips 3–12% of wheat consumers.
 

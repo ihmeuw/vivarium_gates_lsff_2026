@@ -5,11 +5,11 @@ fortifiability, baseline and intervention fortification, and effect sizes. One C
 one data point per row, all in `generated/`, all written by the build:
 
 ```
-../extracts/lit_long.csv (literature snapshot)  ─┐
-../extracts/gf_long.csv (GF snapshot)           ─┤
-integration/decisions.csv                       ─┼─► integration/build_extraction.py ─► generated/*.csv ─► prep notebooks
-integration/data_needs.py (which rows)          ─┤   (run by hand; Snakemake checks it)  (never edit)
-0050_config/ (arms and scenarios)               ─┘
+../extracts/literature_long.csv (literature snapshot)  ─┐
+../extracts/gates_foundation_long.csv (GF snapshot)    ─┤
+integration/decisions.csv                              ─┼─► integration/build_extraction.py ─► generated/*.csv ─► prep notebooks
+integration/data_needs.py (which rows)                 ─┤   (run by hand; Snakemake checks it)  (never edit)
+0050_config/ (arms and scenarios)                      ─┘
 ```
 
 For the arms the model runs, the build lays out the rows each arm needs (`data_needs.py`;
@@ -70,7 +70,7 @@ has not been carefully reviewed by a human:
 - `0100_data_prep/extraction/integration/`:
   - `build_extraction.py`, `data_needs.py` and `report.py`
 - `src/lsff_utils/extraction.py`
-- `src/lsff_utils/data_prep/extract/`: `gf.py`, `lit.py` and `vocabulary.py`
+- `src/lsff_utils/data_prep/extract/`: `gates_foundation.py`, `literature.py` and `vocabulary.py`
 - `tests/`:
   - `test_extraction.py`, `test_extraction_build.py` and `test_data_needs.py`
 
