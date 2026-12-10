@@ -232,8 +232,6 @@ class DataNeed:
     """The file, relative to the inputs directory."""
     line: int
     """The 1-based line of the data need's key."""
-    parameters_line: int
-    """The 1-based line of the `parameters` key."""
     _parameter_lines: dict[str, int]
     """The 1-based line of each parameter under `parameters`."""
     _parameters: dict[str, Parameter] | None = dataclasses.field(
@@ -271,7 +269,6 @@ class DataNeed:
             sources=sources,
             path=path,
             line=line,
-            parameters_line=parameters_line,
             _parameter_lines={
                 str(parameter): reader.get_key_line(parameters, parameter, parameters_line)
                 for parameter in parameters

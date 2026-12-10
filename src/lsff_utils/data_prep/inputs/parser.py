@@ -17,7 +17,7 @@ from lsff_utils.data_prep.inputs.data_need import (
 )
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
-from lsff_utils.data_prep.strategies import StrategyRegistry
+from lsff_utils.data_prep.strategies import Strategy, StrategyRegistry
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
 VALUE_KINDS = ("value", "file")
@@ -309,6 +309,17 @@ def _parse_need(
         problems.add(display_path, strategy_line, message)
         return None
     count = problems.count
+    parameters = body["parameters"]
+    parameters_line = reader.get_key_line(body, "parameters", line)
+    _check_parameter_names(
+        display_path=display_path,
+        need_name=name,
+        need_kind=need_kind,
+        parameters=parameters,
+        parameters_line=parameters_line,
+        strategy=registry.get_strategy(strategy_name),
+        problems=problems,
+    )
     raw_sources = body["sources"]
     sources = {}
     invalid_source_names = set()
@@ -327,8 +338,8 @@ def _parse_need(
             sources[source_name] = source
     _check_references(
         display_path=display_path,
-        parameters=body["parameters"],
-        parameters_line=reader.get_key_line(body, "parameters", line),
+        parameters=parameters,
+        parameters_line=parameters_line,
         sources=sources,
         invalid_source_names=invalid_source_names,
         problems=problems,
@@ -343,6 +354,38 @@ def _parse_need(
         path=display_path,
         line=line,
     )
+
+
+def _check_parameter_names(
+    display_path: str,
+    need_name: str,
+    need_kind: DataNeedKind,
+    parameters: Mapping[Any, Any],
+    parameters_line: int,
+    strategy: Strategy,
+    problems: ProblemCollector,
+) -> None:
+    """Add a problem if a data need's parameter names are not the ones its strategy takes.
+
+    `parameters` is the data need's `parameters` field, and `parameters_line` is its line.
+    The identity strategy takes the value names of the data need kind. Every other
+    strategy takes the parameters of its function.
+    """
+    names = sorted(str(parameter) for parameter in parameters)
+    if strategy.name == strategies.IDENTITY:
+        value_names = sorted(need_kind.value_names)
+        if names != value_names:
+            message = (
+                f"identity parameters must be the value names of '{need_name}': "
+                f"{value_names}, got {names}"
+            )
+            problems.add(display_path, parameters_line, message)
+    elif set(names) != set(strategy.parameter_names):
+        message = (
+            f"compute strategy '{strategy.name}' takes parameters "
+            f"{sorted(strategy.parameter_names)}, got {names}"
+        )
+        problems.add(display_path, parameters_line, message)
 
 
 def _check_references(

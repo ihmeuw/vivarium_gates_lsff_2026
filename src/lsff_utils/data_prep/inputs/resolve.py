@@ -238,21 +238,6 @@ def resolve_need(
     count = problems.count
     strategy = registry.get_strategy(need.compute_strategy)
 
-    if strategy.name == strategies.IDENTITY:
-        value_names = sorted(need.kind.value_names)
-        if sorted(need.parameter_references) != value_names:
-            message = (
-                f"identity parameters must be the value names of '{need.name}': "
-                f"{value_names}, got {sorted(need.parameter_references)}"
-            )
-            problems.add(need.path, need.parameters_line, message)
-    elif set(need.parameter_references) != set(strategy.parameter_names):
-        message = (
-            f"compute strategy '{strategy.name}' takes parameters "
-            f"{sorted(strategy.parameter_names)}, got {sorted(need.parameter_references)}"
-        )
-        problems.add(need.path, need.parameters_line, message)
-
     parameters = {}
     for name, reference in need.parameter_references.items():
         parameter = _resolve_parameter(

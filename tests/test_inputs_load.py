@@ -233,6 +233,6 @@ def test_data_needs_are_typed(inputs_dir):
         "mean": "nfcms_2021.mean",
         "survey_sd": "nfcms_2021.sd",
     }
-    assert (consumption.line, consumption.parameters_line) == (1, 6)
+    assert consumption.line == 1
     assert consumption.get_parameter_line("mean") == 8
     assert consumption.get_source_value("nfcms_2021.mean").unit == "g/day"
