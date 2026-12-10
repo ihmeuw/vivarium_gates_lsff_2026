@@ -5,7 +5,7 @@ import dataclasses
 import pandas as pd
 
 from lsff_utils.data_prep.inputs import layout
-from lsff_utils.data_prep.inputs.layout import Level
+from lsff_utils.data_prep.inputs.layout import Scope
 
 ACTIVE_STAGES = ("data_prep", "results")
 
@@ -28,12 +28,12 @@ class Arm:
     @property
     def file(self) -> str:
         """The path of the arm's inputs file, such as `nigeria/wheat.yaml`."""
-        return layout.get_file(Level.ARM, self)
+        return layout.get_file(Scope.ARM, self)
 
     @property
     def location_file(self) -> str:
         """The path of the arm's location file, such as `nigeria/location.yaml`."""
-        return layout.get_file(Level.LOCATION, self)
+        return layout.get_file(Scope.LOCATION, self)
 
     def is_active(self) -> bool:
         """Whether the arm is active (`run_through` is not `none`), so inputs are checked."""

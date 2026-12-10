@@ -13,7 +13,7 @@ from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep.inputs import layout
 from lsff_utils.data_prep.inputs.arms import Arm
-from lsff_utils.data_prep.inputs.layout import Level
+from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 
@@ -36,7 +36,7 @@ class DataNeedKind:
 
     name: str
     """The name, such as `consumption` or `{fortificant}_baseline_coverage`."""
-    level: Level = Level.ARM
+    scope: Scope = Scope.ARM
     """Which file holds it: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
     units: dict[str, str]
     """The unit of each value by value name, such as `{"mean": "g/day", "sd": "g/day"}`."""
@@ -92,13 +92,13 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
     ),
     DataNeedKind(
         name="{vehicle}_hb_effect",
-        level=Level.GLOBAL,
+        scope=Scope.GLOBAL,
         units={"value": "g/L"},
         required=_is_iron_arm,
     ),
     DataNeedKind(
         name="bw_effect",
-        level=Level.GLOBAL,
+        scope=Scope.GLOBAL,
         units={"value": "g/(mg/person-day)"},
         required=_is_iron_arm,
     ),
@@ -128,7 +128,7 @@ def expand_kinds(
       `folate_baseline_coverage`.
     - `{vehicle}_hb_effect` becomes `wheat_hb_effect`.
 
-    Each name goes in the file for its kind's level. Arms share `global.yaml` and their
+    Each name goes in the file for its kind's scope. Arms share `global.yaml` and their
     location file, so those files get the names of every arm.
 
     `DataNeedKind.required` is not used here: a file may hold a data need that no arm
@@ -150,7 +150,7 @@ def expand_kinds(
     expanded: defaultdict[str, dict[str, DataNeedKind]] = defaultdict(dict)
     for arm in arms:
         for need_kind in kinds:
-            file_needs = expanded[layout.get_file(need_kind.level, arm)]
+            file_needs = expanded[layout.get_file(need_kind.scope, arm)]
             for name in _get_names_for_arm(need_kind, arm):
                 file_needs[name] = need_kind
     return expanded

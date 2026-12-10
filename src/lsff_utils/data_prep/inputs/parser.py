@@ -278,19 +278,19 @@ def parse_files(
         compute strategies, and data needs that an arm requires but its file lacks.
     """
     expected_by_file = data_need.expand_kinds(data_need.DATA_NEED_KINDS, active_arms)
-    level_for_name = {
-        name: need_kind.level
+    scope_for_name = {
+        name: need_kind.scope
         for needs in expected_by_file.values()
         for name, need_kind in needs.items()
     }
     parsed = {}
     problems = []
     for display_path, contents in contents_by_path.items():
-        file_level = layout.get_level(display_path)
+        file_scope = layout.get_scope(display_path)
         belongs_in = {
-            name: layout.describe_file(level)
-            for name, level in level_for_name.items()
-            if level != file_level
+            name: layout.describe_file(scope)
+            for name, scope in scope_for_name.items()
+            if scope != file_scope
         }
         parsed[display_path], file_problems = parse_file(
             display_path,
