@@ -1,4 +1,4 @@
-"""Data needs: their kinds, the file each goes in, and each form a data need takes.
+"""Data needs: their kinds, and each form a data need takes.
 
 A data need has three forms. Its `DataNeedKind` gives the rules it follows. A `DataNeed`
 is the data need as written in the YAML. A `ResolvedNeed` is the data need with its
@@ -6,12 +6,10 @@ parameters resolved, ready for its compute strategy.
 """
 
 import dataclasses
-import itertools
-from collections import defaultdict
 from collections.abc import Mapping
-from typing import Any, Callable, Sequence
+from typing import Any, Callable
 
-from lsff_utils.data_prep.inputs import layout, reader
+from lsff_utils.data_prep.inputs import reader
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
@@ -103,57 +101,6 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         required=_is_iron_arm,
     ),
 ]
-
-
-def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
-    """The concrete data need names a kind gives for one arm."""
-    fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
-    vehicles = (arm.vehicle,) if "{vehicle}" in need_kind.name else ("",)
-    return [
-        need_kind.name.replace("{fortificant}", fortificant).replace("{vehicle}", vehicle)
-        for fortificant, vehicle in itertools.product(fortificants, vehicles)
-    ]
-
-
-def expand_kinds(
-    kinds: Sequence[DataNeedKind], arms: Sequence[Arm]
-) -> defaultdict[str, dict[str, DataNeedKind]]:
-    """Return the data need names each inputs file may hold, and the kind of each name.
-
-    A kind's name can contain `{fortificant}` and `{vehicle}`. For each arm, these are
-    replaced with the arm's fortificants and vehicle. For a wheat arm with iron and folate:
-
-    - `fortifiability` stays `fortifiability`.
-    - `{fortificant}_baseline_coverage` becomes `iron_baseline_coverage` and
-      `folate_baseline_coverage`.
-    - `{vehicle}_hb_effect` becomes `wheat_hb_effect`.
-
-    Each name goes in the file for its kind's scope. Arms share `global.yaml` and their
-    location file, so those files get the names of every arm.
-
-    `DataNeedKind.required` is not used here: a file may hold a data need that no arm
-    requires. `parser.parse_file` checks the required ones.
-
-    Parameters
-    ----------
-    kinds
-        The data need kinds, such as `DATA_NEED_KINDS`.
-    arms
-        The arms whose data need names to fill in.
-
-    Returns
-    -------
-        The data need kinds of each file, as `{path: {data need name: DataNeedKind}}`. The
-        path is relative to the inputs directory, such as `nigeria/wheat.yaml`. A file that
-        may hold no data needs is not a key, and looking it up gives an empty dict.
-    """
-    expanded: defaultdict[str, dict[str, DataNeedKind]] = defaultdict(dict)
-    for arm in arms:
-        for need_kind in kinds:
-            file_needs = expanded[layout.get_file(need_kind.scope, arm)]
-            for name in _get_names_for_arm(need_kind, arm):
-                file_needs[name] = need_kind
-    return expanded
 
 
 @dataclasses.dataclass(frozen=True)

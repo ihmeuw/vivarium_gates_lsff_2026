@@ -1,13 +1,19 @@
 """Parse each inputs file: check its data needs and fields, and build its DataNeeds."""
 
+import dataclasses
 import datetime
+import itertools
 from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep.inputs import data_need, layout, reader
 from lsff_utils.data_prep.inputs.arms import Arm
-from lsff_utils.data_prep.inputs.data_need import DataNeed, DataNeedKind, Source
+from lsff_utils.data_prep.inputs.data_need import (
+    DataNeed,
+    DataNeedKind,
+    Source,
+)
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
@@ -179,17 +185,82 @@ def _parse_need(
     return DataNeed(name, need_kind, body, sources, display_path, line), []
 
 
+def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
+    """The concrete data need names a kind gives for one arm."""
+    fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
+    vehicles = (arm.vehicle,) if "{vehicle}" in need_kind.name else ("",)
+    return [
+        need_kind.name.replace("{fortificant}", fortificant).replace("{vehicle}", vehicle)
+        for fortificant, vehicle in itertools.product(fortificants, vehicles)
+    ]
+
+
+@dataclasses.dataclass(frozen=True)
+class AllowedName:
+    """A data need name that one inputs file may hold."""
+
+    name: str
+    """The filled-in name, such as `iron_baseline_coverage`."""
+    kind: DataNeedKind
+    """The kind that gives the name, such as `{fortificant}_baseline_coverage`."""
+    requiring_arms: list[Arm] = dataclasses.field(default_factory=list)
+    """The arms that require a data need of this name in the file. Empty if none does."""
+
+
+def build_allowed_names(
+    kinds: Sequence[DataNeedKind], arms: Sequence[Arm]
+) -> defaultdict[str, dict[str, AllowedName]]:
+    """Return the data need names each inputs file may hold, with the kind of each name.
+
+    A kind's name can contain `{fortificant}` and `{vehicle}`. For each arm, these are
+    replaced with the arm's fortificants and vehicle. For a wheat arm with iron and folate:
+
+    - `fortifiability` stays `fortifiability`.
+    - `{fortificant}_baseline_coverage` becomes `iron_baseline_coverage` and
+      `folate_baseline_coverage`.
+    - `{vehicle}_hb_effect` becomes `wheat_hb_effect`.
+
+    Each name goes in the file for its kind's scope. Arms share `global.yaml` and their
+    location file, so those files get the names of every arm.
+
+    A file may hold a data need that no arm requires. Each name records the arms that
+    do require it, from `DataNeedKind.required`.
+
+    Parameters
+    ----------
+    kinds
+        The data need kinds, such as `DATA_NEED_KINDS`.
+    arms
+        The arms whose data need names to fill in.
+
+    Returns
+    -------
+        The allowed names of each file, as `{path: {data need name: AllowedName}}`. The
+        path is relative to the inputs directory, such as `nigeria/wheat.yaml`. A file that
+        may hold no data needs is not a key, and looking it up gives an empty dict.
+    """
+    allowed_names_by_path: defaultdict[str, dict[str, AllowedName]] = defaultdict(dict)
+    for arm in arms:
+        for need_kind in kinds:
+            allowed_names = allowed_names_by_path[layout.get_file(need_kind.scope, arm)]
+            for name in _get_names_for_arm(need_kind, arm):
+                if name not in allowed_names:
+                    allowed_names[name] = AllowedName(name, need_kind)
+                if need_kind.required(arm):
+                    allowed_names[name].requiring_arms.append(arm)
+    return allowed_names_by_path
+
+
 def parse_file(
     display_path: str,
     contents: Any,
-    need_kind_for_name: dict[str, DataNeedKind],
-    requiring_arms: dict[str, list[Arm]],
+    allowed_names: dict[str, AllowedName],
     scope_for_name: dict[str, Scope],
     registry: StrategyRegistry,
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
     """Check one file's data needs and fields, and build its `DataNeed`s.
 
-    Three parameters are keyed by data need name. A name has its placeholders filled in,
+    Two parameters are keyed by data need name. A name has its placeholders filled in,
     such as `iron_baseline_coverage`.
 
     Parameters
@@ -199,11 +270,9 @@ def parse_file(
     contents
         The file's loaded contents: its top-level mapping, or None for an empty or missing
         file.
-    need_kind_for_name
-        The kind of each data need name that this file may hold. A key of the file that
-        is not a name here is reported as unknown or misplaced.
-    requiring_arms
-        The arms that require each data need name that this file must hold. A name here
+    allowed_names
+        Each data need name that this file may hold. A key of the file that is not a name
+        here is reported as unknown or misplaced. A name here that an arm requires and
         that is not a key of the file is reported as missing.
     scope_for_name
         The scope of each data need name that any file of the active arms may hold. A key
@@ -225,7 +294,7 @@ def parse_file(
     for raw_name, body in contents.items():
         name = str(raw_name)
         line = reader.get_key_line(contents, raw_name, 1)
-        if name not in need_kind_for_name:
+        if name not in allowed_names:
             scope = scope_for_name.get(name)
             if scope is not None and scope != layout.get_scope(display_path):
                 message = f"'{name}' belongs in {layout.describe_file(scope)}"
@@ -234,7 +303,7 @@ def parse_file(
             problems.append(Problem(display_path, line, message))
             continue
         need, need_problems = _parse_need(
-            display_path, name, need_kind_for_name[name], body, line, registry
+            display_path, name, allowed_names[name].kind, body, line, registry
         )
         problems.extend(need_problems)
         if need is not None:
@@ -242,34 +311,14 @@ def parse_file(
     # Compare with the keys written in the file, not with the data needs that parsed, so
     # a data need with a bad field is reported once, for its field, and not also as missing
     written = {str(raw_name) for raw_name in contents}
-    for name, arms in requiring_arms.items():
-        if name not in written:
-            arm_names = ", ".join(f"{arm.location} {arm.vehicle}" for arm in arms)
+    for name, allowed_name in allowed_names.items():
+        if allowed_name.requiring_arms and name not in written:
+            arm_names = ", ".join(
+                f"{arm.location} {arm.vehicle}" for arm in allowed_name.requiring_arms
+            )
             message = f"missing data need '{name}', required for {arm_names}"
             problems.append(Problem(display_path, 1, message))
     return needs, problems
-
-
-def _get_requiring_arms(
-    active_arms: Sequence[Arm],
-) -> defaultdict[str, defaultdict[str, list[Arm]]]:
-    """Return the arms that require each data need, as `{path: {data need name: [arms]}}`.
-
-    The path is the file that must hold the data need. Arms share `global.yaml` and their
-    location file, so a data need in those files can have several arms.
-    """
-    requiring_arms: defaultdict[str, defaultdict[str, list[Arm]]] = defaultdict(
-        lambda: defaultdict(list)
-    )
-    for arm in active_arms:
-        required_kinds = [
-            need_kind for need_kind in data_need.DATA_NEED_KINDS if need_kind.required(arm)
-        ]
-        required_by_path = data_need.expand_kinds(required_kinds, [arm])
-        for display_path, need_kind_for_name in required_by_path.items():
-            for name in need_kind_for_name:
-                requiring_arms[display_path][name].append(arm)
-    return requiring_arms
 
 
 def parse_files(
@@ -305,12 +354,11 @@ def parse_files(
         With every problem found: unknown or misplaced data needs, bad fields, unknown
         compute strategies, and data needs that an arm requires but its file lacks.
     """
-    need_kinds_by_path = data_need.expand_kinds(data_need.DATA_NEED_KINDS, active_arms)
-    requiring_arms_by_path = _get_requiring_arms(active_arms)
+    allowed_names_by_path = build_allowed_names(data_need.DATA_NEED_KINDS, active_arms)
     scope_for_name = {
-        name: need_kind.scope
-        for need_kind_for_name in need_kinds_by_path.values()
-        for name, need_kind in need_kind_for_name.items()
+        name: allowed_name.kind.scope
+        for allowed_names in allowed_names_by_path.values()
+        for name, allowed_name in allowed_names.items()
     }
     parsed = {}
     problems = []
@@ -318,8 +366,7 @@ def parse_files(
         parsed[display_path], file_problems = parse_file(
             display_path=display_path,
             contents=contents,
-            need_kind_for_name=need_kinds_by_path[display_path],
-            requiring_arms=requiring_arms_by_path[display_path],
+            allowed_names=allowed_names_by_path[display_path],
             scope_for_name=scope_for_name,
             registry=registry,
         )
