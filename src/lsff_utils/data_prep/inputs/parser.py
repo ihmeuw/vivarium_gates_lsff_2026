@@ -9,6 +9,7 @@ from lsff_utils.data_prep.inputs import data_need, layout, reader
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed, DataNeedKind, Source
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
+from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
@@ -181,12 +182,39 @@ def _parse_need(
 def parse_file(
     display_path: str,
     contents: Any,
-    need_kinds: dict[str, DataNeedKind],
+    need_kind_for_name: dict[str, DataNeedKind],
     requiring_arms: dict[str, list[Arm]],
-    belongs_in: dict[str, str],
+    scope_for_name: dict[str, Scope],
     registry: StrategyRegistry,
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
-    """Check a file's data needs and fields, and build its `DataNeed`s."""
+    """Check one file's data needs and fields, and build its `DataNeed`s.
+
+    Three parameters are keyed by data need name. A name has its placeholders filled in,
+    such as `iron_baseline_coverage`.
+
+    Parameters
+    ----------
+    display_path
+        The file's path relative to the inputs directory, such as `nigeria/wheat.yaml`.
+    contents
+        The file's loaded contents: its top-level mapping, or None for an empty or missing
+        file.
+    need_kind_for_name
+        The kind of each data need name that this file may hold. A key of the file that
+        is not a name here is reported as unknown or misplaced.
+    requiring_arms
+        The arms that require each data need name that this file must hold. A name here
+        that is not a key of the file is reported as missing.
+    scope_for_name
+        The scope of each data need name that any file of the active arms may hold. A key
+        of the file whose name has another scope is reported with the file it belongs in.
+    registry
+        Every compute strategy. A data need must name one of them.
+
+    Returns
+    -------
+        The file's data needs that have no problems, by name, and every problem found.
+    """
     if contents is None:
         contents = {}
     if not isinstance(contents, Mapping):
@@ -197,15 +225,16 @@ def parse_file(
     for raw_name, body in contents.items():
         name = str(raw_name)
         line = reader.get_key_line(contents, raw_name, 1)
-        if name not in need_kinds:
-            if name in belongs_in:
-                message = f"'{name}' belongs in {belongs_in[name]}"
+        if name not in need_kind_for_name:
+            scope = scope_for_name.get(name)
+            if scope is not None and scope != layout.get_scope(display_path):
+                message = f"'{name}' belongs in {layout.describe_file(scope)}"
             else:
                 message = f"unknown data need '{name}'"
             problems.append(Problem(display_path, line, message))
             continue
         need, need_problems = _parse_need(
-            display_path, name, need_kinds[name], body, line, registry
+            display_path, name, need_kind_for_name[name], body, line, registry
         )
         problems.extend(need_problems)
         if need is not None:
@@ -237,8 +266,8 @@ def _get_requiring_arms(
             need_kind for need_kind in data_need.DATA_NEED_KINDS if need_kind.required(arm)
         ]
         required_by_path = data_need.expand_kinds(required_kinds, [arm])
-        for display_path, need_kinds in required_by_path.items():
-            for name in need_kinds:
+        for display_path, need_kind_for_name in required_by_path.items():
+            for name in need_kind_for_name:
                 requiring_arms[display_path][name].append(arm)
     return requiring_arms
 
@@ -280,24 +309,18 @@ def parse_files(
     requiring_arms_by_path = _get_requiring_arms(active_arms)
     scope_for_name = {
         name: need_kind.scope
-        for need_kinds in need_kinds_by_path.values()
-        for name, need_kind in need_kinds.items()
+        for need_kind_for_name in need_kinds_by_path.values()
+        for name, need_kind in need_kind_for_name.items()
     }
     parsed = {}
     problems = []
     for display_path, contents in contents_by_path.items():
-        file_scope = layout.get_scope(display_path)
-        belongs_in = {
-            name: layout.describe_file(scope)
-            for name, scope in scope_for_name.items()
-            if scope != file_scope
-        }
         parsed[display_path], file_problems = parse_file(
             display_path=display_path,
             contents=contents,
-            need_kinds=need_kinds_by_path[display_path],
+            need_kind_for_name=need_kinds_by_path[display_path],
             requiring_arms=requiring_arms_by_path[display_path],
-            belongs_in=belongs_in,
+            scope_for_name=scope_for_name,
             registry=registry,
         )
         problems.extend(file_problems)
