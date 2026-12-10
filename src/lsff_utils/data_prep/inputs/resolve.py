@@ -236,7 +236,6 @@ def resolve_need(
     collector if it has some.
     """
     count = problems.count
-    parameters_line = need.get_field_line("parameters")
     strategy = registry.get_strategy(need.compute_strategy)
 
     if strategy.name == strategies.IDENTITY:
@@ -246,13 +245,13 @@ def resolve_need(
                 f"identity parameters must be the value names of '{need.name}': "
                 f"{value_names}, got {sorted(need.parameter_references)}"
             )
-            problems.add(need.path, parameters_line, message)
+            problems.add(need.path, need.parameters_line, message)
     elif set(need.parameter_references) != set(strategy.parameter_names):
         message = (
             f"compute strategy '{strategy.name}' takes parameters "
             f"{sorted(strategy.parameter_names)}, got {sorted(need.parameter_references)}"
         )
-        problems.add(need.path, parameters_line, message)
+        problems.add(need.path, need.parameters_line, message)
 
     parameters = {}
     for name, reference in need.parameter_references.items():

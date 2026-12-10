@@ -220,3 +220,19 @@ def test_sources_are_typed(inputs_dir):
     u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption"]
     mean = u5.sources["nfcms_u5_mean"].get_value()
     assert (mean.file, mean.value, mean.unit) == ("data/nigeria_u5_mean.csv", None, "g/day")
+
+
+def test_data_needs_are_typed(inputs_dir):
+    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption"]
+    assert consumption.reason == "NFCMS share and mean; NFCMS SD applied to consumers"
+    assert consumption.decider == "research team"
+    assert str(consumption.date_of_decision) == "2026-10-02"
+    assert consumption.compute_strategy == "consumer_cv"
+    assert consumption.parameter_references == {
+        "share": "nfcms_2021.share",
+        "mean": "nfcms_2021.mean",
+        "survey_sd": "nfcms_2021.sd",
+    }
+    assert (consumption.line, consumption.parameters_line) == (1, 6)
+    assert consumption.get_parameter_line("mean") == 8
+    assert consumption.get_source_value("nfcms_2021.mean").unit == "g/day"

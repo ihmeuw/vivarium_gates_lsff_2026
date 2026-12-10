@@ -335,7 +335,14 @@ def _parse_need(
     )
     if problems.count != count:
         return None
-    return DataNeed(name, need_kind, body, sources, display_path, line)
+    return DataNeed.from_fields(
+        name=name,
+        kind=need_kind,
+        fields=body,
+        sources=sources,
+        path=display_path,
+        line=line,
+    )
 
 
 def _check_references(

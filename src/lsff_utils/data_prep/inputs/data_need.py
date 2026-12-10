@@ -6,6 +6,7 @@ strategy.
 """
 
 import dataclasses
+import datetime
 from collections.abc import Mapping
 from typing import Any, Callable
 
@@ -204,38 +205,78 @@ class Source:
 
 @dataclasses.dataclass
 class DataNeed:
-    """One data need, as written in the YAML.
+    """One data need: the decision behind it, its compute strategy and its sources.
 
-    The parse stage builds it. The resolve stage then sets its parameters, and nothing
-    else changes it.
+    The parse stage builds it from a data need in the YAML that it has checked. The
+    resolve stage then sets its parameters, and nothing else changes it.
     """
 
     name: str
     """The data need's top-level key, such as `consumption`."""
     kind: DataNeedKind
     """The kind of data need this is an example of."""
-    fields: Mapping[Any, Any]
-    """The data need's fields as loaded, such as `reason` and `parameters`."""
+    reason: str
+    """What `reason` gives: why these sources and this compute strategy were chosen."""
+    decider: str
+    """What `decider` gives: who made the decision."""
+    date_of_decision: datetime.date | str
+    """What `date_of_decision` gives."""
+    compute_strategy: str
+    """What `compute_strategy` gives: the name of the compute strategy."""
+    parameter_references: dict[str, str]
+    """What `parameters` gives: the source reference of each parameter, such as
+    `nfcms_2021.mean`."""
     sources: dict[str, Source]
     """The data need's sources, by name."""
     path: str
     """The file, relative to the inputs directory."""
     line: int
     """The 1-based line of the data need's key."""
+    parameters_line: int
+    """The 1-based line of the `parameters` key."""
+    _parameter_lines: dict[str, int]
+    """The 1-based line of each parameter under `parameters`."""
     _parameters: dict[str, Parameter] | None = dataclasses.field(
         default=None, init=False, repr=False, compare=False
     )
     """The resolved parameters, or None before the resolve stage sets them."""
 
-    @property
-    def compute_strategy(self) -> str:
-        """The name of the compute strategy."""
-        return str(self.fields["compute_strategy"])
+    @classmethod
+    def from_fields(
+        cls,
+        name: str,
+        kind: DataNeedKind,
+        fields: Mapping[Any, Any],
+        sources: dict[str, Source],
+        path: str,
+        line: int,
+    ) -> "DataNeed":
+        """Build a data need from its mapping in the YAML and its sources.
 
-    @property
-    def parameter_references(self) -> dict[str, str]:
-        """The source reference of each parameter, such as `nfcms_2021.mean`."""
-        return {str(key): str(value) for key, value in self.fields["parameters"].items()}
+        `fields` is the data need's mapping as loaded, and `line` is the line of the data
+        need's key. The parse stage must have checked the mapping.
+        """
+        parameters = fields["parameters"]
+        parameters_line = reader.get_key_line(fields, "parameters", line)
+        return cls(
+            name=name,
+            kind=kind,
+            reason=fields["reason"],
+            decider=fields["decider"],
+            date_of_decision=fields["date_of_decision"],
+            compute_strategy=fields["compute_strategy"],
+            parameter_references={
+                str(parameter): str(reference) for parameter, reference in parameters.items()
+            },
+            sources=sources,
+            path=path,
+            line=line,
+            parameters_line=parameters_line,
+            _parameter_lines={
+                str(parameter): reader.get_key_line(parameters, parameter, parameters_line)
+                for parameter in parameters
+            },
+        )
 
     @property
     def parameters(self) -> dict[str, Parameter]:
@@ -255,15 +296,9 @@ class DataNeed:
         """Set the resolved parameters. Only the resolve stage does this."""
         self._parameters = parameters
 
-    def get_field_line(self, field: str) -> int:
-        """The 1-based line of one of the data need's fields."""
-        return reader.get_key_line(self.fields, field, self.line)
-
     def get_parameter_line(self, parameter: str) -> int:
         """The 1-based line of one parameter under `parameters`."""
-        return reader.get_key_line(
-            self.fields["parameters"], parameter, self.get_field_line("parameters")
-        )
+        return self._parameter_lines[parameter]
 
     def get_source_value(self, reference: str) -> SourceValue:
         """Return the value of a source that a parameter's reference points to.
