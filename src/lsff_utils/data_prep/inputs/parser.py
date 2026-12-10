@@ -181,7 +181,7 @@ def _parse_need(
 def parse_file(
     display_path: str,
     contents: Any,
-    expected: dict[str, DataNeedKind],
+    need_kinds: dict[str, DataNeedKind],
     belongs_in: dict[str, str],
     registry: StrategyRegistry,
 ) -> tuple[dict[str, DataNeed], list[Problem]]:
@@ -196,7 +196,7 @@ def parse_file(
     for raw_name, body in contents.items():
         name = str(raw_name)
         line = data_need.get_key_line(contents, raw_name, 1)
-        if name not in expected:
+        if name not in need_kinds:
             if name in belongs_in:
                 message = f"'{name}' belongs in {belongs_in[name]}"
             else:
@@ -204,7 +204,7 @@ def parse_file(
             problems.append(Problem(display_path, line, message))
             continue
         need, need_problems = _parse_need(
-            display_path, name, expected[name], body, line, registry
+            display_path, name, need_kinds[name], body, line, registry
         )
         problems.extend(need_problems)
         if need is not None:
@@ -277,11 +277,11 @@ def parse_files(
         With every problem found: unknown or misplaced data needs, bad fields, unknown
         compute strategies, and data needs that an arm requires but its file lacks.
     """
-    expected_by_file = data_need.expand_kinds(data_need.DATA_NEED_KINDS, active_arms)
+    need_kinds_by_path = data_need.expand_kinds(data_need.DATA_NEED_KINDS, active_arms)
     scope_for_name = {
         name: need_kind.scope
-        for needs in expected_by_file.values()
-        for name, need_kind in needs.items()
+        for need_kinds in need_kinds_by_path.values()
+        for name, need_kind in need_kinds.items()
     }
     parsed = {}
     problems = []
@@ -295,7 +295,7 @@ def parse_files(
         parsed[display_path], file_problems = parse_file(
             display_path,
             contents,
-            expected_by_file[display_path],
+            need_kinds_by_path[display_path],
             belongs_in,
             registry,
         )
