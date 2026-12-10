@@ -1,6 +1,5 @@
 """Resolve a data need's parameters into long tables, with their units, for `call`."""
 
-import dataclasses
 import math
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
@@ -11,7 +10,7 @@ import pandas as pd
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import layout, parser, reader
 from lsff_utils.data_prep.inputs.arms import Arm
-from lsff_utils.data_prep.inputs.data_need import DataNeed, Source
+from lsff_utils.data_prep.inputs.data_need import DataNeed
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.strategies import Parameter, Strategy, StrategyRegistry
 
@@ -148,125 +147,96 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return broadcast_tables
 
 
-@dataclasses.dataclass
-class _NeedResolver:
-    """Resolves one data need's parameters and adds its problems to the collector."""
+def _find_fields(need: DataNeed, reference: str) -> tuple[Mapping[Any, Any], int]:
+    """Return the fields that a parameter's reference points to, and their line.
 
-    need: DataNeed
-    """The data need being resolved."""
-    inputs_dir: Path
-    """The inputs directory, which file sources are relative to."""
-    scenarios: tuple[str, ...]
-    """The scenarios a scenario mapping in the data need's file must cover."""
-    problems: ProblemCollector
-    """The collector that the data need's problems are added to."""
-    source_ok: dict[str, bool] = dataclasses.field(default_factory=dict)
-    """Whether each source checked so far has no problems, so each is checked once."""
+    A reference such as `nfcms_2021` points to the fields of that source. A reference
+    such as `nfcms_2021.mean` points to the fields of one named value of the source. The
+    parse stage has checked that the reference fits the source.
+    """
+    source_name, dot, value_name = reference.partition(".")
+    source = need.sources[source_name]
+    if not dot:
+        return source.fields, source.line
+    named_values = source.fields["values"]
+    key = next(key for key in named_values if str(key) == value_name)
+    return named_values[key], reader.get_key_line(named_values, key, source.line)
 
-    def add_problem(self, line: int, message: str) -> None:
-        """Add a problem at a line of the data need's file."""
-        self.problems.add(self.need.path, line, message)
 
-    def check_source(self, source: Source) -> bool:
-        """Check a source the first time it is used, and return whether it is valid."""
-        if source.name not in self.source_ok:
-            self.source_ok[source.name] = parser.check_source(
-                source, self.need.path, self.problems
+def _check_unit(
+    need: DataNeed,
+    parameter: str,
+    reference: str,
+    unit: str,
+    strategy: Strategy,
+    line: int,
+    problems: ProblemCollector,
+) -> bool:
+    """Return whether a parameter's unit is known and fits what the strategy expects.
+
+    The unit fits if it can be converted to the unit that the strategy expects. For the
+    identity strategy, which does not convert, it must be the unit of the data need kind.
+    If the unit does not fit, add a problem.
+    """
+    source_name, dot, value_name = reference.partition(".")
+    what = value_name if dot else source_name
+    if unit not in strategies.KNOWN_UNITS:
+        problems.add(need.path, line, f"source '{source_name}': unknown unit '{unit}'")
+        return False
+    if strategy.name == strategies.IDENTITY:
+        target = need.kind.units.get(parameter)
+        if target is not None and unit != target:
+            message = (
+                f"source '{source_name}' gives '{what}' in {unit}, but data need "
+                f"'{need.name}' uses identity, which does not convert units, so it "
+                f"must be given in {target}"
             )
-        return self.source_ok[source.name]
-
-    def resolve_parameter(
-        self, parameter: str, reference: str, strategy: Strategy
-    ) -> Parameter | None:
-        """Follow a parameter to its source, and return its table and unit, or None."""
-        line = self.need.get_parameter_line(parameter)
-        source_name, dot, value_name = reference.partition(".")
-        source = self.need.sources.get(source_name)
-        if source is None:
-            self.add_problem(
-                line,
-                f"parameter '{parameter}' names source '{source_name}' that does not exist",
-            )
-            return None
-        if not self.check_source(source):
-            return None
-
-        named_values = source.fields.get("values")
-        if named_values is not None:
-            names = [str(key) for key in named_values]
-            if not dot:
-                example = parameter if parameter in names else names[0]
-                self.add_problem(
-                    line,
-                    f"parameter '{parameter}' names the named set '{source_name}'; name one "
-                    f"of its values, such as '{source_name}.{example}'",
-                )
-                return None
-            if value_name not in names:
-                self.add_problem(line, f"source '{source_name}' has no value '{value_name}'")
-                return None
-            key = next(key for key in named_values if str(key) == value_name)
-            fields, fields_line = named_values[key], reader.get_key_line(
-                named_values, key, source.line
-            )
-        elif dot:
-            self.add_problem(line, f"source '{source_name}' has no named values")
-            return None
-        else:
-            fields, fields_line = source.fields, source.line
-
-        try:
-            if "file" in fields:
-                table = resolve_file(self.inputs_dir, fields["file"])
-            else:
-                table = resolve_value(fields["value"], self.scenarios)
-        except ValueError as error:
-            self.add_problem(fields_line, f"source '{source_name}': {error}")
-            return None
-
-        unit = str(fields["units"])
-        what = value_name if dot else source_name
-        if not self._check_unit(unit, parameter, strategy, source_name, what, fields_line):
-            return None
-
-        if "scenario" in _get_dimensions(table) and not self.need.kind.varies_by_scenario:
-            self.add_problem(line, f"'{self.need.name}' does not vary by scenario")
-            return None
-        return Parameter(table, unit)
-
-    def _check_unit(
-        self,
-        unit: str,
-        parameter: str,
-        strategy: Strategy,
-        source_name: str,
-        what: str,
-        line: int,
-    ) -> bool:
-        """Whether the unit is known and can be converted to the unit the strategy expects."""
-        if unit not in strategies.KNOWN_UNITS:
-            self.add_problem(line, f"source '{source_name}': unknown unit '{unit}'")
+            problems.add(need.path, line, message)
             return False
-        if strategy.name == strategies.IDENTITY:
-            target = self.need.kind.units.get(parameter)
-            if target is not None and unit != target:
-                self.add_problem(
-                    line,
-                    f"source '{source_name}' gives '{what}' in {unit}, but data need "
-                    f"'{self.need.name}' uses identity, which does not convert units, so it "
-                    f"must be given in {target}",
-                )
-                return False
+    else:
+        target = strategy.units.get(parameter)
+        if target is not None and not strategies.can_convert(unit, target):
+            message = (
+                f"source '{source_name}' gives '{what}' in {unit}, but compute strategy "
+                f"'{strategy.name}' expects {target} for parameter '{parameter}'"
+            )
+            problems.add(need.path, line, message)
+            return False
+    return True
+
+
+def _resolve_parameter(
+    need: DataNeed,
+    parameter: str,
+    reference: str,
+    strategy: Strategy,
+    inputs_dir: Path,
+    scenarios: tuple[str, ...],
+    problems: ProblemCollector,
+) -> Parameter | None:
+    """Follow a parameter to its source, and return its table and unit.
+
+    If the parameter has a problem, add it and return None.
+    """
+    fields, fields_line = _find_fields(need, reference)
+    try:
+        if "file" in fields:
+            table = resolve_file(inputs_dir, fields["file"])
         else:
-            target = strategy.units.get(parameter)
-            if target is not None and not strategies.can_convert(unit, target):
-                self.add_problem(
-                    line,
-                    f"source '{source_name}' gives '{what}' in {unit}, but compute strategy "
-                    f"'{strategy.name}' expects {target} for parameter '{parameter}'",
-                )
-                return False
-        return True
+            table = resolve_value(fields["value"], scenarios)
+    except ValueError as error:
+        source_name = reference.partition(".")[0]
+        problems.add(need.path, fields_line, f"source '{source_name}': {error}")
+        return None
+
+    unit = str(fields["units"])
+    if not _check_unit(need, parameter, reference, unit, strategy, fields_line, problems):
+        return None
+    if "scenario" in _get_dimensions(table) and not need.kind.varies_by_scenario:
+        line = need.get_parameter_line(parameter)
+        problems.add(need.path, line, f"'{need.name}' does not vary by scenario")
+        return None
+    return Parameter(table, unit)
 
 
 def resolve_need(
@@ -281,42 +251,39 @@ def resolve_need(
     Set the parameters on the data need if it has no problems. Add its problems to the
     collector if it has some.
     """
-    resolver = _NeedResolver(need, inputs_dir, scenarios, problems)
     count = problems.count
-    strategy_name = need.compute_strategy
     parameters_line = need.get_field_line("parameters")
-    strategy = registry.get_strategy(strategy_name)
+    strategy = registry.get_strategy(need.compute_strategy)
 
     if strategy.name == strategies.IDENTITY:
         value_names = sorted(need.kind.value_names)
         if sorted(need.parameter_references) != value_names:
-            resolver.add_problem(
-                parameters_line,
+            message = (
                 f"identity parameters must be the value names of '{need.name}': "
-                f"{value_names}, got {sorted(need.parameter_references)}",
+                f"{value_names}, got {sorted(need.parameter_references)}"
             )
+            problems.add(need.path, parameters_line, message)
     elif set(need.parameter_references) != set(strategy.parameter_names):
-        resolver.add_problem(
-            parameters_line,
-            f"compute strategy '{strategy_name}' takes parameters "
-            f"{sorted(strategy.parameter_names)}, got {sorted(need.parameter_references)}",
+        message = (
+            f"compute strategy '{strategy.name}' takes parameters "
+            f"{sorted(strategy.parameter_names)}, got {sorted(need.parameter_references)}"
         )
+        problems.add(need.path, parameters_line, message)
 
     parameters = {}
     for name, reference in need.parameter_references.items():
-        parameter = resolver.resolve_parameter(name, reference, strategy)
+        parameter = _resolve_parameter(
+            need, name, reference, strategy, inputs_dir, scenarios, problems
+        )
         if parameter is not None:
             parameters[name] = parameter
     if problems.count != count:
-        return
-    if not parameters:
-        resolver.add_problem(parameters_line, f"data need '{need.name}' has no parameters")
         return
 
     try:
         tables = broadcast({name: parameter.table for name, parameter in parameters.items()})
     except BroadcastError as error:
-        resolver.add_problem(need.get_parameter_line(error.parameter), str(error))
+        problems.add(need.path, need.get_parameter_line(error.parameter), str(error))
         return
     need.parameters = {
         name: Parameter(tables[name], parameter.unit)
@@ -332,8 +299,8 @@ def resolve_data_needs(
 ) -> None:
     """Resolve each data need once, in its own file, and set its parameters.
 
-    Raise one InputError with every problem in the sources, files, units, ranges and
-    dimensions of the data needs.
+    Raise one InputError with every problem in the values, files, units and dimensions of
+    the data needs. The parse stage has already checked the sources and the references.
     """
     scenarios_by_file = {arm.file: arm.scenarios for arm in arms}
     with ProblemCollector() as problems:

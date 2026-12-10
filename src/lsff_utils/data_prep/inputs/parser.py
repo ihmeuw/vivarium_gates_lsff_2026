@@ -133,7 +133,7 @@ def _check_fields(
     return problems.count == count
 
 
-def check_source(source: Source, display_path: str, problems: ProblemCollector) -> bool:
+def _check_source(source: Source, display_path: str, problems: ProblemCollector) -> bool:
     """Add the field, type, kind and units problems of one source.
 
     Only used sources are checked. Return whether the source has no problems.
@@ -141,13 +141,13 @@ def check_source(source: Source, display_path: str, problems: ProblemCollector) 
     count = problems.count
     owner = f"source '{source.name}'"
     _check_fields(
-        display_path,
-        source.fields,
-        source.line,
-        owner,
-        _SOURCE_TYPES,
-        ("citation",),
-        problems,
+        display_path=display_path,
+        mapping=source.fields,
+        line=source.line,
+        owner=owner,
+        field_types=_SOURCE_TYPES,
+        required=("citation",),
+        problems=problems,
     )
     kinds = [kind for kind in SOURCE_KINDS if kind in source.fields]
     if len(kinds) != 1:
@@ -158,7 +158,8 @@ def check_source(source: Source, display_path: str, problems: ProblemCollector) 
         problems.add(display_path, source.line, message)
     elif kinds[0] in VALUE_KINDS and "units" not in source.fields:
         problems.add(display_path, source.line, f"{owner} is missing 'units'")
-    elif kinds[0] == "values":
+    elif kinds[0] == "values" and _is_mapping_of_mappings(source.fields["values"]):
+        # For `values` of another shape, _check_fields above reported the problem
         _check_named_values(source, display_path, problems)
     return problems.count == count
 
@@ -168,7 +169,7 @@ def _check_named_values(
 ) -> None:
     """Add the problems of the entries under a source's `values`.
 
-    Each entry needs its own units.
+    Each entry needs its own units. `values` must be a mapping whose entries are mappings.
     """
     if "units" in source.fields:
         line = reader.get_key_line(source.fields, "units", source.line)
@@ -176,13 +177,22 @@ def _check_named_values(
         problems.add(display_path, line, message)
         return
     values = source.fields["values"]
-    if not _is_mapping_of_mappings(values):
+    if not values:
+        line = reader.get_key_line(source.fields, "values", source.line)
+        message = f"'values' of source '{source.name}' is empty; give at least one value"
+        problems.add(display_path, line, message)
         return
     for value_name, entry in values.items():
         line = reader.get_key_line(values, value_name, source.line)
         owner = f"value '{value_name}' of source '{source.name}'"
         _check_fields(
-            display_path, entry, line, owner, _NAMED_VALUE_TYPES, ("units",), problems
+            display_path=display_path,
+            mapping=entry,
+            line=line,
+            owner=owner,
+            field_types=_NAMED_VALUE_TYPES,
+            required=("units",),
+            problems=problems,
         )
         if sum(kind in entry for kind in VALUE_KINDS) != 1:
             message = f"{owner} needs exactly one of {', '.join(VALUE_KINDS)}"
@@ -198,7 +208,7 @@ def _parse_need(
     registry: StrategyRegistry,
     problems: ProblemCollector,
 ) -> DataNeed | None:
-    """Check one data need's fields and build its DataNeed.
+    """Check one data need's fields, sources and references, and build its DataNeed.
 
     If the data need has a problem, add it and return None.
     """
@@ -206,9 +216,16 @@ def _parse_need(
         problems.add(display_path, line, f"data need '{name}' must be a mapping of fields")
         return None
     owner = f"data need '{name}'"
-    if not _check_fields(
-        display_path, body, line, owner, _NEED_TYPES, tuple(_NEED_TYPES), problems
-    ):
+    fields_are_valid = _check_fields(
+        display_path=display_path,
+        mapping=body,
+        line=line,
+        owner=owner,
+        field_types=_NEED_TYPES,
+        required=tuple(_NEED_TYPES),
+        problems=problems,
+    )
+    if not fields_are_valid:
         return None
     strategy_name = body["compute_strategy"]
     if not registry.has_strategy(strategy_name):
@@ -225,7 +242,70 @@ def _parse_need(
         )
         for source_name, source_body in raw_sources.items()
     }
+    references_are_valid = _check_references(
+        display_path=display_path,
+        parameters=body["parameters"],
+        parameters_line=reader.get_key_line(body, "parameters", line),
+        sources=sources,
+        problems=problems,
+    )
+    if not references_are_valid:
+        return None
     return DataNeed(name, need_kind, body, sources, display_path, line)
+
+
+def _check_references(
+    display_path: str,
+    parameters: Mapping[Any, Any],
+    parameters_line: int,
+    sources: Mapping[str, Source],
+    problems: ProblemCollector,
+) -> bool:
+    """Add the problems of a data need's parameter references and of the sources they name.
+
+    `parameters` is the data need's `parameters` field, and `parameters_line` is its line.
+
+    A reference such as `nfcms_2021` names a source that has one value. A reference such
+    as `nfcms_2021.mean` names one value of a source that has named values. Only the
+    sources that a reference names are checked. Each one is checked once, the first time
+    a reference names it. Return whether there are no problems.
+    """
+    count = problems.count
+    is_source_valid: dict[str, bool] = {}
+    for parameter, reference in parameters.items():
+        line = reader.get_key_line(parameters, parameter, parameters_line)
+        source_name, dot, value_name = str(reference).partition(".")
+        source = sources.get(source_name)
+        if source is None:
+            message = (
+                f"parameter '{parameter}' names source '{source_name}' that does not exist"
+            )
+            problems.add(display_path, line, message)
+            continue
+        if source_name not in is_source_valid:
+            is_source_valid[source_name] = _check_source(source, display_path, problems)
+        if not is_source_valid[source_name]:
+            continue
+
+        # A source has either one value or named values. A reference names a value after
+        # a dot, which fits only a source with named values.
+        has_named_values = "values" in source.fields
+        names_a_value = bool(dot)
+        value_names = [str(key) for key in source.fields.get("values", {})]
+        if has_named_values and not names_a_value:
+            example = parameter if str(parameter) in value_names else value_names[0]
+            message = (
+                f"parameter '{parameter}' names the named set '{source_name}'; name one "
+                f"of its values, such as '{source_name}.{example}'"
+            )
+            problems.add(display_path, line, message)
+        elif names_a_value and not has_named_values:
+            message = f"source '{source_name}' has no named values"
+            problems.add(display_path, line, message)
+        elif names_a_value and value_name not in value_names:
+            message = f"source '{source_name}' has no value '{value_name}'"
+            problems.add(display_path, line, message)
+    return problems.count == count
 
 
 def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
@@ -396,7 +476,9 @@ def parse_files(
     ------
     InputError
         With every problem found: unknown or misplaced data needs, bad fields, unknown
-        compute strategies, and data needs that an arm requires but its file lacks.
+        compute strategies, parameter references that do not fit their source, problems in
+        the sources that the parameters name, and data needs that an arm requires but its
+        file lacks.
     """
     allowed_names_by_path = build_allowed_names(data_need.DATA_NEED_KINDS, active_arms)
     scope_for_name = {

@@ -311,6 +311,20 @@ def units_on_a_named_set(inputs):
 
 
 @case
+def named_set_with_no_values(inputs):
+    path = inputs / WHEAT
+    text = path.read_text()
+    start = text.index("      values:\n")
+    end = text.index("    other_survey:")
+    path.write_text(text[:start] + "      values: {}\n" + text[end:])
+    return (
+        WHEAT,
+        line_of(path, "      values: {}"),
+        "'values' of source 'nfcms_2021' is empty; give at least one value",
+    )
+
+
+@case
 def named_value_with_unknown_field(inputs):
     path = inputs / WHEAT
     edit(path, '          units: "%"', '          units: "%"\n          note: rounded')
@@ -318,6 +332,24 @@ def named_value_with_unknown_field(inputs):
         WHEAT,
         line_of(path, "note: rounded"),
         "unknown field 'note' in value 'share' of source 'nfcms_2021'",
+    )
+
+
+@case
+def named_value_that_is_not_a_mapping(inputs):
+    path = inputs / WHEAT
+    edit(
+        path,
+        "        mean:\n"
+        "          value: {1: 16.1, 2: 23.4, 3: 38.2, 4: 49.3, 5: 62.4, total: 39.0}\n"
+        "          units: g/day\n",
+        "        mean: 39.0\n",
+    )
+    return (
+        WHEAT,
+        line_of(path, "      values:"),
+        "'values' of source 'nfcms_2021' must be a mapping of value name to its value and "
+        "units",
     )
 
 
