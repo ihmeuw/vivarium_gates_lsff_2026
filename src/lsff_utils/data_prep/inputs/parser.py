@@ -293,11 +293,11 @@ def parse_files(
             if scope != file_scope
         }
         parsed[display_path], file_problems = parse_file(
-            display_path,
-            contents,
-            need_kinds_by_path[display_path],
-            belongs_in,
-            registry,
+            display_path=display_path,
+            contents=contents,
+            need_kinds=need_kinds_by_path[display_path],
+            belongs_in=belongs_in,
+            registry=registry,
         )
         problems.extend(file_problems)
     problems.extend(_check_required_needs(contents_by_path, active_arms))
