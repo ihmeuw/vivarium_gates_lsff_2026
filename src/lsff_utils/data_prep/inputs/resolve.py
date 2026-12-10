@@ -11,7 +11,7 @@ import pandas as pd
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import layout, parser, reader
 from lsff_utils.data_prep.inputs.arms import Arm
-from lsff_utils.data_prep.inputs.data_need import DataNeed, ResolvedNeed, Source
+from lsff_utils.data_prep.inputs.data_need import DataNeed, Source
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.strategies import Parameter, Strategy, StrategyRegistry
 
@@ -274,8 +274,11 @@ def resolve_need(
     registry: StrategyRegistry,
     inputs_dir: Path,
     scenarios: tuple[str, ...],
-) -> tuple[ResolvedNeed | None, list[Problem]]:
-    """Resolve, check and broadcast a data need's parameters, keeping their units."""
+) -> list[Problem]:
+    """Resolve, check and broadcast a data need's parameters, keeping their units.
+
+    Set the parameters on the data need if there are no problems, and return the problems.
+    """
     resolver = _NeedResolver(need, inputs_dir, scenarios)
     strategy_name = need.compute_strategy
     parameters_line = need.get_field_line("parameters")
@@ -283,67 +286,59 @@ def resolve_need(
 
     if strategy.name == strategies.IDENTITY:
         value_names = sorted(need.kind.value_names)
-        if sorted(need.parameters) != value_names:
+        if sorted(need.parameter_references) != value_names:
             resolver.add_problem(
                 parameters_line,
                 f"identity parameters must be the value names of '{need.name}': "
-                f"{value_names}, got {sorted(need.parameters)}",
+                f"{value_names}, got {sorted(need.parameter_references)}",
             )
-    elif set(need.parameters) != set(strategy.parameter_names):
+    elif set(need.parameter_references) != set(strategy.parameter_names):
         resolver.add_problem(
             parameters_line,
             f"compute strategy '{strategy_name}' takes parameters "
-            f"{sorted(strategy.parameter_names)}, got {sorted(need.parameters)}",
+            f"{sorted(strategy.parameter_names)}, got {sorted(need.parameter_references)}",
         )
 
     parameters = {}
-    for name, reference in need.parameters.items():
+    for name, reference in need.parameter_references.items():
         parameter = resolver.resolve_parameter(name, reference, strategy)
         if parameter is not None:
             parameters[name] = parameter
     if resolver.problems:
-        return None, resolver.problems
+        return resolver.problems
     if not parameters:
         resolver.add_problem(parameters_line, f"data need '{need.name}' has no parameters")
-        return None, resolver.problems
+        return resolver.problems
 
     try:
         tables = broadcast({name: parameter.table for name, parameter in parameters.items()})
     except BroadcastError as error:
         resolver.add_problem(need.get_parameter_line(error.parameter), str(error))
-        return None, resolver.problems
-    broadcast_parameters = {
+        return resolver.problems
+    need.parameters = {
         name: Parameter(tables[name], parameter.unit)
         for name, parameter in parameters.items()
     }
-    return (
-        ResolvedNeed(need.name, strategy_name, broadcast_parameters, need.path, need.line),
-        resolver.problems,
-    )
+    return resolver.problems
 
 
 def resolve_data_needs(
-    parsed: dict[str, dict[str, DataNeed]],
+    needs_by_path: dict[str, dict[str, DataNeed]],
     registry: StrategyRegistry,
     inputs_dir: Path,
     arms: Sequence[Arm],
-) -> dict[str, dict[str, ResolvedNeed]]:
-    """Resolve each data need once, in its own file, by file and then name.
+) -> None:
+    """Resolve each data need once, in its own file, and set its parameters.
 
     Raise one InputError with every problem in the sources, files, units, ranges and
     dimensions of the data needs.
     """
     scenarios_by_file = {arm.file: arm.scenarios for arm in arms}
-    resolved: dict[str, dict[str, ResolvedNeed]] = {}
     problems = []
-    for display_path, needs in parsed.items():
+    for display_path, needs in needs_by_path.items():
         scenarios = scenarios_by_file.get(display_path, ())
-        resolved[display_path] = {}
-        for name, need in needs.items():
-            resolved_need, need_problems = resolve_need(need, registry, inputs_dir, scenarios)
+        for need in needs.values():
+            need_problems = resolve_need(need, registry, inputs_dir, scenarios)
             problems.extend(need_problems)
-            if resolved_need is not None:
-                resolved[display_path][name] = resolved_need
     if problems:
         raise InputError(problems)
-    return resolved

@@ -1,6 +1,7 @@
 import pandas as pd
 import pytest
 
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed
 from lsff_utils.data_prep.inputs.resolve import resolve_file, resolve_value
 from tests.conftest import load
 
@@ -95,3 +96,17 @@ def test_identity_value_in_the_kind_unit_loads(inputs_dir):
     hb = load(inputs_dir)[("nigeria", "wheat")]["wheat_hb_effect"]
     assert hb.parameters["value"].table["value"].tolist() == [2.08]
     assert hb.parameters["value"].unit == "g/L"
+
+
+def test_parameters_of_an_unresolved_data_need_raise():
+    need = DataNeed(
+        name="fortifiability",
+        kind=DATA_NEED_KINDS[0],
+        fields={"parameters": {"value": "assumed_all"}},
+        sources={},
+        path="nigeria/wheat.yaml",
+        line=1,
+    )
+    assert need.parameter_references == {"value": "assumed_all"}
+    with pytest.raises(RuntimeError, match="'fortifiability' in nigeria/wheat.yaml is not"):
+        need.parameters

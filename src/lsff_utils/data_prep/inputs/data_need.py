@@ -1,8 +1,8 @@
 """Data needs: their kinds, and each form a data need takes.
 
-A data need has three forms. Its `DataNeedKind` gives the rules it follows. A `DataNeed`
-is the data need as written in the YAML. A `ResolvedNeed` is the data need with its
-parameters resolved, ready for its compute strategy.
+A `DataNeedKind` gives the rules that a data need follows. A `DataNeed` is one data need
+as written in the YAML. The resolve stage adds its parameters, ready for its compute
+strategy.
 """
 
 import dataclasses
@@ -115,9 +115,13 @@ class Source:
     """The 1-based line of the source's key."""
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class DataNeed:
-    """One data need, as written in the YAML."""
+    """One data need, as written in the YAML.
+
+    The parse stage builds it. The resolve stage then sets its parameters, and nothing
+    else changes it.
+    """
 
     name: str
     """The data need's top-level key, such as `consumption`."""
@@ -131,6 +135,10 @@ class DataNeed:
     """The file, relative to the inputs directory."""
     line: int
     """The 1-based line of the data need's key."""
+    _parameters: dict[str, Parameter] | None = dataclasses.field(
+        default=None, init=False, repr=False, compare=False
+    )
+    """The resolved parameters, or None before the resolve stage sets them."""
 
     @property
     def compute_strategy(self) -> str:
@@ -138,9 +146,27 @@ class DataNeed:
         return str(self.fields["compute_strategy"])
 
     @property
-    def parameters(self) -> dict[str, str]:
+    def parameter_references(self) -> dict[str, str]:
         """The source reference of each parameter, such as `nfcms_2021.mean`."""
         return {str(key): str(value) for key, value in self.fields["parameters"].items()}
+
+    @property
+    def parameters(self) -> dict[str, Parameter]:
+        """Each parameter's broadcast table, and its unit from the YAML. `call` converts them.
+
+        Raises
+        ------
+        RuntimeError
+            If the resolve stage has not set the parameters yet.
+        """
+        if self._parameters is None:
+            raise RuntimeError(f"data need '{self.name}' in {self.path} is not resolved yet")
+        return self._parameters
+
+    @parameters.setter
+    def parameters(self, parameters: dict[str, Parameter]) -> None:
+        """Set the resolved parameters. Only the resolve stage does this."""
+        self._parameters = parameters
 
     def get_field_line(self, field: str) -> int:
         """The 1-based line of one of the data need's fields."""
@@ -151,19 +177,3 @@ class DataNeed:
         return reader.get_key_line(
             self.fields["parameters"], parameter, self.get_field_line("parameters")
         )
-
-
-@dataclasses.dataclass(frozen=True)
-class ResolvedNeed:
-    """A data need whose parameters are checked and ready for its compute strategy."""
-
-    name: str
-    """The data need's name, such as `consumption`."""
-    compute_strategy: str
-    """The name of the compute strategy to call."""
-    parameters: dict[str, Parameter]
-    """Each parameter's broadcast table, and its unit from the YAML. `call` converts them."""
-    path: str
-    """The file the data need is in, relative to the inputs directory."""
-    line: int
-    """The 1-based line of the data need's key."""

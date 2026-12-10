@@ -6,10 +6,10 @@ from typing import Sequence
 from lsff_utils import config_utils
 from lsff_utils.data_prep.inputs import arms, layout, parser, reader, resolve
 from lsff_utils.data_prep.inputs.arms import Arm
-from lsff_utils.data_prep.inputs.data_need import ResolvedNeed
+from lsff_utils.data_prep.inputs.data_need import DataNeed
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
-ArmInputs = dict[tuple[str, str], dict[str, ResolvedNeed]]
+ArmInputs = dict[tuple[str, str], dict[str, DataNeed]]
 
 
 def load_inputs(inputs_dir: Path) -> ArmInputs:
@@ -23,20 +23,20 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
     registry = StrategyRegistry()
 
     contents_by_path = reader.read_files(inputs_dir, active_arms)
-    parsed = parser.parse_files(contents_by_path, active_arms, registry)
-    resolved = resolve.resolve_data_needs(parsed, registry, inputs_dir, active_arms)
-    return _build_arm_inputs(active_arms, resolved)
+    needs_by_path = parser.parse_files(contents_by_path, active_arms, registry)
+    resolve.resolve_data_needs(needs_by_path, registry, inputs_dir, active_arms)
+    return _build_arm_inputs(active_arms, needs_by_path)
 
 
 def _build_arm_inputs(
-    active_arms: Sequence[Arm], resolved: dict[str, dict[str, ResolvedNeed]]
+    active_arms: Sequence[Arm], needs_by_path: dict[str, dict[str, DataNeed]]
 ) -> ArmInputs:
     """Each arm's resolved data needs, from its arm file, location.yaml and global.yaml."""
     arm_inputs_by_arm: ArmInputs = {}
     for arm in active_arms:
-        arm_inputs: dict[str, ResolvedNeed] = {}
+        arm_inputs: dict[str, DataNeed] = {}
         for display_path in (arm.file, arm.location_file, layout.GLOBAL_FILE):
-            arm_inputs.update(resolved[display_path])
+            arm_inputs.update(needs_by_path[display_path])
         arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
     return arm_inputs_by_arm
 
