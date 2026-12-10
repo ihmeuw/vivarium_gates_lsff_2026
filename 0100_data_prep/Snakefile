@@ -1,8 +1,7 @@
 from pathlib import Path
 
 from lsff_utils import config_utils, snakemake_utils
-from lsff_utils.data_prep.extract.snapshot import new_workbooks as new_workbooks_to_snapshot
-from lsff_utils.data_prep.extract.snapshot import take_snapshots
+from lsff_utils.data_prep.extract.snapshot import gates_foundation_is_new, snapshot_gates_foundation
 from snakemake.io import directory, touch
 
 debug = config["debug"]
@@ -59,34 +58,33 @@ rule dhs_mm:
         papermill maternal_mortality_{wildcards.location}.ipynb ../executed/dhs/{wildcards.location}/maternal_mortality_{wildcards.location}.ipynb -k python3 {papermill_engine}
         """
 
-# ETL pipeline. Its first step snapshots the GF and literature workbooks that
-# researchers download into workbooks/ (gitignored). A workbook is new when its
-# SHA-256 differs from the one sources.csv records for its snapshot, and only new
-# workbooks are extracted. With none, snapshot_workbooks is not defined and the
-# committed files in extracts/ are used as they are. Its output is a marker, not
-# the snapshots, because Snakemake deletes a job's outputs before running it, and
-# the marker is removed here so that the rule runs. This runs whenever Snakemake
-# parses this file, including dry runs and other targets.
-snapshot_marker = "0100_data_prep/build/workbooks_snapshotted"
-new_workbooks = new_workbooks_to_snapshot(
-    {
-        "gates_foundation_long.csv": "0100_data_prep/workbooks/Nutrition PST Background Data.xlsx",
-        "literature_long.csv": "0100_data_prep/workbooks/LSFF_model_inputs.xlsx",
-    },
-    "0100_data_prep/extracts/sources.csv",
+# ETL pipeline. Its first step snapshots the Gates Foundation workbook that researchers
+# download into workbooks/ (gitignored). The workbook is new when its SHA-256 differs from
+# the one sources.csv records for its snapshot, and only a new workbook is extracted.
+# Otherwise snapshot_gates_foundation is not defined and the committed snapshot in
+# extracts/ is used as it is. Its output is a marker, not the snapshot, because Snakemake
+# deletes a job's outputs before running it, and the marker is removed here so that the
+# rule runs. This runs whenever Snakemake parses this file, including dry runs and other
+# targets.
+gates_foundation_workbook = "0100_data_prep/workbooks/Nutrition PST Background Data.xlsx"
+snapshot_marker = "0100_data_prep/build/gates_foundation_snapshotted"
+gates_foundation_new = gates_foundation_is_new(
+    gates_foundation_workbook, "0100_data_prep/extracts/sources.csv"
 )
-snapshot_step = [snapshot_marker] if new_workbooks else []
+snapshot_step = [snapshot_marker] if gates_foundation_new else []
 
-if new_workbooks:
+if gates_foundation_new:
     Path(snapshot_marker).unlink(missing_ok=True)
 
-    rule snapshot_workbooks:
+    rule snapshot_gates_foundation:
         input:
-            list(new_workbooks.values())
+            gates_foundation_workbook
         output:
             touch(snapshot_marker)
         run:
-            take_snapshots(new_workbooks, "0100_data_prep/extracts", "0100_data_prep/extracts/sources.csv")
+            snapshot_gates_foundation(
+                gates_foundation_workbook, "0100_data_prep/extracts", "0100_data_prep/extracts/sources.csv"
+            )
 
 rule etl:
     input:

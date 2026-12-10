@@ -1,23 +1,19 @@
-"""Write the GF and literature snapshots, and record their workbooks in sources.csv."""
+"""Write the Gates Foundation snapshot, and record its workbook in sources.csv."""
 
 import datetime
 import hashlib
 import pathlib
-from typing import Callable
 
 import openpyxl
 import pandas as pd
 
-from lsff_utils.data_prep.extract import gates_foundation, literature
+from lsff_utils.data_prep.extract import gates_foundation
 
 SOURCES_COLUMNS = ["snapshot", "source_file", "source_modified", "sha256"]
 """The columns of sources.csv."""
 
-EXTRACTORS: dict[str, Callable[[pathlib.Path], pd.DataFrame]] = {
-    "gates_foundation_long.csv": gates_foundation.extract,
-    "literature_long.csv": literature.extract,
-}
-"""Snapshot file name to the function that extracts it from its workbook."""
+SNAPSHOT = "gates_foundation_long.csv"
+"""The file name of the Gates Foundation snapshot."""
 
 
 def sha256(path: str | pathlib.Path) -> str:
@@ -34,16 +30,13 @@ def recorded_hashes(sources: str | pathlib.Path) -> dict[str, str]:
     return dict(zip(table.snapshot, table.sha256))
 
 
-def new_workbooks(
-    workbooks: dict[str, str | pathlib.Path], sources: str | pathlib.Path
-) -> dict[str, str | pathlib.Path]:
-    """The workbooks that exist and whose SHA-256 differs from the one recorded for their snapshot."""
-    recorded = recorded_hashes(sources)
-    return {
-        snapshot: workbook
-        for snapshot, workbook in workbooks.items()
-        if pathlib.Path(workbook).exists() and sha256(workbook) != recorded.get(snapshot)
-    }
+def gates_foundation_is_new(
+    workbook: str | pathlib.Path, sources: str | pathlib.Path
+) -> bool:
+    """Whether the workbook exists and its SHA-256 differs from the one recorded for the snapshot."""
+    if not pathlib.Path(workbook).exists():
+        return False
+    return sha256(workbook) != recorded_hashes(sources).get(SNAPSHOT)
 
 
 def saved_date(workbook: pathlib.Path) -> datetime.datetime:
@@ -78,16 +71,10 @@ def record_source(
     )
 
 
-def take_snapshots(
-    workbooks: dict[str, str | pathlib.Path],
-    extracts: str | pathlib.Path,
-    sources: str | pathlib.Path,
+def snapshot_gates_foundation(
+    workbook: str | pathlib.Path, extracts: str | pathlib.Path, sources: str | pathlib.Path
 ) -> None:
-    """Extract each workbook into its snapshot in extracts, then record it in sources.csv."""
-    tables = {
-        snapshot: EXTRACTORS[snapshot](pathlib.Path(workbook))
-        for snapshot, workbook in workbooks.items()
-    }
-    for snapshot, df in tables.items():
-        df.to_csv(pathlib.Path(extracts) / snapshot, index=False, lineterminator="\n")
-        record_source(sources, snapshot, workbooks[snapshot])
+    """Extract the workbook into its snapshot in extracts, then record it in sources.csv."""
+    df = gates_foundation.extract(pathlib.Path(workbook))
+    df.to_csv(pathlib.Path(extracts) / SNAPSHOT, index=False, lineterminator="\n")
+    record_source(sources, SNAPSHOT, workbook)

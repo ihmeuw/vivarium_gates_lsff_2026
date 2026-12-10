@@ -37,7 +37,7 @@ has not been carefully reviewed by a human:
 
 - `0100_data_prep/extraction/build_workbook.py`
 - `src/lsff_utils/extraction.py`
-- `src/lsff_utils/data_prep/extract/`: `gates_foundation.py`, `literature.py` and `vocabulary.py`
+- `src/lsff_utils/data_prep/extract/`: `gates_foundation.py` and `snapshot.py`
 - `tests/test_extraction.py`
 
 The following related markdown files are also AI-generated. They have been reviewed but not
