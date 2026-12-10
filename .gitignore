@@ -168,6 +168,4 @@ model_spec_int.yaml
 !0100_data_prep/workbooks/README.md
 # The retired Data Extraction Sheet and its old build output.
 0100_data_prep/extraction/*.xlsx
-0100_data_prep/extraction/integration/comparison.xlsx
-0100_data_prep/extraction/integration/.extraction_checked
 0100_data_prep/.data_prep_results_checked

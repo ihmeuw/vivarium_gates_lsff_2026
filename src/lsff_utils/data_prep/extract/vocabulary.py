@@ -5,13 +5,13 @@ import math
 from typing import Any
 
 CV = "country_vehicle"
-"""The table of country and vehicle data needs in the old build."""
+"""The table of country and vehicle data needs, in the literature snapshot's table column."""
 CVF = "country_vehicle_fortificant"
-"""The table of country, vehicle and fortificant data needs in the old build."""
+"""The table of country, vehicle and fortificant data needs, in the literature snapshot's table column."""
 SCEN = "scenario_definition"
-"""The table of intervention scenario data needs in the old build."""
+"""The table of intervention scenario data needs, in the literature snapshot's table column."""
 VEH = "vehicle"
-"""The table of vehicle effect sizes in the old build."""
+"""The table of vehicle effect sizes, in the literature snapshot's table column."""
 
 NEEDS = {
     "any": (CV, "Vehicle consumption by WRA -- any"),
@@ -39,8 +39,6 @@ NEEDS = {
 }
 """Data need alias to its table and its full text in the literature workbook."""
 
-QUINTILES = ["Lowest", "Second", "Middle", "Fourth", "Highest"]
-"""Our wealth quintile labels, lowest first."""
 ALL_SAME = "All (assumed same)"
 """The label for a value that applies to every quintile or sex."""
 

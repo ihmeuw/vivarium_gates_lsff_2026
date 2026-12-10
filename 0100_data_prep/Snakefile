@@ -92,52 +92,12 @@ rule etl:
     input:
         snapshot_step
 
-# The extraction tables the data prep notebooks read (extraction/generated/) are built from
-# the data needs spec, the literature and GF snapshots, decisions.csv and the model's arms
-# and scenarios, by extraction/integration/build_extraction.py. Snakemake does NOT run the build: it
-# only checks that the committed tables are up to date, and stops if they aren't. Run the
-# build by hand, review what changed and commit it (see 0100_data_prep/extraction/README.md).
-# That way a failed build can't delete the committed tables, and the model only ever runs
-# on tables someone has reviewed. tests/test_extraction_build.py runs the same check.
-#
-# The check joins the DAG only when data prep runs: with skip_data_prep=true, a missing
-# check marker would otherwise make data prep rerun.
-extraction_check_marker = "0100_data_prep/extraction/integration/.extraction_checked"
-extraction_check = [] if frozen else [extraction_check_marker]
-
-rule check_extraction:
-    input:
-        [
-            f"0100_data_prep/extraction/generated/{table}.csv"
-            for table in ["country_vehicle", "country_vehicle_fortificant", "scenario_definition", "vehicle"]
-        ] + [
-            "0100_data_prep/extracts/literature_long.csv",
-            "0100_data_prep/extracts/gates_foundation_long.csv",
-            "0050_config/location_fortificant_vehicles.csv",
-            # each arm's intervention scenarios (data_needs.read_arms)
-            "0050_config/config.yaml",
-            "0100_data_prep/extraction/integration/decisions.csv",
-            "0100_data_prep/extraction/integration/build_extraction.py",
-            "0100_data_prep/extraction/integration/common.py",
-            "src/lsff_utils/data_prep/extract/vocabulary.py",
-            "0100_data_prep/extraction/integration/data_needs.py",
-            "0100_data_prep/extraction/integration/report.py",
-        ]
-    output:
-        touch(extraction_check_marker)
-    shell:
-        """
-        {common_setup}
-        cd extraction/integration
-        python build_extraction.py --check
-        """
-
 rule prep_vehicle:
     input:
         snakemake_utils.freeze([
             "0100_data_prep/extraction/prep_vehicle.ipynb",
             "0100_data_prep/extraction/generated/vehicle.csv",
-        ], frozen) + extraction_check
+        ], frozen)
     log: "0100_data_prep/executed/extraction/prep_vehicle.ipynb"
     output: 
         [
@@ -276,7 +236,7 @@ rule prep_extracted:
             "0100_data_prep/extraction/generated/country_vehicle_fortificant.csv",
             "0100_data_prep/extraction/generated/scenario_definition.csv",
             '0100_data_prep/results/wealth_quintile_probabilities/nigeria.csv',
-        ] + hces_local_files, frozen) + extraction_check
+        ] + hces_local_files, frozen)
     log: "0100_data_prep/executed/extraction/prep_extracted.ipynb"
     output: 
         extracted_output_files
