@@ -8,7 +8,7 @@ from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.inputs.parser import build_allowed_names
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
-from tests.conftest import NIGERIA_WHEAT, edit, load, use_sample_strategies
+from tests.conftest import NIGERIA_WHEAT, load, use_sample_strategies
 
 with use_sample_strategies():
     SAMPLE_STRATEGIES = StrategyRegistry()
@@ -64,15 +64,6 @@ def test_inactive_arm_needs_no_file(inputs_dir):
     rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
     inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
     assert ("nigeria", "rice") not in inputs
-
-
-def test_unused_sources_are_not_checked(inputs_dir):
-    edit(
-        inputs_dir / "nigeria" / "wheat.yaml",
-        "      citation: Example survey, Table 4\n      value: 30.1\n      units: g/day\n",
-        "      value: 30.1\n      units: furlongs\n",
-    )
-    load(inputs_dir)
 
 
 def test_empty_file_has_no_data_needs(inputs_dir):

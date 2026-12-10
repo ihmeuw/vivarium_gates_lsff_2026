@@ -172,17 +172,15 @@ def _check_unit(
     line: int,
     problems: ProblemCollector,
 ) -> bool:
-    """Return whether a parameter's unit is known and fits what the strategy expects.
+    """Return whether a parameter's unit fits what the strategy expects.
 
-    The unit fits if it can be converted to the unit that the strategy expects. For the
-    identity strategy, which does not convert, it must be the unit of the data need kind.
-    If the unit does not fit, add a problem.
+    The parse stage has checked that the unit is a known unit. The unit fits if it can be
+    converted to the unit that the strategy expects. For the identity strategy, which does
+    not convert, it must be the unit of the data need kind. If the unit does not fit, add
+    a problem.
     """
     source_name, dot, value_name = reference.partition(".")
     what = value_name if dot else source_name
-    if unit not in strategies.KNOWN_UNITS:
-        problems.add(need.path, line, f"source '{source_name}': unknown unit '{unit}'")
-        return False
     if strategy.name == strategies.IDENTITY:
         target = need.kind.units.get(parameter)
         if target is not None and unit != target:

@@ -311,6 +311,28 @@ def units_on_a_named_set(inputs):
 
 
 @case
+def source_that_no_parameter_names_is_checked(inputs):
+    path = inputs / WHEAT
+    edit(path, "      citation: Example survey, Table 4\n", "")
+    return (
+        WHEAT,
+        line_of(path, "other_survey:"),
+        "source 'other_survey' is missing 'citation'",
+    )
+
+
+@case
+def unknown_unit_on_a_source_that_no_parameter_names(inputs):
+    path = inputs / WHEAT
+    edit(
+        path,
+        "      value: 30.1\n      units: g/day\n",
+        "      value: 30.1\n      units: ells\n",
+    )
+    return WHEAT, line_of(path, "other_survey:"), "source 'other_survey': unknown unit 'ells'"
+
+
+@case
 def named_set_with_no_values(inputs):
     path = inputs / WHEAT
     text = path.read_text()
@@ -503,10 +525,10 @@ def test_every_problem_of_a_stage_is_reported_at_once(inputs_dir):
 def test_a_later_stage_does_not_run_after_a_stage_fails(inputs_dir):
     path = inputs_dir / WHEAT
     edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
-    edit(path, "      units: proportion", "      units: furlongs")
+    edit(path, "      units: proportion", '      units: "%"')
     message = load_error(inputs_dir)
     assert "unknown compute strategy 'consumer_cvv'" in message
-    assert "unknown unit" not in message
+    assert "does not convert units" not in message
 
 
 def test_a_data_need_with_a_bad_field_is_not_also_reported_missing(inputs_dir):

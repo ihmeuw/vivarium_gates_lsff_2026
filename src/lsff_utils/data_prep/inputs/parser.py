@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any, Callable, Sequence
 
+from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import data_need, layout, reader
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import (
@@ -133,10 +134,27 @@ def _check_fields(
     return problems.count == count
 
 
+def _check_unit_is_known(
+    fields: Mapping[Any, Any],
+    source_name: str,
+    display_path: str,
+    line: int,
+    problems: ProblemCollector,
+) -> None:
+    """Add a problem if the `units` of a source or of a named value is not a known unit.
+
+    Whether the unit fits the parameter that uses it is checked in the resolve stage.
+    """
+    unit = fields.get("units")
+    # For `units` that is not a string, _check_fields reported the problem
+    if isinstance(unit, str) and unit not in strategies.KNOWN_UNITS:
+        problems.add(display_path, line, f"source '{source_name}': unknown unit '{unit}'")
+
+
 def _check_source(source: Source, display_path: str, problems: ProblemCollector) -> bool:
     """Add the field, type, kind and units problems of one source.
 
-    Only used sources are checked. Return whether the source has no problems.
+    Return whether the source has no problems.
     """
     count = problems.count
     owner = f"source '{source.name}'"
@@ -158,6 +176,14 @@ def _check_source(source: Source, display_path: str, problems: ProblemCollector)
         problems.add(display_path, source.line, message)
     elif kinds[0] in VALUE_KINDS and "units" not in source.fields:
         problems.add(display_path, source.line, f"{owner} is missing 'units'")
+    elif kinds[0] in VALUE_KINDS:
+        _check_unit_is_known(
+            fields=source.fields,
+            source_name=source.name,
+            display_path=display_path,
+            line=source.line,
+            problems=problems,
+        )
     elif kinds[0] == "values" and _is_mapping_of_mappings(source.fields["values"]):
         # For `values` of another shape, _check_fields above reported the problem
         _check_named_values(source, display_path, problems)
@@ -197,6 +223,13 @@ def _check_named_values(
         if sum(kind in entry for kind in VALUE_KINDS) != 1:
             message = f"{owner} needs exactly one of {', '.join(VALUE_KINDS)}"
             problems.add(display_path, line, message)
+        _check_unit_is_known(
+            fields=entry,
+            source_name=source.name,
+            display_path=display_path,
+            line=line,
+            problems=problems,
+        )
 
 
 def _parse_need(
@@ -242,14 +275,19 @@ def _parse_need(
         )
         for source_name, source_body in raw_sources.items()
     }
-    references_are_valid = _check_references(
+    count = problems.count
+    is_source_valid = {}
+    for source_name, source in sources.items():
+        is_source_valid[source_name] = _check_source(source, display_path, problems)
+    _check_references(
         display_path=display_path,
         parameters=body["parameters"],
         parameters_line=reader.get_key_line(body, "parameters", line),
         sources=sources,
+        is_source_valid=is_source_valid,
         problems=problems,
     )
-    if not references_are_valid:
+    if problems.count != count:
         return None
     return DataNeed(name, need_kind, body, sources, display_path, line)
 
@@ -259,19 +297,18 @@ def _check_references(
     parameters: Mapping[Any, Any],
     parameters_line: int,
     sources: Mapping[str, Source],
+    is_source_valid: Mapping[str, bool],
     problems: ProblemCollector,
-) -> bool:
-    """Add the problems of a data need's parameter references and of the sources they name.
+) -> None:
+    """Add the problems of a data need's parameter references.
 
     `parameters` is the data need's `parameters` field, and `parameters_line` is its line.
+    `is_source_valid` says, for each source, whether it has no problems of its own.
 
     A reference such as `nfcms_2021` names a source that has one value. A reference such
-    as `nfcms_2021.mean` names one value of a source that has named values. Only the
-    sources that a reference names are checked. Each one is checked once, the first time
-    a reference names it. Return whether there are no problems.
+    as `nfcms_2021.mean` names one value of a source that has named values. A reference
+    to a source that has problems of its own is not checked further.
     """
-    count = problems.count
-    is_source_valid: dict[str, bool] = {}
     for parameter, reference in parameters.items():
         line = reader.get_key_line(parameters, parameter, parameters_line)
         source_name, dot, value_name = str(reference).partition(".")
@@ -282,8 +319,6 @@ def _check_references(
             )
             problems.add(display_path, line, message)
             continue
-        if source_name not in is_source_valid:
-            is_source_valid[source_name] = _check_source(source, display_path, problems)
         if not is_source_valid[source_name]:
             continue
 
@@ -305,7 +340,6 @@ def _check_references(
         elif names_a_value and value_name not in value_names:
             message = f"source '{source_name}' has no value '{value_name}'"
             problems.add(display_path, line, message)
-    return problems.count == count
 
 
 def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
