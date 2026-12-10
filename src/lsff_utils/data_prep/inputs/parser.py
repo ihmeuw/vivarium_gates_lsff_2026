@@ -28,6 +28,11 @@ def is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _is_any_value(value: Any) -> bool:
+    """Every value is accepted."""
+    return True
+
+
 def _is_string(value: Any) -> bool:
     """Whether a value is a string."""
     return isinstance(value, str)
@@ -57,30 +62,45 @@ def _is_mapping_of_mappings(value: Any) -> bool:
     )
 
 
-FieldTypes = dict[str, tuple[Callable[[Any], bool], str] | None]
+@dataclasses.dataclass(frozen=True)
+class FieldType:
+    """The type that a field must have."""
 
-_NEED_TYPES: FieldTypes = {
-    "reason": (_is_string, "a string"),
-    "decider": (_is_string, "a string"),
-    "date_of_decision": (_is_date_or_string, "a date or a string"),
-    "compute_strategy": (_is_string, "a string"),
-    "parameters": (_is_string_mapping, "a mapping of parameter name to source name"),
-    "sources": (_is_mapping_of_mappings, "a mapping of source name to mapping"),
+    matches: Callable[[Any], bool]
+    """Whether a value has this type."""
+    description: str
+    """The type in words, for the problem message, such as `a string`."""
+
+
+_ANY = FieldType(_is_any_value, "any value")
+_STRING = FieldType(_is_string, "a string")
+_DATE_OR_STRING = FieldType(_is_date_or_string, "a date or a string")
+_NUMBER_OR_STRING = FieldType(_is_number_or_string, "a number or a string")
+
+_NEED_TYPES: dict[str, FieldType] = {
+    "reason": _STRING,
+    "decider": _STRING,
+    "date_of_decision": _DATE_OR_STRING,
+    "compute_strategy": _STRING,
+    "parameters": FieldType(_is_string_mapping, "a mapping of parameter name to source name"),
+    "sources": FieldType(_is_mapping_of_mappings, "a mapping of source name to mapping"),
 }
 
-_SOURCE_TYPES: FieldTypes = {
-    "citation": (_is_string, "a string"),
-    "year": (_is_number_or_string, "a number or a string"),
-    "units": (_is_string, "a string"),
-    **{kind: None for kind in SOURCE_KINDS},
-    "values": (_is_mapping_of_mappings, "a mapping of value name to its value and units"),
-    "file": (_is_string, "a string"),
+_SOURCE_TYPES: dict[str, FieldType] = {
+    "citation": _STRING,
+    "year": _NUMBER_OR_STRING,
+    "units": _STRING,
+    **{kind: _ANY for kind in SOURCE_KINDS},
+    "values": FieldType(
+        _is_mapping_of_mappings, "a mapping of value name to its value and units"
+    ),
+    "file": _STRING,
 }
 
-_NAMED_VALUE_TYPES: FieldTypes = {
-    "value": None,
-    "file": (_is_string, "a string"),
-    "units": (_is_string, "a string"),
+_NAMED_VALUE_TYPES: dict[str, FieldType] = {
+    "value": _ANY,
+    "file": _STRING,
+    "units": _STRING,
 }
 
 
@@ -89,7 +109,7 @@ def _check_fields(
     mapping: Mapping[Any, Any],
     line: int,
     owner: str,
-    field_types: FieldTypes,
+    field_types: dict[str, FieldType],
     required: tuple[str, ...],
 ) -> list[Problem]:
     """Unknown, wrongly typed and missing fields. `owner` is like "source 'nfcms'"."""
@@ -101,8 +121,8 @@ def _check_fields(
             problems.append(Problem(display_path, field_line, message))
             continue
         field_type = field_types[field]
-        if field_type is not None and not field_type[0](value):
-            message = f"'{field}' of {owner} must be {field_type[1]}"
+        if not field_type.matches(value):
+            message = f"'{field}' of {owner} must be {field_type.description}"
             problems.append(Problem(display_path, field_line, message))
     for field in required:
         if field not in mapping:
