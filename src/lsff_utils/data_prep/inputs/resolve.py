@@ -322,7 +322,7 @@ def resolve_need(
     )
 
 
-def resolve_needs(
+def resolve_data_needs(
     parsed: dict[str, dict[str, DataNeed]],
     registry: StrategyRegistry,
     inputs_dir: Path,

@@ -24,7 +24,7 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
 
     contents_by_path = reader.read_files(inputs_dir, active_arms)
     parsed = parser.parse_files(contents_by_path, active_arms, registry)
-    resolved = resolve.resolve_needs(parsed, registry, inputs_dir, active_arms)
+    resolved = resolve.resolve_data_needs(parsed, registry, inputs_dir, active_arms)
     return _build_arm_inputs(active_arms, resolved)
 
 
