@@ -8,7 +8,7 @@ import yaml
 
 from lsff_utils.data_prep.inputs import layout
 from lsff_utils.data_prep.inputs.arms import Arm
-from lsff_utils.data_prep.inputs.errors import InputError, Problem
+from lsff_utils.data_prep.inputs.errors import ProblemCollector
 
 
 class LineMapping(dict):  # type: ignore[type-arg]
@@ -86,27 +86,27 @@ def _get_error_line(error: yaml.MarkedYAMLError) -> int:
     return mark.line + 1 if mark is not None else 1
 
 
-def read_yaml(path: Path, display_path: str) -> tuple[Any, list[Problem]]:
-    """The file's contents, with every mapping a LineMapping, or the problems reading it."""
+def read_yaml(path: Path, display_path: str, problems: ProblemCollector) -> Any:
+    """Return the file's contents, with every mapping a LineMapping.
+
+    If the file cannot be read or is not valid YAML, add a problem and return None.
+    """
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
-        return None, [Problem(display_path, 1, f"{display_path} could not be read: {error}")]
+        problems.add(display_path, 1, f"{display_path} could not be read: {error}")
+        return None
     try:
-        return yaml.load(text, Loader=_Loader), []
+        return yaml.load(text, Loader=_Loader)
     except _RefusedYAMLError as error:
-        return None, [Problem(display_path, _get_error_line(error), str(error.problem))]
+        problems.add(display_path, _get_error_line(error), str(error.problem))
     except yaml.MarkedYAMLError as error:
         detail = error.problem or error.context or "parse error"
-        return None, [
-            Problem(
-                display_path,
-                _get_error_line(error),
-                f"{display_path} is not valid YAML: {detail}",
-            )
-        ]
+        message = f"{display_path} is not valid YAML: {detail}"
+        problems.add(display_path, _get_error_line(error), message)
     except (yaml.YAMLError, ValueError, TypeError) as error:
-        return None, [Problem(display_path, 1, f"{display_path} is not valid YAML: {error}")]
+        problems.add(display_path, 1, f"{display_path} is not valid YAML: {error}")
+    return None
 
 
 def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
@@ -124,22 +124,20 @@ def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
     """
     arm_for_file = {arm.file: arm for arm in active_arms}
     contents_by_path: dict[str, Any] = {}
-    problems: list[Problem] = []
-    for display_path in sorted(_list_arm_files(active_arms)):
-        path = inputs_dir / display_path
-        if not path.is_file():
-            arm = arm_for_file.get(display_path)
-            if arm is None:
-                contents_by_path[display_path] = None  # optional; read like an empty file
-            else:
-                message = (
-                    f"{display_path} does not exist; it is required for arm "
-                    f"{arm.location} {arm.vehicle}"
-                )
-                problems.append(Problem(display_path, 1, message))
-            continue
-        contents_by_path[display_path], read_problems = read_yaml(path, display_path)
-        problems.extend(read_problems)
-    if problems:
-        raise InputError(problems)
+    with ProblemCollector() as problems:
+        for display_path in sorted(_list_arm_files(active_arms)):
+            path = inputs_dir / display_path
+            if not path.is_file():
+                arm = arm_for_file.get(display_path)
+                if arm is None:
+                    # Optional; read like an empty file
+                    contents_by_path[display_path] = None
+                else:
+                    message = (
+                        f"{display_path} does not exist; it is required for arm "
+                        f"{arm.location} {arm.vehicle}"
+                    )
+                    problems.add(display_path, 1, message)
+                continue
+            contents_by_path[display_path] = read_yaml(path, display_path, problems)
     return contents_by_path

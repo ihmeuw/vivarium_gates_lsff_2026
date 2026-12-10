@@ -14,7 +14,7 @@ from lsff_utils.data_prep.inputs.data_need import (
     DataNeedKind,
     Source,
 )
-from lsff_utils.data_prep.inputs.errors import InputError, Problem
+from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
@@ -111,65 +111,82 @@ def _check_fields(
     owner: str,
     field_types: dict[str, FieldType],
     required: tuple[str, ...],
-) -> list[Problem]:
-    """Unknown, wrongly typed and missing fields. `owner` is like "source 'nfcms'"."""
-    problems = []
+    problems: ProblemCollector,
+) -> bool:
+    """Add a problem for each unknown, wrongly typed and missing field.
+
+    `owner` is like "source 'nfcms'". Return whether the fields have no problems.
+    """
+    count = problems.count
     for field, value in mapping.items():
         field_line = reader.get_key_line(mapping, field, line)
         if field not in field_types:
-            message = f"unknown field '{field}' in {owner}"
-            problems.append(Problem(display_path, field_line, message))
+            problems.add(display_path, field_line, f"unknown field '{field}' in {owner}")
             continue
         field_type = field_types[field]
         if not field_type.matches(value):
             message = f"'{field}' of {owner} must be {field_type.description}"
-            problems.append(Problem(display_path, field_line, message))
+            problems.add(display_path, field_line, message)
     for field in required:
         if field not in mapping:
-            problems.append(Problem(display_path, line, f"{owner} is missing '{field}'"))
-    return problems
+            problems.add(display_path, line, f"{owner} is missing '{field}'")
+    return problems.count == count
 
 
-def check_source(source: Source, display_path: str) -> list[Problem]:
-    """Field, type, kind and units problems of one source. Only used sources are checked."""
+def check_source(source: Source, display_path: str, problems: ProblemCollector) -> bool:
+    """Add the field, type, kind and units problems of one source.
+
+    Only used sources are checked. Return whether the source has no problems.
+    """
+    count = problems.count
     owner = f"source '{source.name}'"
-    problems = _check_fields(
-        display_path, source.fields, source.line, owner, _SOURCE_TYPES, ("citation",)
+    _check_fields(
+        display_path,
+        source.fields,
+        source.line,
+        owner,
+        _SOURCE_TYPES,
+        ("citation",),
+        problems,
     )
     kinds = [kind for kind in SOURCE_KINDS if kind in source.fields]
     if len(kinds) != 1:
         message = f"{owner} needs exactly one of {', '.join(SOURCE_KINDS)}"
-        problems.append(Problem(display_path, source.line, message))
+        problems.add(display_path, source.line, message)
     elif kinds[0] in UNSUPPORTED_KINDS:
         message = f"'{kinds[0]}' sources are not supported yet"
-        problems.append(Problem(display_path, source.line, message))
+        problems.add(display_path, source.line, message)
     elif kinds[0] in VALUE_KINDS and "units" not in source.fields:
-        problems.append(Problem(display_path, source.line, f"{owner} is missing 'units'"))
+        problems.add(display_path, source.line, f"{owner} is missing 'units'")
     elif kinds[0] == "values":
-        problems.extend(_check_named_values(source, display_path))
-    return problems
+        _check_named_values(source, display_path, problems)
+    return problems.count == count
 
 
-def _check_named_values(source: Source, display_path: str) -> list[Problem]:
-    """Problems with the entries under a source's `values`, which each need their units."""
+def _check_named_values(
+    source: Source, display_path: str, problems: ProblemCollector
+) -> None:
+    """Add the problems of the entries under a source's `values`.
+
+    Each entry needs its own units.
+    """
     if "units" in source.fields:
         line = reader.get_key_line(source.fields, "units", source.line)
         message = f"'units' of source '{source.name}' goes under each of its values"
-        return [Problem(display_path, line, message)]
+        problems.add(display_path, line, message)
+        return
     values = source.fields["values"]
     if not _is_mapping_of_mappings(values):
-        return []
-    problems = []
+        return
     for value_name, entry in values.items():
         line = reader.get_key_line(values, value_name, source.line)
         owner = f"value '{value_name}' of source '{source.name}'"
-        problems.extend(
-            _check_fields(display_path, entry, line, owner, _NAMED_VALUE_TYPES, ("units",))
+        _check_fields(
+            display_path, entry, line, owner, _NAMED_VALUE_TYPES, ("units",), problems
         )
         if sum(kind in entry for kind in VALUE_KINDS) != 1:
             message = f"{owner} needs exactly one of {', '.join(VALUE_KINDS)}"
-            problems.append(Problem(display_path, line, message))
-    return problems
+            problems.add(display_path, line, message)
 
 
 def _parse_need(
@@ -179,20 +196,26 @@ def _parse_need(
     body: Any,
     line: int,
     registry: StrategyRegistry,
-) -> tuple[DataNeed | None, list[Problem]]:
-    """Check one data need's fields and build its DataNeed, or return its problems."""
+    problems: ProblemCollector,
+) -> DataNeed | None:
+    """Check one data need's fields and build its DataNeed.
+
+    If the data need has a problem, add it and return None.
+    """
     if not isinstance(body, Mapping):
-        message = f"data need '{name}' must be a mapping of fields"
-        return None, [Problem(display_path, line, message)]
+        problems.add(display_path, line, f"data need '{name}' must be a mapping of fields")
+        return None
     owner = f"data need '{name}'"
-    problems = _check_fields(display_path, body, line, owner, _NEED_TYPES, tuple(_NEED_TYPES))
-    if problems:
-        return None, problems
+    if not _check_fields(
+        display_path, body, line, owner, _NEED_TYPES, tuple(_NEED_TYPES), problems
+    ):
+        return None
     strategy_name = body["compute_strategy"]
     if not registry.has_strategy(strategy_name):
         strategy_line = reader.get_key_line(body, "compute_strategy", line)
         message = f"unknown compute strategy '{strategy_name}'"
-        return None, [Problem(display_path, strategy_line, message)]
+        problems.add(display_path, strategy_line, message)
+        return None
     raw_sources = body["sources"]
     sources = {
         str(source_name): Source(
@@ -202,7 +225,7 @@ def _parse_need(
         )
         for source_name, source_body in raw_sources.items()
     }
-    return DataNeed(name, need_kind, body, sources, display_path, line), []
+    return DataNeed(name, need_kind, body, sources, display_path, line)
 
 
 def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
@@ -277,7 +300,8 @@ def parse_file(
     allowed_names: dict[str, AllowedName],
     scope_for_name: dict[str, Scope],
     registry: StrategyRegistry,
-) -> tuple[dict[str, DataNeed], list[Problem]]:
+    problems: ProblemCollector,
+) -> dict[str, DataNeed]:
     """Check one file's data needs and fields, and build its `DataNeed`s.
 
     Two parameters are keyed by data need name. A name has its placeholders filled in,
@@ -299,18 +323,19 @@ def parse_file(
         of the file whose name has another scope is reported with the file it belongs in.
     registry
         Every compute strategy. A data need must name one of them.
+    problems
+        The collector that every problem found is added to.
 
     Returns
     -------
-        The file's data needs that have no problems, by name, and every problem found.
+        The file's data needs that have no problems, by name.
     """
     if contents is None:
         contents = {}
     if not isinstance(contents, Mapping):
-        message = f"{display_path} must be a mapping of data needs"
-        return {}, [Problem(display_path, 1, message)]
+        problems.add(display_path, 1, f"{display_path} must be a mapping of data needs")
+        return {}
     needs = {}
-    problems = []
     for raw_name, body in contents.items():
         name = str(raw_name)
         line = reader.get_key_line(contents, raw_name, 1)
@@ -320,12 +345,11 @@ def parse_file(
                 message = f"'{name}' belongs in {layout.describe_file(scope)}"
             else:
                 message = f"unknown data need '{name}'"
-            problems.append(Problem(display_path, line, message))
+            problems.add(display_path, line, message)
             continue
-        need, need_problems = _parse_need(
-            display_path, name, allowed_names[name].kind, body, line, registry
+        need = _parse_need(
+            display_path, name, allowed_names[name].kind, body, line, registry, problems
         )
-        problems.extend(need_problems)
         if need is not None:
             needs[name] = need
     # Compare with the keys written in the file, not with the data needs that parsed, so
@@ -337,8 +361,8 @@ def parse_file(
                 f"{arm.location} {arm.vehicle}" for arm in allowed_name.requiring_arms
             )
             message = f"missing data need '{name}', required for {arm_names}"
-            problems.append(Problem(display_path, 1, message))
-    return needs, problems
+            problems.add(display_path, 1, message)
+    return needs
 
 
 def parse_files(
@@ -381,16 +405,14 @@ def parse_files(
         for name, allowed_name in allowed_names.items()
     }
     parsed = {}
-    problems = []
-    for display_path, contents in contents_by_path.items():
-        parsed[display_path], file_problems = parse_file(
-            display_path=display_path,
-            contents=contents,
-            allowed_names=allowed_names_by_path[display_path],
-            scope_for_name=scope_for_name,
-            registry=registry,
-        )
-        problems.extend(file_problems)
-    if problems:
-        raise InputError(problems)
+    with ProblemCollector() as problems:
+        for display_path, contents in contents_by_path.items():
+            parsed[display_path] = parse_file(
+                display_path=display_path,
+                contents=contents,
+                allowed_names=allowed_names_by_path[display_path],
+                scope_for_name=scope_for_name,
+                registry=registry,
+                problems=problems,
+            )
     return parsed

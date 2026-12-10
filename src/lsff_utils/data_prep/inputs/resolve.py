@@ -12,7 +12,7 @@ from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import layout, parser, reader
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed, Source
-from lsff_utils.data_prep.inputs.errors import InputError, Problem
+from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.strategies import Parameter, Strategy, StrategyRegistry
 
 DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
@@ -150,7 +150,7 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 @dataclasses.dataclass
 class _NeedResolver:
-    """Resolves one data need's parameters and collects its problems."""
+    """Resolves one data need's parameters and adds its problems to the collector."""
 
     need: DataNeed
     """The data need being resolved."""
@@ -158,21 +158,21 @@ class _NeedResolver:
     """The inputs directory, which file sources are relative to."""
     scenarios: tuple[str, ...]
     """The scenarios a scenario mapping in the data need's file must cover."""
-    problems: list[Problem] = dataclasses.field(default_factory=list)
-    """The problems found so far."""
+    problems: ProblemCollector
+    """The collector that the data need's problems are added to."""
     source_ok: dict[str, bool] = dataclasses.field(default_factory=dict)
     """Whether each source checked so far has no problems, so each is checked once."""
 
     def add_problem(self, line: int, message: str) -> None:
-        """Record a problem at a line of the data need's file."""
-        self.problems.append(Problem(self.need.path, line, message))
+        """Add a problem at a line of the data need's file."""
+        self.problems.add(self.need.path, line, message)
 
     def check_source(self, source: Source) -> bool:
         """Check a source the first time it is used, and return whether it is valid."""
         if source.name not in self.source_ok:
-            source_problems = parser.check_source(source, self.need.path)
-            self.problems.extend(source_problems)
-            self.source_ok[source.name] = not source_problems
+            self.source_ok[source.name] = parser.check_source(
+                source, self.need.path, self.problems
+            )
         return self.source_ok[source.name]
 
     def resolve_parameter(
@@ -274,12 +274,15 @@ def resolve_need(
     registry: StrategyRegistry,
     inputs_dir: Path,
     scenarios: tuple[str, ...],
-) -> list[Problem]:
+    problems: ProblemCollector,
+) -> None:
     """Resolve, check and broadcast a data need's parameters, keeping their units.
 
-    Set the parameters on the data need if there are no problems, and return the problems.
+    Set the parameters on the data need if it has no problems. Add its problems to the
+    collector if it has some.
     """
-    resolver = _NeedResolver(need, inputs_dir, scenarios)
+    resolver = _NeedResolver(need, inputs_dir, scenarios, problems)
+    count = problems.count
     strategy_name = need.compute_strategy
     parameters_line = need.get_field_line("parameters")
     strategy = registry.get_strategy(strategy_name)
@@ -304,22 +307,21 @@ def resolve_need(
         parameter = resolver.resolve_parameter(name, reference, strategy)
         if parameter is not None:
             parameters[name] = parameter
-    if resolver.problems:
-        return resolver.problems
+    if problems.count != count:
+        return
     if not parameters:
         resolver.add_problem(parameters_line, f"data need '{need.name}' has no parameters")
-        return resolver.problems
+        return
 
     try:
         tables = broadcast({name: parameter.table for name, parameter in parameters.items()})
     except BroadcastError as error:
         resolver.add_problem(need.get_parameter_line(error.parameter), str(error))
-        return resolver.problems
+        return
     need.parameters = {
         name: Parameter(tables[name], parameter.unit)
         for name, parameter in parameters.items()
     }
-    return resolver.problems
 
 
 def resolve_data_needs(
@@ -334,11 +336,8 @@ def resolve_data_needs(
     dimensions of the data needs.
     """
     scenarios_by_file = {arm.file: arm.scenarios for arm in arms}
-    problems = []
-    for display_path, needs in needs_by_path.items():
-        scenarios = scenarios_by_file.get(display_path, ())
-        for need in needs.values():
-            need_problems = resolve_need(need, registry, inputs_dir, scenarios)
-            problems.extend(need_problems)
-    if problems:
-        raise InputError(problems)
+    with ProblemCollector() as problems:
+        for display_path, needs in needs_by_path.items():
+            scenarios = scenarios_by_file.get(display_path, ())
+            for need in needs.values():
+                resolve_need(need, registry, inputs_dir, scenarios, problems)

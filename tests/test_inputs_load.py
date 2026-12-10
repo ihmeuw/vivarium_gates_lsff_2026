@@ -2,8 +2,9 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError
 from lsff_utils.data_prep.inputs.arms import build_arms
+from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.inputs.parser import build_allowed_names
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
@@ -180,3 +181,27 @@ def test_configured_arms_come_from_the_arm_list():
         "intervention_100_nrv",
         "intervention_45_ppm",
     )
+
+
+def test_problem_collector_raises_every_problem_when_the_block_ends():
+    reached_the_end = False
+    with pytest.raises(InputError) as error:
+        with ProblemCollector() as problems:
+            problems.add("global.yaml", 3, "first")
+            assert problems.count == 1
+            problems.add("nigeria/wheat.yaml", 7, "second")
+            reached_the_end = True
+    assert reached_the_end
+    assert str(error.value) == "global.yaml:3: first\nnigeria/wheat.yaml:7: second"
+
+
+def test_problem_collector_raises_nothing_without_problems():
+    with ProblemCollector() as problems:
+        assert problems.count == 0
+
+
+def test_problem_collector_does_not_hide_another_error():
+    with pytest.raises(KeyError):
+        with ProblemCollector() as problems:
+            problems.add("global.yaml", 1, "a problem")
+            raise KeyError("another error")
