@@ -5,7 +5,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any, Callable, Sequence
 
-from lsff_utils.data_prep.inputs import data_need, layout
+from lsff_utils.data_prep.inputs import data_need, layout, reader
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed, DataNeedKind, Source
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
@@ -88,7 +88,7 @@ def _check_fields(
     """Unknown, wrongly typed and missing fields. `owner` is like "source 'nfcms'"."""
     problems = []
     for field, value in mapping.items():
-        field_line = data_need.get_key_line(mapping, field, line)
+        field_line = reader.get_key_line(mapping, field, line)
         if field not in field_types:
             message = f"unknown field '{field}' in {owner}"
             problems.append(Problem(display_path, field_line, message))
@@ -126,7 +126,7 @@ def check_source(source: Source, display_path: str) -> list[Problem]:
 def _check_named_values(source: Source, display_path: str) -> list[Problem]:
     """Problems with the entries under a source's `values`, which each need their units."""
     if "units" in source.fields:
-        line = data_need.get_key_line(source.fields, "units", source.line)
+        line = reader.get_key_line(source.fields, "units", source.line)
         message = f"'units' of source '{source.name}' goes under each of its values"
         return [Problem(display_path, line, message)]
     values = source.fields["values"]
@@ -134,7 +134,7 @@ def _check_named_values(source: Source, display_path: str) -> list[Problem]:
         return []
     problems = []
     for value_name, entry in values.items():
-        line = data_need.get_key_line(values, value_name, source.line)
+        line = reader.get_key_line(values, value_name, source.line)
         owner = f"value '{value_name}' of source '{source.name}'"
         problems.extend(
             _check_fields(display_path, entry, line, owner, _NAMED_VALUE_TYPES, ("units",))
@@ -163,7 +163,7 @@ def _parse_need(
         return None, problems
     strategy_name = body["compute_strategy"]
     if not registry.has_strategy(strategy_name):
-        strategy_line = data_need.get_key_line(body, "compute_strategy", line)
+        strategy_line = reader.get_key_line(body, "compute_strategy", line)
         message = f"unknown compute strategy '{strategy_name}'"
         return None, [Problem(display_path, strategy_line, message)]
     raw_sources = body["sources"]
@@ -171,7 +171,7 @@ def _parse_need(
         str(source_name): Source(
             str(source_name),
             source_body,
-            data_need.get_key_line(raw_sources, source_name, line),
+            reader.get_key_line(raw_sources, source_name, line),
         )
         for source_name, source_body in raw_sources.items()
     }
@@ -196,7 +196,7 @@ def parse_file(
     problems = []
     for raw_name, body in contents.items():
         name = str(raw_name)
-        line = data_need.get_key_line(contents, raw_name, 1)
+        line = reader.get_key_line(contents, raw_name, 1)
         if name not in need_kinds:
             if name in belongs_in:
                 message = f"'{name}' belongs in {belongs_in[name]}"

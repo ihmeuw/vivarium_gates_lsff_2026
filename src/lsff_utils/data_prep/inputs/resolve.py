@@ -9,7 +9,7 @@ from typing import Any, Sequence
 import pandas as pd
 
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import data_need, layout, parser
+from lsff_utils.data_prep.inputs import layout, parser, reader
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed, ResolvedNeed, Source
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
@@ -206,7 +206,7 @@ class _NeedResolver:
                 self.add_problem(line, f"source '{source_name}' has no value '{value_name}'")
                 return None
             key = next(key for key in named_values if str(key) == value_name)
-            fields, fields_line = named_values[key], data_need.get_key_line(
+            fields, fields_line = named_values[key], reader.get_key_line(
                 named_values, key, source.line
             )
         elif dot:

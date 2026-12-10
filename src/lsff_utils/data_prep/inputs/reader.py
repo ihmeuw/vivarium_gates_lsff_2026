@@ -20,6 +20,11 @@ class LineMapping(dict):  # type: ignore[type-arg]
         self.lines: dict[Any, int] = {}
 
 
+def get_key_line(mapping: Any, key: Any, default: int) -> int:
+    """The 1-based line of a key in a loaded mapping, or `default` if it has none."""
+    return getattr(mapping, "lines", {}).get(key, default)
+
+
 class _RefusedYAMLError(yaml.MarkedYAMLError):
     """Valid YAML that the inputs refuse: a duplicate key, an alias or a merge key."""
 

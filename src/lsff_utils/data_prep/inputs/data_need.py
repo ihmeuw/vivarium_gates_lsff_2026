@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Any, Callable, Sequence
 
-from lsff_utils.data_prep.inputs import layout
+from lsff_utils.data_prep.inputs import layout, reader
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
@@ -156,11 +156,6 @@ def expand_kinds(
     return expanded
 
 
-def get_key_line(mapping: Any, key: Any, default: int) -> int:
-    """The 1-based line of a key in a loaded mapping, or `default` if it has none."""
-    return getattr(mapping, "lines", {}).get(key, default)
-
-
 @dataclasses.dataclass(frozen=True)
 class Source:
     """One source of a data need, as written in the YAML."""
@@ -202,11 +197,11 @@ class DataNeed:
 
     def get_field_line(self, field: str) -> int:
         """The 1-based line of one of the data need's fields."""
-        return get_key_line(self.fields, field, self.line)
+        return reader.get_key_line(self.fields, field, self.line)
 
     def get_parameter_line(self, parameter: str) -> int:
         """The 1-based line of one parameter under `parameters`."""
-        return get_key_line(
+        return reader.get_key_line(
             self.fields["parameters"], parameter, self.get_field_line("parameters")
         )
 
