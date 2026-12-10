@@ -30,7 +30,7 @@ from typing import Callable
 import pandas as pd
 import yaml
 
-from lsff_utils.data_prep.extract.vocabulary import (
+from common import (
     ALL_SAME, COUNTRIES, CV, CVF, FORTIFICANTS, NEEDS, QUINTILES, SCEN, VEH, VEHICLES, canonical,
     need_alias, norm,
 )
