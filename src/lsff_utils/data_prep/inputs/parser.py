@@ -4,7 +4,7 @@ import dataclasses
 import datetime
 import itertools
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, Callable, Sequence
 
 from lsff_utils.data_prep import strategies
@@ -151,70 +151,88 @@ def _check_unit_is_known(
         problems.add(display_path, line, f"source '{source_name}': unknown unit '{unit}'")
 
 
-def _check_source(source: Source, display_path: str, problems: ProblemCollector) -> bool:
+def _check_source(
+    name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    display_path: str,
+    problems: ProblemCollector,
+) -> bool:
     """Add the field, type, kind and units problems of one source.
 
+    `body` is the source's mapping as loaded, and `line` is the line of the source's key.
     Return whether the source has no problems.
     """
     count = problems.count
-    owner = f"source '{source.name}'"
+    owner = f"source '{name}'"
     _check_fields(
         display_path=display_path,
-        mapping=source.fields,
-        line=source.line,
+        mapping=body,
+        line=line,
         owner=owner,
         field_types=_SOURCE_TYPES,
         required=("citation",),
         problems=problems,
     )
-    kinds = [kind for kind in SOURCE_KINDS if kind in source.fields]
+    kinds = [kind for kind in SOURCE_KINDS if kind in body]
     if len(kinds) != 1:
         message = f"{owner} needs exactly one of {', '.join(SOURCE_KINDS)}"
-        problems.add(display_path, source.line, message)
+        problems.add(display_path, line, message)
     elif kinds[0] in UNSUPPORTED_KINDS:
         message = f"'{kinds[0]}' sources are not supported yet"
-        problems.add(display_path, source.line, message)
-    elif kinds[0] in VALUE_KINDS and "units" not in source.fields:
-        problems.add(display_path, source.line, f"{owner} is missing 'units'")
+        problems.add(display_path, line, message)
+    elif kinds[0] in VALUE_KINDS and "units" not in body:
+        problems.add(display_path, line, f"{owner} is missing 'units'")
     elif kinds[0] in VALUE_KINDS:
         _check_unit_is_known(
-            fields=source.fields,
-            source_name=source.name,
+            fields=body,
+            source_name=name,
             display_path=display_path,
-            line=source.line,
+            line=line,
             problems=problems,
         )
-    elif kinds[0] == "values" and _is_mapping_of_mappings(source.fields["values"]):
+    elif kinds[0] == "values" and _is_mapping_of_mappings(body["values"]):
         # For `values` of another shape, _check_fields above reported the problem
-        _check_named_values(source, display_path, problems)
+        _check_named_values(
+            source_name=name,
+            body=body,
+            line=line,
+            display_path=display_path,
+            problems=problems,
+        )
     return problems.count == count
 
 
 def _check_named_values(
-    source: Source, display_path: str, problems: ProblemCollector
+    source_name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    display_path: str,
+    problems: ProblemCollector,
 ) -> None:
     """Add the problems of the entries under a source's `values`.
 
+    `body` is the source's mapping as loaded, and `line` is the line of the source's key.
     Each entry needs its own units. `values` must be a mapping whose entries are mappings.
     """
-    if "units" in source.fields:
-        line = reader.get_key_line(source.fields, "units", source.line)
-        message = f"'units' of source '{source.name}' goes under each of its values"
-        problems.add(display_path, line, message)
+    if "units" in body:
+        units_line = reader.get_key_line(body, "units", line)
+        message = f"'units' of source '{source_name}' goes under each of its values"
+        problems.add(display_path, units_line, message)
         return
-    values = source.fields["values"]
+    values = body["values"]
     if not values:
-        line = reader.get_key_line(source.fields, "values", source.line)
-        message = f"'values' of source '{source.name}' is empty; give at least one value"
-        problems.add(display_path, line, message)
+        values_line = reader.get_key_line(body, "values", line)
+        message = f"'values' of source '{source_name}' is empty; give at least one value"
+        problems.add(display_path, values_line, message)
         return
     for value_name, entry in values.items():
-        line = reader.get_key_line(values, value_name, source.line)
-        owner = f"value '{value_name}' of source '{source.name}'"
+        entry_line = reader.get_key_line(values, value_name, line)
+        owner = f"value '{value_name}' of source '{source_name}'"
         _check_fields(
             display_path=display_path,
             mapping=entry,
-            line=line,
+            line=entry_line,
             owner=owner,
             field_types=_NAMED_VALUE_TYPES,
             required=("units",),
@@ -222,14 +240,38 @@ def _check_named_values(
         )
         if sum(kind in entry for kind in VALUE_KINDS) != 1:
             message = f"{owner} needs exactly one of {', '.join(VALUE_KINDS)}"
-            problems.add(display_path, line, message)
+            problems.add(display_path, entry_line, message)
         _check_unit_is_known(
             fields=entry,
-            source_name=source.name,
+            source_name=source_name,
             display_path=display_path,
-            line=line,
+            line=entry_line,
             problems=problems,
         )
+
+
+def _parse_source(
+    name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    display_path: str,
+    problems: ProblemCollector,
+) -> Source | None:
+    """Check one source and build its Source.
+
+    `body` is the source's mapping as loaded, and `line` is the line of the source's key.
+    If the source has a problem, add it and return None.
+    """
+    source_is_valid = _check_source(
+        name=name,
+        body=body,
+        line=line,
+        display_path=display_path,
+        problems=problems,
+    )
+    if not source_is_valid:
+        return None
+    return Source.from_fields(name, body, line)
 
 
 def _parse_need(
@@ -266,25 +308,29 @@ def _parse_need(
         message = f"unknown compute strategy '{strategy_name}'"
         problems.add(display_path, strategy_line, message)
         return None
-    raw_sources = body["sources"]
-    sources = {
-        str(source_name): Source(
-            str(source_name),
-            source_body,
-            reader.get_key_line(raw_sources, source_name, line),
-        )
-        for source_name, source_body in raw_sources.items()
-    }
     count = problems.count
-    is_source_valid = {}
-    for source_name, source in sources.items():
-        is_source_valid[source_name] = _check_source(source, display_path, problems)
+    raw_sources = body["sources"]
+    sources = {}
+    invalid_source_names = set()
+    for key, source_body in raw_sources.items():
+        source_name = str(key)
+        source = _parse_source(
+            name=source_name,
+            body=source_body,
+            line=reader.get_key_line(raw_sources, key, line),
+            display_path=display_path,
+            problems=problems,
+        )
+        if source is None:
+            invalid_source_names.add(source_name)
+        else:
+            sources[source_name] = source
     _check_references(
         display_path=display_path,
         parameters=body["parameters"],
         parameters_line=reader.get_key_line(body, "parameters", line),
         sources=sources,
-        is_source_valid=is_source_valid,
+        invalid_source_names=invalid_source_names,
         problems=problems,
     )
     if problems.count != count:
@@ -297,13 +343,14 @@ def _check_references(
     parameters: Mapping[Any, Any],
     parameters_line: int,
     sources: Mapping[str, Source],
-    is_source_valid: Mapping[str, bool],
+    invalid_source_names: Collection[str],
     problems: ProblemCollector,
 ) -> None:
     """Add the problems of a data need's parameter references.
 
     `parameters` is the data need's `parameters` field, and `parameters_line` is its line.
-    `is_source_valid` says, for each source, whether it has no problems of its own.
+    `sources` is the data need's sources that have no problems of their own, by name.
+    `invalid_source_names` is the names of its other sources.
 
     A reference such as `nfcms_2021` names a source that has one value. A reference such
     as `nfcms_2021.mean` names one value of a source that has named values. A reference
@@ -312,6 +359,8 @@ def _check_references(
     for parameter, reference in parameters.items():
         line = reader.get_key_line(parameters, parameter, parameters_line)
         source_name, dot, value_name = str(reference).partition(".")
+        if source_name in invalid_source_names:
+            continue
         source = sources.get(source_name)
         if source is None:
             message = (
@@ -319,14 +368,12 @@ def _check_references(
             )
             problems.add(display_path, line, message)
             continue
-        if not is_source_valid[source_name]:
-            continue
 
         # A source has either one value or named values. A reference names a value after
         # a dot, which fits only a source with named values.
-        has_named_values = "values" in source.fields
+        value_names = source.value_names
+        has_named_values = bool(value_names)
         names_a_value = bool(dot)
-        value_names = [str(key) for key in source.fields.get("values", {})]
         if has_named_values and not names_a_value:
             example = parameter if str(parameter) in value_names else value_names[0]
             message = (

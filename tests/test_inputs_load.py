@@ -196,3 +196,27 @@ def test_problem_collector_does_not_hide_another_error():
         with ProblemCollector() as problems:
             problems.add("global.yaml", 1, "a problem")
             raise KeyError("another error")
+
+
+def test_sources_are_typed(inputs_dir):
+    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption"]
+    nfcms = consumption.sources["nfcms_2021"]
+    assert nfcms.citation == "NFCMS 2021, Tables 146 and 147"
+    assert nfcms.year is None
+    assert nfcms.value_names == ["share", "mean", "sd"]
+    share = nfcms.get_value("share")
+    assert (share.unit, share.file, share.line) == ("%", None, 14)
+    assert share.value["total"] == 28.2
+    with pytest.raises(RuntimeError, match="'nfcms_2021' has named values"):
+        nfcms.get_value()
+
+    other = consumption.sources["other_survey"]
+    assert other.value_names == []
+    other_value = other.get_value()
+    assert (other_value.value, other_value.unit, other_value.line) == (30.1, "g/day", 23)
+    with pytest.raises(RuntimeError, match="'other_survey' has no named values"):
+        other.get_value("mean")
+
+    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption"]
+    mean = u5.sources["nfcms_u5_mean"].get_value()
+    assert (mean.file, mean.value, mean.unit) == ("data/nigeria_u5_mean.csv", None, "g/day")

@@ -8,7 +8,7 @@ from typing import Any, Sequence
 import pandas as pd
 
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import layout, parser, reader
+from lsff_utils.data_prep.inputs import layout, parser
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
@@ -147,22 +147,6 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return broadcast_tables
 
 
-def _find_fields(need: DataNeed, reference: str) -> tuple[Mapping[Any, Any], int]:
-    """Return the fields that a parameter's reference points to, and their line.
-
-    A reference such as `nfcms_2021` points to the fields of that source. A reference
-    such as `nfcms_2021.mean` points to the fields of one named value of the source. The
-    parse stage has checked that the reference fits the source.
-    """
-    source_name, dot, value_name = reference.partition(".")
-    source = need.sources[source_name]
-    if not dot:
-        return source.fields, source.line
-    named_values = source.fields["values"]
-    key = next(key for key in named_values if str(key) == value_name)
-    return named_values[key], reader.get_key_line(named_values, key, source.line)
-
-
 def _check_unit(
     need: DataNeed,
     parameter: str,
@@ -216,19 +200,21 @@ def _resolve_parameter(
 
     If the parameter has a problem, add it and return None.
     """
-    fields, fields_line = _find_fields(need, reference)
+    source_value = need.get_source_value(reference)
     try:
-        if "file" in fields:
-            table = resolve_file(inputs_dir, fields["file"])
+        if source_value.file is not None:
+            table = resolve_file(inputs_dir, source_value.file)
         else:
-            table = resolve_value(fields["value"], scenarios)
+            table = resolve_value(source_value.value, scenarios)
     except ValueError as error:
         source_name = reference.partition(".")[0]
-        problems.add(need.path, fields_line, f"source '{source_name}': {error}")
+        problems.add(need.path, source_value.line, f"source '{source_name}': {error}")
         return None
 
-    unit = str(fields["units"])
-    if not _check_unit(need, parameter, reference, unit, strategy, fields_line, problems):
+    unit = source_value.unit
+    if not _check_unit(
+        need, parameter, reference, unit, strategy, source_value.line, problems
+    ):
         return None
     if "scenario" in _get_dimensions(table) and not need.kind.varies_by_scenario:
         line = need.get_parameter_line(parameter)

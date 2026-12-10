@@ -104,15 +104,102 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 
 
 @dataclasses.dataclass(frozen=True)
+class SourceValue:
+    """One value of a source: a literal or a file, and its unit.
+
+    The parse stage builds it from fields that it has checked.
+    """
+
+    value: Any
+    """What `value` gives: a number, or a mapping of one dimension's labels to numbers.
+    None if the value comes from a file."""
+    file: str | None
+    """What `file` gives: the path of a CSV under the inputs directory. None if the value
+    is a literal."""
+    unit: str
+    """What `units` gives: the unit of the value."""
+    line: int
+    """The 1-based line of the source's key or, for a named value, of the value's key."""
+
+    @classmethod
+    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> "SourceValue":
+        """Build one value of a source from fields that give `value` or `file`.
+
+        `fields` is the mapping of a source or of a named value, as loaded. The parse
+        stage must have checked it.
+        """
+        return cls(
+            value=fields.get("value"),
+            file=fields.get("file"),
+            unit=fields["units"],
+            line=line,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
 class Source:
-    """One source of a data need, as written in the YAML."""
+    """One source of a data need: where its values come from, and the values.
+
+    The parse stage builds it from a source in the YAML that it has checked. A source has
+    either one value or named values. Use `value_names` and `get_value` to read them.
+    """
 
     name: str
     """The source's key under `sources`, such as `nfcms_2021`."""
-    fields: Mapping[Any, Any]
-    """The source's fields as loaded, such as `citation` and `value`."""
+    citation: str
+    """What `citation` gives: where the values come from."""
+    year: int | float | str | None
+    """What `year` gives, or None if the source has no `year`."""
     line: int
     """The 1-based line of the source's key."""
+    _value: SourceValue | dict[str, SourceValue]
+    """The source's one value, or the values under `values` by name."""
+
+    @classmethod
+    def from_fields(cls, name: str, fields: Mapping[Any, Any], line: int) -> "Source":
+        """Build a source from its mapping in the YAML.
+
+        `fields` is the source's mapping as loaded, and `line` is the line of the source's
+        key. The parse stage must have checked the mapping.
+        """
+        value: SourceValue | dict[str, SourceValue]
+        if "values" in fields:
+            named_fields = fields["values"]
+            value = {}
+            for value_name, value_fields in named_fields.items():
+                value_line = reader.get_key_line(named_fields, value_name, line)
+                value[str(value_name)] = SourceValue.from_fields(value_fields, value_line)
+        else:
+            value = SourceValue.from_fields(fields, line)
+        return cls(
+            name=name,
+            citation=fields["citation"],
+            year=fields.get("year"),
+            line=line,
+            _value=value,
+        )
+
+    @property
+    def value_names(self) -> list[str]:
+        """The names of the source's named values. Empty for a source that has one value."""
+        return list(self._value) if isinstance(self._value, dict) else []
+
+    def get_value(self, value_name: str | None = None) -> SourceValue:
+        """Return the named value, or the source's one value if no name is given.
+
+        Raises
+        ------
+        RuntimeError
+            If a name is given and the source has one value, or if no name is given and
+            the source has named values. The parse stage reports both as problems.
+        """
+        if isinstance(self._value, dict):
+            if value_name is None:
+                raise RuntimeError(f"source '{self.name}' has named values; name one")
+            return self._value[value_name]
+        if value_name is not None:
+            raise RuntimeError(f"source '{self.name}' has no named values")
+        return self._value
 
 
 @dataclasses.dataclass
@@ -177,3 +264,13 @@ class DataNeed:
         return reader.get_key_line(
             self.fields["parameters"], parameter, self.get_field_line("parameters")
         )
+
+    def get_source_value(self, reference: str) -> SourceValue:
+        """Return the value of a source that a parameter's reference points to.
+
+        A reference such as `nfcms_2021` points to the value of a source that has one
+        value. A reference such as `nfcms_2021.mean` points to one named value of the
+        source. The parse stage has checked that the reference fits the source.
+        """
+        source_name, dot, value_name = reference.partition(".")
+        return self.sources[source_name].get_value(value_name if dot else None)
