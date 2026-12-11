@@ -113,9 +113,7 @@ def _convert_values(table: pd.DataFrame) -> pd.DataFrame:
     values = pd.to_numeric(table[strategies.VALUE].str.strip(), errors="coerce")
     if values.isna().any() or not values.map(math.isfinite).all():
         raise ValueError("has non-numeric values")
-    converted = table[_get_dimensions(table)].copy()
-    converted[strategies.VALUE] = values.astype(float)
-    return converted.reset_index(drop=True)
+    return table.assign(**{strategies.VALUE: values.astype(float)})
 
 
 def _check_combinations(table: pd.DataFrame) -> None:
