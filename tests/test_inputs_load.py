@@ -228,11 +228,17 @@ def test_data_needs_are_typed(inputs_dir):
     assert consumption.decider == "research team"
     assert str(consumption.date_of_decision) == "2026-10-02"
     assert consumption.compute_strategy == "consumer_cv"
-    assert consumption.parameter_references == {
+    references = consumption.parameter_references
+    assert {name: str(reference) for name, reference in references.items()} == {
         "share": "nfcms_2021.share",
         "mean": "nfcms_2021.mean",
         "survey_sd": "nfcms_2021.sd",
     }
+    mean = references["mean"]
+    assert (mean.source_name, mean.value_name, mean.line) == ("nfcms_2021", "mean", 8)
     assert consumption.line == 1
-    assert consumption.get_parameter_line("mean") == 8
-    assert consumption.get_source_value("nfcms_2021.mean").unit == "g/day"
+    assert consumption.get_source_value(mean).unit == "g/day"
+
+    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption"]
+    sd = u5.parameter_references["sd"]
+    assert (sd.source_name, sd.value_name, str(sd)) == ("nfcms_u5_sd", None, "nfcms_u5_sd")

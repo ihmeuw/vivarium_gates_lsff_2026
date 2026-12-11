@@ -13,6 +13,7 @@ from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import (
     DataNeed,
     DataNeedKind,
+    ParameterReference,
     Source,
 )
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
@@ -412,9 +413,10 @@ def _check_parameters(
         strategy=strategy,
         problems=problems,
     )
-    for parameter, reference in parameters.items():
+    for parameter, text in parameters.items():
         line = reader.get_key_line(parameters, parameter, parameters_line)
-        source_name, dot, value_name = str(reference).partition(".")
+        reference = ParameterReference.from_text(str(text), line)
+        source_name = reference.source_name
         if source_name in invalid_source_names:
             continue
         source = sources.get(source_name)
@@ -429,7 +431,7 @@ def _check_parameters(
         # a dot, which fits only a source with named values.
         value_names = source.value_names
         has_named_values = bool(value_names)
-        names_a_value = bool(dot)
+        names_a_value = reference.value_name is not None
         if has_named_values and not names_a_value:
             example = parameter if str(parameter) in value_names else value_names[0]
             message = (
@@ -440,8 +442,8 @@ def _check_parameters(
         elif names_a_value and not has_named_values:
             message = f"source '{source_name}' has no named values"
             problems.add(display_path, line, message)
-        elif names_a_value and value_name not in value_names:
-            message = f"source '{source_name}' has no value '{value_name}'"
+        elif names_a_value and reference.value_name not in value_names:
+            message = f"source '{source_name}' has no value '{reference.value_name}'"
             problems.add(display_path, line, message)
         else:
             _check_parameter_unit(
@@ -450,7 +452,7 @@ def _check_parameters(
                 need_kind=need_kind,
                 parameter=str(parameter),
                 source=source,
-                value_name=value_name if names_a_value else None,
+                value_name=reference.value_name,
                 strategy=strategy,
                 problems=problems,
             )

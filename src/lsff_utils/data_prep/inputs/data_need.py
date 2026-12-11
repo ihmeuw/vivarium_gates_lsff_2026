@@ -203,6 +203,35 @@ class Source:
         return self._value
 
 
+@dataclasses.dataclass(frozen=True)
+class ParameterReference:
+    """What one parameter of a data need gives: a reference to a value of a source.
+
+    The reference `nfcms_2021` names a source that has one value. The reference
+    `nfcms_2021.mean` names the value `mean` of a source that has named values.
+    """
+
+    source_name: str
+    """The name of the source: the reference up to its first dot."""
+    value_name: str | None
+    """The name of one value of the source: the reference after its first dot. None for a
+    reference with no dot."""
+    line: int
+    """The 1-based line of the parameter under `parameters`."""
+
+    @classmethod
+    def from_text(cls, text: str, line: int) -> "ParameterReference":
+        """Build a reference from its text in the YAML, such as `nfcms_2021.mean`."""
+        source_name, dot, value_name = text.partition(".")
+        return cls(source_name, value_name if dot else None, line)
+
+    def __str__(self) -> str:
+        """The reference as written in the YAML."""
+        if self.value_name is None:
+            return self.source_name
+        return f"{self.source_name}.{self.value_name}"
+
+
 @dataclasses.dataclass
 class DataNeed:
     """One data need: the decision behind it, its compute strategy and its sources.
@@ -223,17 +252,14 @@ class DataNeed:
     """What `date_of_decision` gives."""
     compute_strategy: str
     """What `compute_strategy` gives: the name of the compute strategy."""
-    parameter_references: dict[str, str]
-    """What `parameters` gives: the source reference of each parameter, such as
-    `nfcms_2021.mean`."""
+    parameter_references: dict[str, ParameterReference]
+    """What `parameters` gives: the reference of each parameter, by parameter name."""
     sources: dict[str, Source]
     """The data need's sources, by name."""
     path: str
     """The file, relative to the inputs directory."""
     line: int
     """The 1-based line of the data need's key."""
-    _parameter_lines: dict[str, int]
-    """The 1-based line of each parameter under `parameters`."""
     _parameters: dict[str, Parameter] | None = dataclasses.field(
         default=None, init=False, repr=False, compare=False
     )
@@ -264,15 +290,14 @@ class DataNeed:
             date_of_decision=fields["date_of_decision"],
             compute_strategy=fields["compute_strategy"],
             parameter_references={
-                str(parameter): str(reference) for parameter, reference in parameters.items()
+                str(parameter): ParameterReference.from_text(
+                    str(text), reader.get_key_line(parameters, parameter, parameters_line)
+                )
+                for parameter, text in parameters.items()
             },
             sources=sources,
             path=path,
             line=line,
-            _parameter_lines={
-                str(parameter): reader.get_key_line(parameters, parameter, parameters_line)
-                for parameter in parameters
-            },
         )
 
     @property
@@ -293,16 +318,9 @@ class DataNeed:
         """Set the resolved parameters. Only the resolve stage does this."""
         self._parameters = parameters
 
-    def get_parameter_line(self, parameter: str) -> int:
-        """The 1-based line of one parameter under `parameters`."""
-        return self._parameter_lines[parameter]
-
-    def get_source_value(self, reference: str) -> SourceValue:
+    def get_source_value(self, reference: ParameterReference) -> SourceValue:
         """Return the value of a source that a parameter's reference points to.
 
-        A reference such as `nfcms_2021` points to the value of a source that has one
-        value. A reference such as `nfcms_2021.mean` points to one named value of the
-        source. The parse stage has checked that the reference fits the source.
+        The parse stage has checked that the reference fits the source.
         """
-        source_name, dot, value_name = reference.partition(".")
-        return self.sources[source_name].get_value(value_name if dot else None)
+        return self.sources[reference.source_name].get_value(reference.value_name)

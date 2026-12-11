@@ -113,6 +113,6 @@ def test_parameters_of_an_unresolved_data_need_raise():
         path="nigeria/wheat.yaml",
         line=1,
     )
-    assert need.parameter_references == {"value": "assumed_all"}
+    assert str(need.parameter_references["value"]) == "assumed_all"
     with pytest.raises(RuntimeError, match="'fortifiability' in nigeria/wheat.yaml is not"):
         need.parameters

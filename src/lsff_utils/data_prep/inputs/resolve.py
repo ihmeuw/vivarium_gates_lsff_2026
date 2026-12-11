@@ -10,7 +10,7 @@ import pandas as pd
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import layout, parser
 from lsff_utils.data_prep.inputs.arms import Arm
-from lsff_utils.data_prep.inputs.data_need import DataNeed
+from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.strategies import Parameter
 
@@ -150,7 +150,7 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 def _resolve_parameter(
     need: DataNeed,
     parameter: str,
-    reference: str,
+    reference: ParameterReference,
     inputs_dir: Path,
     scenarios: tuple[str, ...],
     problems: ProblemCollector,
@@ -166,13 +166,12 @@ def _resolve_parameter(
         else:
             table = resolve_value(source_value.value, scenarios)
     except ValueError as error:
-        source_name = reference.partition(".")[0]
-        problems.add(need.path, source_value.line, f"source '{source_name}': {error}")
+        message = f"source '{reference.source_name}': {error}"
+        problems.add(need.path, source_value.line, message)
         return None
 
     if "scenario" in _get_dimensions(table) and not need.kind.varies_by_scenario:
-        line = need.get_parameter_line(parameter)
-        problems.add(need.path, line, f"'{need.name}' does not vary by scenario")
+        problems.add(need.path, reference.line, f"'{need.name}' does not vary by scenario")
         return None
     return Parameter(table, source_value.unit)
 
@@ -200,7 +199,8 @@ def resolve_need(
     try:
         tables = broadcast({name: parameter.table for name, parameter in parameters.items()})
     except BroadcastError as error:
-        problems.add(need.path, need.get_parameter_line(error.parameter), str(error))
+        line = need.parameter_references[error.parameter].line
+        problems.add(need.path, line, str(error))
         return
     need.parameters = {
         name: Parameter(tables[name], parameter.unit)
