@@ -80,10 +80,38 @@ _Loader.add_implicit_resolver(
 )
 
 
-def _get_error_line(error: yaml.MarkedYAMLError) -> int:
-    """The 1-based line a YAML error points at, or 1 if it has none."""
-    mark = error.problem_mark or error.context_mark
-    return mark.line + 1 if mark is not None else 1
+def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
+    """Read the active arms' inputs files by path.
+
+    Raise one InputError with every missing arm file and every file that is not valid YAML.
+    """
+    arm_for_file = {arm.file: arm for arm in active_arms}
+    contents_by_path: dict[str, Any] = {}
+    with ProblemCollector() as problems:
+        for display_path in sorted(_list_arm_files(active_arms)):
+            path = inputs_dir / display_path
+            if not path.is_file():
+                arm = arm_for_file.get(display_path)
+                if arm is None:
+                    # Optional; read like an empty file
+                    contents_by_path[display_path] = None
+                else:
+                    message = (
+                        f"{display_path} does not exist; it is required for arm "
+                        f"{arm.location} {arm.vehicle}"
+                    )
+                    problems.add(display_path, 1, message)
+                continue
+            contents_by_path[display_path] = read_yaml(path, display_path, problems)
+    return contents_by_path
+
+
+def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
+    """`global.yaml`, plus the arm file and `location.yaml` of each arm."""
+    files = {layout.GLOBAL_FILE}
+    for arm in arms:
+        files |= {arm.file, arm.location_file}
+    return files
 
 
 def read_yaml(path: Path, display_path: str, problems: ProblemCollector) -> Any:
@@ -109,35 +137,7 @@ def read_yaml(path: Path, display_path: str, problems: ProblemCollector) -> Any:
     return None
 
 
-def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
-    """`global.yaml`, plus the arm file and `location.yaml` of each arm."""
-    files = {layout.GLOBAL_FILE}
-    for arm in arms:
-        files |= {arm.file, arm.location_file}
-    return files
-
-
-def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
-    """Read the active arms' inputs files by path.
-
-    Raise one InputError with every missing arm file and every file that is not valid YAML.
-    """
-    arm_for_file = {arm.file: arm for arm in active_arms}
-    contents_by_path: dict[str, Any] = {}
-    with ProblemCollector() as problems:
-        for display_path in sorted(_list_arm_files(active_arms)):
-            path = inputs_dir / display_path
-            if not path.is_file():
-                arm = arm_for_file.get(display_path)
-                if arm is None:
-                    # Optional; read like an empty file
-                    contents_by_path[display_path] = None
-                else:
-                    message = (
-                        f"{display_path} does not exist; it is required for arm "
-                        f"{arm.location} {arm.vehicle}"
-                    )
-                    problems.add(display_path, 1, message)
-                continue
-            contents_by_path[display_path] = read_yaml(path, display_path, problems)
-    return contents_by_path
+def _get_error_line(error: yaml.MarkedYAMLError) -> int:
+    """The 1-based line a YAML error points at, or 1 if it has none."""
+    mark = error.problem_mark or error.context_mark
+    return mark.line + 1 if mark is not None else 1

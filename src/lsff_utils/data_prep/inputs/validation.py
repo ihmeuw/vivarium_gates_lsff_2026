@@ -110,6 +110,29 @@ _NAMED_VALUE_TYPES: dict[str, FieldType] = {
 }
 
 
+def check_need_fields(
+    display_path: str,
+    name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    problems: ProblemCollector,
+) -> bool:
+    """Add the field and type problems of one data need. Every field is required.
+
+    `body` is the data need's mapping as loaded, and `line` is the line of the data need's
+    key. Return whether the fields have no problems.
+    """
+    return _check_fields(
+        display_path=display_path,
+        mapping=body,
+        line=line,
+        owner=f"data need '{name}'",
+        field_types=_NEED_TYPES,
+        required=tuple(_NEED_TYPES),
+        problems=problems,
+    )
+
+
 def _check_fields(
     display_path: str,
     mapping: Mapping[Any, Any],
@@ -137,46 +160,6 @@ def _check_fields(
         if field not in mapping:
             problems.add(display_path, line, f"{owner} is missing '{field}'")
     return problems.count == count
-
-
-def check_need_fields(
-    display_path: str,
-    name: str,
-    body: Mapping[Any, Any],
-    line: int,
-    problems: ProblemCollector,
-) -> bool:
-    """Add the field and type problems of one data need. Every field is required.
-
-    `body` is the data need's mapping as loaded, and `line` is the line of the data need's
-    key. Return whether the fields have no problems.
-    """
-    return _check_fields(
-        display_path=display_path,
-        mapping=body,
-        line=line,
-        owner=f"data need '{name}'",
-        field_types=_NEED_TYPES,
-        required=tuple(_NEED_TYPES),
-        problems=problems,
-    )
-
-
-def _check_unit_is_known(
-    fields: Mapping[Any, Any],
-    source_name: str,
-    display_path: str,
-    line: int,
-    problems: ProblemCollector,
-) -> None:
-    """Add a problem if the `units` of a source or of a named value is not a known unit.
-
-    Whether the unit fits the parameter that uses it is checked in the resolve stage.
-    """
-    unit = fields.get("units")
-    # For `units` that is not a string, _check_fields reported the problem
-    if isinstance(unit, str) and unit not in strategies.KNOWN_UNITS:
-        problems.add(display_path, line, f"source '{source_name}': unknown unit '{unit}'")
 
 
 def check_source(
@@ -231,6 +214,23 @@ def check_source(
     return problems.count == count
 
 
+def _check_unit_is_known(
+    fields: Mapping[Any, Any],
+    source_name: str,
+    display_path: str,
+    line: int,
+    problems: ProblemCollector,
+) -> None:
+    """Add a problem if the `units` of a source or of a named value is not a known unit.
+
+    Whether the unit fits the parameter that uses it is checked in the resolve stage.
+    """
+    unit = fields.get("units")
+    # For `units` that is not a string, _check_fields reported the problem
+    if isinstance(unit, str) and unit not in strategies.KNOWN_UNITS:
+        problems.add(display_path, line, f"source '{source_name}': unknown unit '{unit}'")
+
+
 def _check_named_values(
     source_name: str,
     body: Mapping[Any, Any],
@@ -276,38 +276,6 @@ def _check_named_values(
             line=entry_line,
             problems=problems,
         )
-
-
-def _check_parameter_names(
-    display_path: str,
-    need_name: str,
-    need_kind: DataNeedKind,
-    parameters: Mapping[Any, Any],
-    parameters_line: int,
-    strategy: Strategy,
-    problems: ProblemCollector,
-) -> None:
-    """Add a problem if a data need's parameter names are not the ones its strategy takes.
-
-    `parameters` is the data need's `parameters` field, and `parameters_line` is its line.
-    The identity strategy takes the value names of the data need kind. Every other
-    strategy takes the parameters of its function.
-    """
-    names = sorted(str(parameter) for parameter in parameters)
-    if strategy.name == strategies.IDENTITY:
-        value_names = sorted(need_kind.value_names)
-        if names != value_names:
-            message = (
-                f"identity parameters must be the value names of '{need_name}': "
-                f"{value_names}, got {names}"
-            )
-            problems.add(display_path, parameters_line, message)
-    elif set(names) != set(strategy.parameter_names):
-        message = (
-            f"compute strategy '{strategy.name}' takes parameters "
-            f"{sorted(strategy.parameter_names)}, got {names}"
-        )
-        problems.add(display_path, parameters_line, message)
 
 
 def check_parameters(
@@ -385,6 +353,38 @@ def check_parameters(
                 strategy=strategy,
                 problems=problems,
             )
+
+
+def _check_parameter_names(
+    display_path: str,
+    need_name: str,
+    need_kind: DataNeedKind,
+    parameters: Mapping[Any, Any],
+    parameters_line: int,
+    strategy: Strategy,
+    problems: ProblemCollector,
+) -> None:
+    """Add a problem if a data need's parameter names are not the ones its strategy takes.
+
+    `parameters` is the data need's `parameters` field, and `parameters_line` is its line.
+    The identity strategy takes the value names of the data need kind. Every other
+    strategy takes the parameters of its function.
+    """
+    names = sorted(str(parameter) for parameter in parameters)
+    if strategy.name == strategies.IDENTITY:
+        value_names = sorted(need_kind.value_names)
+        if names != value_names:
+            message = (
+                f"identity parameters must be the value names of '{need_name}': "
+                f"{value_names}, got {names}"
+            )
+            problems.add(display_path, parameters_line, message)
+    elif set(names) != set(strategy.parameter_names):
+        message = (
+            f"compute strategy '{strategy.name}' takes parameters "
+            f"{sorted(strategy.parameter_names)}, got {names}"
+        )
+        problems.add(display_path, parameters_line, message)
 
 
 def _check_parameter_unit(

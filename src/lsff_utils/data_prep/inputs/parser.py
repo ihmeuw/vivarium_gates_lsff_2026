@@ -14,111 +14,6 @@ from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 
-def _parse_source(
-    name: str,
-    body: Mapping[Any, Any],
-    line: int,
-    display_path: str,
-    problems: ProblemCollector,
-) -> Source | None:
-    """Check one source and build its Source.
-
-    `body` is the source's mapping as loaded, and `line` is the line of the source's key.
-    If the source has a problem, add it and return None.
-    """
-    source_is_valid = validation.check_source(
-        name=name,
-        body=body,
-        line=line,
-        display_path=display_path,
-        problems=problems,
-    )
-    if not source_is_valid:
-        return None
-    return Source.from_fields(name, body, line)
-
-
-def _parse_need(
-    display_path: str,
-    name: str,
-    need_kind: DataNeedKind,
-    body: Any,
-    line: int,
-    registry: StrategyRegistry,
-    problems: ProblemCollector,
-) -> DataNeed | None:
-    """Check one data need's fields, sources and references, and build its DataNeed.
-
-    If the data need has a problem, add it and return None.
-    """
-    if not isinstance(body, Mapping):
-        problems.add(display_path, line, f"data need '{name}' must be a mapping of fields")
-        return None
-    fields_are_valid = validation.check_need_fields(
-        display_path=display_path,
-        name=name,
-        body=body,
-        line=line,
-        problems=problems,
-    )
-    if not fields_are_valid:
-        return None
-    strategy_name = body["compute_strategy"]
-    if not registry.has_strategy(strategy_name):
-        strategy_line = reader.get_key_line(body, "compute_strategy", line)
-        message = f"unknown compute strategy '{strategy_name}'"
-        problems.add(display_path, strategy_line, message)
-        return None
-    count = problems.count
-    raw_sources = body["sources"]
-    sources = {}
-    invalid_source_names = set()
-    for key, source_body in raw_sources.items():
-        source_name = str(key)
-        source = _parse_source(
-            name=source_name,
-            body=source_body,
-            line=reader.get_key_line(raw_sources, key, line),
-            display_path=display_path,
-            problems=problems,
-        )
-        if source is None:
-            invalid_source_names.add(source_name)
-        else:
-            sources[source_name] = source
-    validation.check_parameters(
-        display_path=display_path,
-        need_name=name,
-        need_kind=need_kind,
-        parameters=body["parameters"],
-        parameters_line=reader.get_key_line(body, "parameters", line),
-        sources=sources,
-        invalid_source_names=invalid_source_names,
-        strategy=registry.get_strategy(strategy_name),
-        problems=problems,
-    )
-    if problems.count != count:
-        return None
-    return DataNeed.from_fields(
-        name=name,
-        kind=need_kind,
-        fields=body,
-        sources=sources,
-        path=display_path,
-        line=line,
-    )
-
-
-def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
-    """The concrete data need names a kind gives for one arm."""
-    fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
-    vehicles = (arm.vehicle,) if "{vehicle}" in need_kind.name else ("",)
-    return [
-        need_kind.name.replace("{fortificant}", fortificant).replace("{vehicle}", vehicle)
-        for fortificant, vehicle in itertools.product(fortificants, vehicles)
-    ]
-
-
 @dataclasses.dataclass(frozen=True)
 class _AllowedDataNeed:
     """A data need that one inputs file may hold: what is known before the file is read."""
@@ -129,6 +24,61 @@ class _AllowedDataNeed:
     """The kind that gives the name, such as `{fortificant}_baseline_coverage`."""
     requiring_arms: list[Arm] = dataclasses.field(default_factory=list)
     """The arms that require a data need of this name in the file. Empty if none does."""
+
+
+def parse_files(
+    contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
+) -> dict[str, dict[str, DataNeed]]:
+    """Check every inputs file and build a DataNeed for each data need written in it.
+
+    Parameters
+    ----------
+    contents_by_path
+        The loaded contents of each inputs file, from `reader.read_files`. The key is the
+        file's path relative to the inputs directory, such as `nigeria/wheat.yaml`,
+        `nigeria/location.yaml` or `global.yaml`. The value is the file's top-level
+        mapping, or None when the file is empty, or is a `location.yaml` or `global.yaml`
+        that does not exist.
+    active_arms
+        The active arms. They decide which data need names each file may hold and which
+        ones each file must hold.
+
+    Returns
+    -------
+        The data needs of each file, as `{path: {data need name: DataNeed}}`. The path is
+        the same key as in `contents_by_path`, such as `nigeria/wheat.yaml`. The data
+        need name is the top-level key written in that file, such as `consumption` or
+        `iron_baseline_concentration`. Every path in `contents_by_path` has an entry,
+        which is empty for a file with no data needs.
+
+    Raises
+    ------
+    InputError
+        With every problem found: unknown or misplaced data needs, bad fields, unknown
+        compute strategies, problems in the sources, parameters whose names, references or
+        units do not fit, and data needs that an arm requires but its file lacks.
+    """
+    registry = StrategyRegistry()
+    allowed_data_needs_by_path = _build_allowed_data_needs(
+        data_need.DATA_NEED_KINDS, active_arms
+    )
+    scope_for_name = {
+        name: allowed_data_need.kind.scope
+        for allowed_data_needs in allowed_data_needs_by_path.values()
+        for name, allowed_data_need in allowed_data_needs.items()
+    }
+    parsed = {}
+    with ProblemCollector() as problems:
+        for display_path, contents in contents_by_path.items():
+            parsed[display_path] = _parse_file(
+                display_path=display_path,
+                contents=contents,
+                allowed_data_needs=allowed_data_needs_by_path[display_path],
+                scope_for_name=scope_for_name,
+                registry=registry,
+                problems=problems,
+            )
+    return parsed
 
 
 def _build_allowed_data_needs(
@@ -175,6 +125,16 @@ def _build_allowed_data_needs(
                 if need_kind.required(arm):
                     allowed_data_needs[name].requiring_arms.append(arm)
     return allowed_data_needs_by_path
+
+
+def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
+    """The concrete data need names a kind gives for one arm."""
+    fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
+    vehicles = (arm.vehicle,) if "{vehicle}" in need_kind.name else ("",)
+    return [
+        need_kind.name.replace("{fortificant}", fortificant).replace("{vehicle}", vehicle)
+        for fortificant, vehicle in itertools.product(fortificants, vehicles)
+    ]
 
 
 def _parse_file(
@@ -248,56 +208,96 @@ def _parse_file(
     return needs
 
 
-def parse_files(
-    contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
-) -> dict[str, dict[str, DataNeed]]:
-    """Check every inputs file and build a DataNeed for each data need written in it.
+def _parse_need(
+    display_path: str,
+    name: str,
+    need_kind: DataNeedKind,
+    body: Any,
+    line: int,
+    registry: StrategyRegistry,
+    problems: ProblemCollector,
+) -> DataNeed | None:
+    """Check one data need's fields, sources and references, and build its DataNeed.
 
-    Parameters
-    ----------
-    contents_by_path
-        The loaded contents of each inputs file, from `reader.read_files`. The key is the
-        file's path relative to the inputs directory, such as `nigeria/wheat.yaml`,
-        `nigeria/location.yaml` or `global.yaml`. The value is the file's top-level
-        mapping, or None when the file is empty, or is a `location.yaml` or `global.yaml`
-        that does not exist.
-    active_arms
-        The active arms. They decide which data need names each file may hold and which
-        ones each file must hold.
-
-    Returns
-    -------
-        The data needs of each file, as `{path: {data need name: DataNeed}}`. The path is
-        the same key as in `contents_by_path`, such as `nigeria/wheat.yaml`. The data
-        need name is the top-level key written in that file, such as `consumption` or
-        `iron_baseline_concentration`. Every path in `contents_by_path` has an entry,
-        which is empty for a file with no data needs.
-
-    Raises
-    ------
-    InputError
-        With every problem found: unknown or misplaced data needs, bad fields, unknown
-        compute strategies, problems in the sources, parameters whose names, references or
-        units do not fit, and data needs that an arm requires but its file lacks.
+    If the data need has a problem, add it and return None.
     """
-    registry = StrategyRegistry()
-    allowed_data_needs_by_path = _build_allowed_data_needs(
-        data_need.DATA_NEED_KINDS, active_arms
+    if not isinstance(body, Mapping):
+        problems.add(display_path, line, f"data need '{name}' must be a mapping of fields")
+        return None
+    fields_are_valid = validation.check_need_fields(
+        display_path=display_path,
+        name=name,
+        body=body,
+        line=line,
+        problems=problems,
     )
-    scope_for_name = {
-        name: allowed_data_need.kind.scope
-        for allowed_data_needs in allowed_data_needs_by_path.values()
-        for name, allowed_data_need in allowed_data_needs.items()
-    }
-    parsed = {}
-    with ProblemCollector() as problems:
-        for display_path, contents in contents_by_path.items():
-            parsed[display_path] = _parse_file(
-                display_path=display_path,
-                contents=contents,
-                allowed_data_needs=allowed_data_needs_by_path[display_path],
-                scope_for_name=scope_for_name,
-                registry=registry,
-                problems=problems,
-            )
-    return parsed
+    if not fields_are_valid:
+        return None
+    strategy_name = body["compute_strategy"]
+    if not registry.has_strategy(strategy_name):
+        strategy_line = reader.get_key_line(body, "compute_strategy", line)
+        message = f"unknown compute strategy '{strategy_name}'"
+        problems.add(display_path, strategy_line, message)
+        return None
+    count = problems.count
+    raw_sources = body["sources"]
+    sources = {}
+    invalid_source_names = set()
+    for key, source_body in raw_sources.items():
+        source_name = str(key)
+        source = _parse_source(
+            name=source_name,
+            body=source_body,
+            line=reader.get_key_line(raw_sources, key, line),
+            display_path=display_path,
+            problems=problems,
+        )
+        if source is None:
+            invalid_source_names.add(source_name)
+        else:
+            sources[source_name] = source
+    validation.check_parameters(
+        display_path=display_path,
+        need_name=name,
+        need_kind=need_kind,
+        parameters=body["parameters"],
+        parameters_line=reader.get_key_line(body, "parameters", line),
+        sources=sources,
+        invalid_source_names=invalid_source_names,
+        strategy=registry.get_strategy(strategy_name),
+        problems=problems,
+    )
+    if problems.count != count:
+        return None
+    return DataNeed.from_fields(
+        name=name,
+        kind=need_kind,
+        fields=body,
+        sources=sources,
+        path=display_path,
+        line=line,
+    )
+
+
+def _parse_source(
+    name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    display_path: str,
+    problems: ProblemCollector,
+) -> Source | None:
+    """Check one source and build its Source.
+
+    `body` is the source's mapping as loaded, and `line` is the line of the source's key.
+    If the source has a problem, add it and return None.
+    """
+    source_is_valid = validation.check_source(
+        name=name,
+        body=body,
+        line=line,
+        display_path=display_path,
+        problems=problems,
+    )
+    if not source_is_valid:
+        return None
+    return Source.from_fields(name, body, line)

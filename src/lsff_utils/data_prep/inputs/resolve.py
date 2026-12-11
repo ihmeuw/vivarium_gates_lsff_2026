@@ -24,9 +24,104 @@ class BroadcastError(ValueError):
         self.parameter = parameter
 
 
+def resolve_data_needs(
+    needs_by_path: dict[str, dict[str, DataNeed]], inputs_dir: Path
+) -> None:
+    """Resolve each data need once, in its own file, and set its parameters.
+
+    Raise one InputError with every problem in the files and dimensions of the data
+    needs. The parse stage has already checked the sources, the references, the units
+    and the values that are written in the YAML.
+    """
+    with ProblemCollector() as problems:
+        for needs in needs_by_path.values():
+            for need in needs.values():
+                resolve_need(need, inputs_dir, problems)
+
+
+def resolve_need(
+    need: DataNeed,
+    inputs_dir: Path,
+    problems: ProblemCollector,
+) -> None:
+    """Resolve, check and broadcast a data need's parameters, keeping their units.
+
+    Set the parameters on the data need if it has no problems. Add its problems to the
+    collector if it has some.
+    """
+    count = problems.count
+    parameters = {}
+    for name, reference in need.parameter_references.items():
+        parameter = _resolve_parameter(need, reference, inputs_dir, problems)
+        if parameter is not None:
+            parameters[name] = parameter
+    if problems.count != count:
+        return
+
+    try:
+        tables = broadcast({name: parameter.table for name, parameter in parameters.items()})
+    except BroadcastError as error:
+        line = need.parameter_references[error.parameter].line
+        problems.add(need.path, line, str(error))
+        return
+    need.parameters = {
+        name: Parameter(tables[name], parameter.unit)
+        for name, parameter in parameters.items()
+    }
+
+
+def _resolve_parameter(
+    need: DataNeed,
+    reference: ParameterReference,
+    inputs_dir: Path,
+    problems: ProblemCollector,
+) -> Parameter | None:
+    """Follow a parameter's reference to its source, and return its table and unit.
+
+    If the parameter has a problem, add it and return None.
+    """
+    source_value = need.get_source_value(reference)
+    if source_value.file is None:
+        table = resolve_value(source_value.value)
+    else:
+        try:
+            table = resolve_file(inputs_dir, source_value.file)
+        except ValueError as error:
+            message = f"source '{reference.source_name}': {error}"
+            problems.add(need.path, source_value.line, message)
+            return None
+
+    if "scenario" in _get_dimensions(table) and not need.kind.varies_by_scenario:
+        problems.add(need.path, reference.line, f"'{need.name}' does not vary by scenario")
+        return None
+    return Parameter(table, source_value.unit)
+
+
 def resolve_value(value: float) -> pd.DataFrame:
     """A number as a table with one row and the column `value`."""
     return pd.DataFrame({strategies.VALUE: [float(value)]})
+
+
+def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
+    """A long CSV in the data directory as a table of dimension columns and `value`.
+
+    `relative_path` is relative to the data directory, as `file` gives it in the YAML.
+
+    Raises
+    ------
+    ValueError
+        If the file is not in the data directory, cannot be read, or does not hold one
+        value for every combination of its dimensions. The message starts with the path.
+    """
+    try:
+        path = _find_data_file(inputs_dir, relative_path)
+        table = _read_csv(path)
+        _check_columns(table)
+        table = _convert_values(table)
+        _check_combinations(table)
+    except ValueError as error:
+        raise ValueError(f"file '{relative_path}' {error}") from error
+    return table
 
 
 def _find_data_file(inputs_dir: Path, relative_path: str) -> Path:
@@ -59,6 +154,11 @@ def _check_columns(table: pd.DataFrame) -> None:
     unknown = sorted(set(_get_dimensions(table)) - DIMENSIONS)
     if unknown:
         raise ValueError(f"has unknown dimension columns {unknown}")
+
+
+def _get_dimensions(table: pd.DataFrame) -> list[str]:
+    """The table's dimension columns, which are all columns but `value`."""
+    return [column for column in table.columns if column != strategies.VALUE]
 
 
 def _convert_values(table: pd.DataFrame) -> pd.DataFrame:
@@ -96,33 +196,6 @@ def _check_combinations(table: pd.DataFrame) -> None:
         raise ValueError("is missing combinations")
 
 
-def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
-    """A long CSV in the data directory as a table of dimension columns and `value`.
-
-    `relative_path` is relative to the data directory, as `file` gives it in the YAML.
-
-    Raises
-    ------
-    ValueError
-        If the file is not in the data directory, cannot be read, or does not hold one
-        value for every combination of its dimensions. The message starts with the path.
-    """
-    try:
-        path = _find_data_file(inputs_dir, relative_path)
-        table = _read_csv(path)
-        _check_columns(table)
-        table = _convert_values(table)
-        _check_combinations(table)
-    except ValueError as error:
-        raise ValueError(f"file '{relative_path}' {error}") from error
-    return table
-
-
-def _get_dimensions(table: pd.DataFrame) -> list[str]:
-    """The table's dimension columns, which are all columns but `value`."""
-    return [column for column in table.columns if column != strategies.VALUE]
-
-
 def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     """Give every table the union of the dimensions, repeating values over missing ones."""
     entries: dict[str, list[str]] = {}
@@ -151,76 +224,3 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
             drop=True
         )
     return broadcast_tables
-
-
-def _resolve_parameter(
-    need: DataNeed,
-    reference: ParameterReference,
-    inputs_dir: Path,
-    problems: ProblemCollector,
-) -> Parameter | None:
-    """Follow a parameter's reference to its source, and return its table and unit.
-
-    If the parameter has a problem, add it and return None.
-    """
-    source_value = need.get_source_value(reference)
-    if source_value.file is None:
-        table = resolve_value(source_value.value)
-    else:
-        try:
-            table = resolve_file(inputs_dir, source_value.file)
-        except ValueError as error:
-            message = f"source '{reference.source_name}': {error}"
-            problems.add(need.path, source_value.line, message)
-            return None
-
-    if "scenario" in _get_dimensions(table) and not need.kind.varies_by_scenario:
-        problems.add(need.path, reference.line, f"'{need.name}' does not vary by scenario")
-        return None
-    return Parameter(table, source_value.unit)
-
-
-def resolve_need(
-    need: DataNeed,
-    inputs_dir: Path,
-    problems: ProblemCollector,
-) -> None:
-    """Resolve, check and broadcast a data need's parameters, keeping their units.
-
-    Set the parameters on the data need if it has no problems. Add its problems to the
-    collector if it has some.
-    """
-    count = problems.count
-    parameters = {}
-    for name, reference in need.parameter_references.items():
-        parameter = _resolve_parameter(need, reference, inputs_dir, problems)
-        if parameter is not None:
-            parameters[name] = parameter
-    if problems.count != count:
-        return
-
-    try:
-        tables = broadcast({name: parameter.table for name, parameter in parameters.items()})
-    except BroadcastError as error:
-        line = need.parameter_references[error.parameter].line
-        problems.add(need.path, line, str(error))
-        return
-    need.parameters = {
-        name: Parameter(tables[name], parameter.unit)
-        for name, parameter in parameters.items()
-    }
-
-
-def resolve_data_needs(
-    needs_by_path: dict[str, dict[str, DataNeed]], inputs_dir: Path
-) -> None:
-    """Resolve each data need once, in its own file, and set its parameters.
-
-    Raise one InputError with every problem in the files and dimensions of the data
-    needs. The parse stage has already checked the sources, the references, the units
-    and the values that are written in the YAML.
-    """
-    with ProblemCollector() as problems:
-        for needs in needs_by_path.values():
-            for need in needs.values():
-                resolve_need(need, inputs_dir, problems)

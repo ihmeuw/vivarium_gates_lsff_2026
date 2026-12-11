@@ -26,6 +26,13 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
     return _build_arm_inputs(active_arms, needs_by_path)
 
 
+def _get_configured_arms() -> list[Arm]:
+    """One Arm per location and vehicle in the arm list, including `none` arms."""
+    return arms.build_arms(
+        config_utils.get_location_fortificant_vehicle_intervention_scenarios()
+    )
+
+
 def _build_arm_inputs(
     active_arms: Sequence[Arm], needs_by_path: dict[str, dict[str, DataNeed]]
 ) -> ArmInputs:
@@ -37,10 +44,3 @@ def _build_arm_inputs(
             arm_inputs.update(needs_by_path[display_path])
         arm_inputs_by_arm[(arm.location, arm.vehicle)] = arm_inputs
     return arm_inputs_by_arm
-
-
-def _get_configured_arms() -> list[Arm]:
-    """One Arm per location and vehicle in the arm list, including `none` arms."""
-    return arms.build_arms(
-        config_utils.get_location_fortificant_vehicle_intervention_scenarios()
-    )
