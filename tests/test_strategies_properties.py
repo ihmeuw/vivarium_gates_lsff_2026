@@ -89,7 +89,9 @@ def consumer_mean(share: float, mean: float) -> dict[str, float]:
 
 def _consumer_mean(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Call consumer_mean."""
-    return Strategy.from_function(consumer_mean).call(make_parameters(tables, CONSUMER_UNITS))
+    return Strategy.from_function("consumer_mean", consumer_mean).call(
+        make_parameters(tables, CONSUMER_UNITS)
+    )
 
 
 @given(parameter_tables(["share", "mean"], values=positive_values), gen.randoms())

@@ -85,7 +85,7 @@ def consumer_call(
     name: str, parameters: dict[str, pd.DataFrame], units: dict[str, str]
 ) -> pd.DataFrame:
     """Call a strategy from CONSUMER_STRATEGIES."""
-    return Strategy.from_function(CONSUMER_STRATEGIES[name]).call(
+    return Strategy.from_function(name, CONSUMER_STRATEGIES[name]).call(
         make_parameters(parameters, units)
     )
 
@@ -95,13 +95,24 @@ def consumer_call(
 
 def test_from_function_describes_the_strategy() -> None:
     """from_function gives the strategy's parameters, units, whole_mapping and docstring."""
-    strategy = Strategy.from_function(consumer_mean)
+    strategy = Strategy.from_function("consumer_mean", consumer_mean)
     assert strategy.parameter_names == ["share", "mean", "sd"]
     assert strategy.units == CONSUMER_UNITS
     assert strategy.whole_mapping is False
     assert strategy.summary == "Mean among consumers, and the survey CV."
     assert "Table 3" in strategy.docstring
-    assert Strategy.from_function(share_of_total).whole_mapping is True
+    assert Strategy.from_function("share_of_total", share_of_total).whole_mapping is True
+
+
+def test_from_function_uses_the_name_it_is_given() -> None:
+    """The name of a strategy is the name it is registered under, not `__name__`."""
+    assert Strategy.from_function("another_name", consumer_mean).name == "another_name"
+
+
+def test_each_strategy_is_registered_under_its_name() -> None:
+    """The name of each strategy is its key in the registry."""
+    for name in REGISTRY.get_strategy_names():
+        assert REGISTRY.get_strategy(name).name == name
 
 
 def test_identity_takes_any_parameters() -> None:
@@ -275,7 +286,7 @@ def test_strategy_with_an_unknown_unit_fails_when_built() -> None:
         ComputeStrategyError,
         match=re.escape("gives units {'mean': 'mg/day'} that are not in"),
     ):
-        Strategy.from_function(bad_unit)
+        Strategy.from_function("bad_unit", bad_unit)
 
 
 def test_strategy_missing_a_unit_fails_when_built() -> None:
@@ -283,7 +294,7 @@ def test_strategy_missing_a_unit_fails_when_built() -> None:
     with pytest.raises(
         ComputeStrategyError, match=re.escape("no unit for parameters ['mean']")
     ):
-        Strategy.from_function(missing_unit)
+        Strategy.from_function("missing_unit", missing_unit)
 
 
 def test_identity_range_checks_its_values() -> None:
@@ -303,7 +314,7 @@ def test_strategy_returning_different_keys_fails() -> None:
         return {"a": amount} if amount < 1 else {"b": amount}
 
     with pytest.raises(ComputeStrategyError, match="for one entry"):
-        Strategy.from_function(flaky).call(
+        Strategy.from_function("flaky", flaky).call(
             make_parameters({"amount": by_quintile([0.5, 2.0])}, {"amount": "ratio"})
         )
 
@@ -329,7 +340,7 @@ def test_strategy_returning_bad_values_fails(returned: Any, message: str) -> Non
         return returned  # type: ignore[no-any-return]
 
     with pytest.raises(ComputeStrategyError, match=message):
-        Strategy.from_function(broken).call(
+        Strategy.from_function("broken", broken).call(
             make_parameters({"amount": scalar(1.0)}, {"amount": "ratio"})
         )
 
@@ -355,6 +366,6 @@ def test_whole_mapping_returning_bad_values_fails(
         return returned(amount)  # type: ignore[no-any-return]
 
     with pytest.raises(ComputeStrategyError, match=message):
-        Strategy.from_function(broken).call(
+        Strategy.from_function("broken", broken).call(
             make_parameters({"amount": by_quintile([1, 2, 3, 4, 5, 3])}, {"amount": "g/day"})
         )

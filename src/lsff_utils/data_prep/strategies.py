@@ -41,7 +41,7 @@ class Strategy:
     """A compute strategy and what it expects."""
 
     name: str
-    """The function's name, which data needs give in `compute_strategy`."""
+    """The name that data needs give in `compute_strategy`."""
     function: StrategyFunction
     """The function that computes the data need's values."""
     units: dict[str, str]
@@ -51,13 +51,13 @@ class Strategy:
     """Whether the function is called once with Series, not once per entry with floats."""
 
     @classmethod
-    def from_function(cls, function: StrategyFunction) -> "Strategy":
+    def from_function(cls, name: str, function: StrategyFunction) -> "Strategy":
         """A Strategy for a function, with the units and whole_mapping its decorator gave.
 
-        Raise ComputeStrategyError if the decorator leaves out a parameter's unit or gives
-        a unit that is not in UNITS. A unit for a name that is not a parameter is dropped.
+        `name` is the name of the function in the compute strategies module. Raise
+        ComputeStrategyError if the decorator leaves out a parameter's unit or gives a
+        unit that is not in UNITS. A unit for a name that is not a parameter is dropped.
         """
-        name = function.__name__
         units = dict(getattr(function, "units", {}))
         if name != IDENTITY:
             parameter_names = list(inspect.signature(function).parameters)
@@ -175,7 +175,7 @@ class StrategyRegistry:
         from lsff_utils.data_prep import compute_strategies as module
 
         return {
-            name: Strategy.from_function(member)
+            name: Strategy.from_function(name, member)
             for name, member in vars(module).items()
             if inspect.isfunction(member)
             and member.__module__ == module.__name__
