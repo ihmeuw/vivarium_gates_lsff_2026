@@ -90,8 +90,8 @@ PURCHASE_SOURCES = [1, 3]
 """The level 5 source codes for "only purchase" and "both purchase and home-grown"."""
 
 
-def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
-    """The HCES extract rows of every vehicle of one location."""
+def extract_tables(settings: Mapping) -> pd.DataFrame:
+    """The HCES extract rows of every vehicle in one location's survey files, with no location."""
     directory = pathlib.Path(settings["directory"])
     files = {int(level): directory / name for level, name in settings["level_files"].items()}
     households, members_raw = _load_households(files)
@@ -110,7 +110,7 @@ def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
         for metric, values in vehicle_tables(
             vehicle_consumption, households, members.copy(), codes["pds"]
         ).items():
-            tables.append(to_long(values, location, metric, vehicle))
+            tables.append(to_long(values, metric, vehicle))
     return pd.concat(tables, ignore_index=True)
 
 

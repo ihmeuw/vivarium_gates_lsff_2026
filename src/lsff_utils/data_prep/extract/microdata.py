@@ -85,12 +85,12 @@ def extract(
     """Extract every location of a survey to extracts/<survey>_long.csv, then record its settings."""
     from lsff_utils.data_prep.extract import dhs, hces
 
-    extractors = {"dhs": dhs.extract_location, "hces": hces.extract_location}
+    extractors = {"dhs": dhs.extract_tables, "hces": hces.extract_tables}
     if survey not in extractors:
         raise ValueError(f"No extractor for microdata survey '{survey}'.")
     rows = pd.concat(
         [
-            extractors[survey](location, location_settings)
+            extractors[survey](location_settings).assign(location=location)
             for location, location_settings in settings.items()
         ],
         ignore_index=True,

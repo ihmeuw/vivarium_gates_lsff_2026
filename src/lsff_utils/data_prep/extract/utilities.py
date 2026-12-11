@@ -30,16 +30,12 @@ def weighted_avg_and_std(values, weights) -> pd.Series:
     return pd.Series({"mean": average, "sd": np.sqrt(variance)})
 
 
-def to_long(
-    values: pd.Series, location: str, metric: str, vehicle: str | None = None
-) -> pd.DataFrame:
-    """One metric's values, indexed by some of the extract's stratum columns, as extract rows."""
+def to_long(values: pd.Series, metric: str, vehicle: str | None = None) -> pd.DataFrame:
+    """One metric's values, indexed by some of its stratum columns, as rows with no location."""
     df = values.rename("value").reset_index()
     unknown = set(df.columns) - set(EXTRACT_COLUMNS)
     if unknown:
         raise ValueError(
             f"{metric} has columns that are not extract columns: {sorted(unknown)}"
         )
-    return df.assign(location=location, vehicle=vehicle, metric=metric).reindex(
-        columns=EXTRACT_COLUMNS
-    )
+    return df.assign(vehicle=vehicle, metric=metric).reindex(columns=EXTRACT_COLUMNS)

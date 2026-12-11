@@ -1,4 +1,4 @@
-"""Compute the DHS tables of each location from its survey files."""
+"""Compute the DHS tables of a location from its survey files."""
 
 import pathlib
 from collections.abc import Mapping
@@ -43,20 +43,18 @@ MONTHS = {
 """Month names to month numbers."""
 
 
-def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
-    """The DHS extract rows of one location."""
+def extract_tables(settings: Mapping) -> pd.DataFrame:
+    """The DHS extract rows of one location's survey files, with no location."""
     directory = pathlib.Path(settings["directory"])
     women = _read_women(directory / settings["women"])
     births = _read_births(directory / settings["births"])
     members = _read_household_members(directory / settings["household_members"], women)
     hemoglobin = _hemoglobin_disparities(women, members)
     tables = [
-        to_long(hemoglobin["mean"], location, "hemoglobin_mean_disparities"),
-        to_long(hemoglobin["sd"], location, "hemoglobin_sd_disparities"),
-        to_long(
-            _wealth_quintile_probabilities(members), location, "wealth_quintile_probabilities"
-        ),
-        to_long(_birth_weight_disparities(births), location, "birth_weight_disparities"),
+        to_long(hemoglobin["mean"], "hemoglobin_mean_disparities"),
+        to_long(hemoglobin["sd"], "hemoglobin_sd_disparities"),
+        to_long(_wealth_quintile_probabilities(members), "wealth_quintile_probabilities"),
+        to_long(_birth_weight_disparities(births), "birth_weight_disparities"),
     ]
     method = settings.get("maternal_mortality")
     if method == "household_deaths":
@@ -66,12 +64,10 @@ def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
     elif method == "siblings":
         rates = _sibling_maternal_mortality_rates(directory / settings["women"])
     elif method is not None:
-        raise ValueError(f"Unknown maternal_mortality method for {location}: {method}")
+        raise ValueError(f"Unknown maternal_mortality method: {method}")
     if method is not None:
         disparities = _maternal_disorders_incidence_disparities(rates, births, women)
-        tables.append(
-            to_long(disparities, location, "maternal_disorders_incidence_disparities")
-        )
+        tables.append(to_long(disparities, "maternal_disorders_incidence_disparities"))
     return pd.concat(tables, ignore_index=True)
 
 

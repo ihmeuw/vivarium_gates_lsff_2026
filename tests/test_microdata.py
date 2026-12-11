@@ -37,9 +37,9 @@ def test_to_long_fills_missing_columns() -> None:
             [("Female", 1), ("Female", 2)], names=["sex", "wealth_quintile"]
         ),
     )
-    df = utilities.to_long(values, "india", "some_metric", vehicle="rice")
+    df = utilities.to_long(values, "some_metric", vehicle="rice")
     assert list(df.columns) == utilities.EXTRACT_COLUMNS
-    assert (df.location == "india").all() and (df.vehicle == "rice").all()
+    assert df.location.isna().all() and (df.vehicle == "rice").all()
     assert df.pregnant.isna().all() and df.age_start.isna().all()
     assert df.value.tolist() == [0.1, 0.2]
 
@@ -47,20 +47,18 @@ def test_to_long_fills_missing_columns() -> None:
 def test_to_long_rejects_unknown_columns() -> None:
     values = pd.Series([0.1], index=pd.Index(["x"], name="state"))
     with pytest.raises(ValueError, match="state"):
-        utilities.to_long(values, "india", "some_metric")
+        utilities.to_long(values, "some_metric")
 
 
 def test_write_extract_is_stable(tmp_path: pathlib.Path) -> None:
     rows = pd.concat(
         [
             utilities.to_long(
-                pd.Series([2.0, 1.0], index=pd.Index([2, 1], name="wealth_quintile")),
-                "nigeria",
-                "b",
-            ),
+                pd.Series([2.0, 1.0], index=pd.Index([2, 1], name="wealth_quintile")), "b"
+            ).assign(location="nigeria"),
             utilities.to_long(
-                pd.Series([3.0], index=pd.Index([1], name="wealth_quintile")), "india", "a"
-            ),
+                pd.Series([3.0], index=pd.Index([1], name="wealth_quintile")), "a"
+            ).assign(location="india"),
         ]
     )
     first, second = tmp_path / "first.csv", tmp_path / "second.csv"
@@ -75,7 +73,7 @@ def test_write_extract_is_stable(tmp_path: pathlib.Path) -> None:
 def test_write_extract_rejects_duplicates(tmp_path: pathlib.Path) -> None:
     values = pd.Series([1.0, 2.0], index=pd.Index([1, 1], name="wealth_quintile"))
     with pytest.raises(ValueError, match="duplicate"):
-        microdata._write_extract(utilities.to_long(values, "india", "a"), tmp_path / "x.csv")
+        microdata._write_extract(utilities.to_long(values, "a"), tmp_path / "x.csv")
 
 
 def test_flatten_settings_joins_nested_keys() -> None:
