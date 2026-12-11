@@ -4,55 +4,15 @@ import importlib
 import pathlib
 from collections.abc import Mapping
 
-import numpy as np
 import pandas as pd
 
-EXTRACT_COLUMNS = [
-    "location",
-    "vehicle",
-    "metric",
-    "sex",
-    "age_start",
-    "age_end",
-    "pregnant",
-    "wealth_quintile",
-    "value",
-]
-"""The columns of a microdata extract, which holds one value per row."""
-
-KEY_COLUMNS = EXTRACT_COLUMNS[:-1]
-"""The columns that identify a row of a microdata extract."""
+from lsff_utils.data_prep.extract.utilities import KEY_COLUMNS
 
 RECORD_COLUMNS = ["survey", "location", "setting", "value"]
 """The columns of microdata_sources.csv."""
 
 
-def weighted_avg_and_std(values, weights) -> pd.Series:
-    """The weighted mean and standard deviation of the values that are not NaN."""
-    is_nan = np.isnan(values)
-    values = values[~is_nan]
-    weights = weights[~is_nan].astype(float)
-    average = np.average(values, weights=weights)
-    variance = np.average((values - average) ** 2, weights=weights)
-    return pd.Series({"mean": average, "sd": np.sqrt(variance)})
-
-
-def to_long(
-    values: pd.Series, location: str, metric: str, vehicle: str | None = None
-) -> pd.DataFrame:
-    """One metric's values, indexed by some of the extract's stratum columns, as extract rows."""
-    df = values.rename("value").reset_index()
-    unknown = set(df.columns) - set(EXTRACT_COLUMNS)
-    if unknown:
-        raise ValueError(
-            f"{metric} has columns that are not extract columns: {sorted(unknown)}"
-        )
-    return df.assign(location=location, vehicle=vehicle, metric=metric).reindex(
-        columns=EXTRACT_COLUMNS
-    )
-
-
-def write_extract(df: pd.DataFrame, path: str | pathlib.Path) -> None:
+def _write_extract(df: pd.DataFrame, path: str | pathlib.Path) -> None:
     """Write extract rows to path in a fixed order, so the same rows give the same file."""
     df = df.copy()
     for column in ["age_start", "age_end"]:
@@ -78,7 +38,7 @@ def _flatten(settings: Mapping, prefix: str = "") -> list[tuple[str, object]]:
     return pairs
 
 
-def flatten_settings(survey: str, settings: Mapping[str, Mapping]) -> pd.DataFrame:
+def _flatten_settings(survey: str, settings: Mapping[str, Mapping]) -> pd.DataFrame:
     """The settings of every location of a survey as rows of microdata_sources.csv."""
     rows = [
         {"survey": survey, "location": location, "setting": setting, "value": str(value)}
@@ -102,18 +62,18 @@ def settings_changed(
     """Whether a survey's settings differ from the ones recorded for its extract."""
     table = _read_record(record)
     recorded = table[table.survey == survey]
-    current = flatten_settings(survey, settings)
+    current = _flatten_settings(survey, settings)
     return set(map(tuple, current.astype(str).values)) != set(
         map(tuple, recorded.astype(str).values)
     )
 
 
-def record_settings(
+def _record_settings(
     record: str | pathlib.Path, survey: str, settings: Mapping[str, Mapping]
 ) -> None:
     """Replace a survey's rows of microdata_sources.csv with its current settings."""
     table = _read_record(record)
-    table = pd.concat([table[table.survey != survey], flatten_settings(survey, settings)])
+    table = pd.concat([table[table.survey != survey], _flatten_settings(survey, settings)])
     table.sort_values(RECORD_COLUMNS[:3]).to_csv(record, index=False, lineterminator="\n")
 
 
@@ -125,7 +85,7 @@ def extract(
 ) -> None:
     """Extract a survey to extracts/<survey>_long.csv, then record the settings it used."""
     survey_module = importlib.import_module(f"lsff_utils.data_prep.extract.{survey}")
-    write_extract(
+    _write_extract(
         survey_module.extract(settings), pathlib.Path(extracts) / f"{survey}_long.csv"
     )
-    record_settings(record, survey, settings)
+    _record_settings(record, survey, settings)

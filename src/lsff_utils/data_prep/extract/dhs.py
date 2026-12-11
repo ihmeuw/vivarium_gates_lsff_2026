@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from lsff_utils import data_processing
-from lsff_utils.data_prep.extract.microdata import to_long, weighted_avg_and_std
+from lsff_utils.data_prep.extract.utilities import to_long, weighted_avg_and_std
 
 ID_COLUMNS = ["cluster_number", "household_number", "line_number"]
 """The columns that identify a person in both the women's and household member files."""
@@ -321,13 +321,12 @@ def household_death_maternal_mortality_rates(
     living["exposure"] = np.maximum(living.exposure_end - living.exposure_start, 0)
     living["weighted_exposure"] = living.weight * living.exposure
 
-    # TODO: members.sex is title case, so this matches no rows. It is kept to reproduce the notebook.
     data = pd.concat(
         [
             deaths[deaths.sex == "female"][
                 ["wealth_quintile", "maternal_death", "weight", "weighted_exposure"]
             ],
-            living[living.sex == "female"][
+            living[living.sex == "Female"][
                 ["wealth_quintile", "weight", "weighted_exposure"]
             ].assign(maternal_death=False),
         ],

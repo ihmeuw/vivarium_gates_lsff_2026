@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.extract import dhs, hces, microdata
+from lsff_utils.data_prep.extract import dhs, hces, microdata, utilities
 
 DATA_PREP = pathlib.Path(__file__).parents[1] / "0100_data_prep"
 """The data prep folder, which holds the committed extracts and today's results files."""
@@ -23,7 +23,7 @@ SETTINGS = {
 
 
 def test_weighted_avg_and_std_skips_nan() -> None:
-    result = microdata.weighted_avg_and_std(
+    result = utilities.weighted_avg_and_std(
         pd.Series([1.0, 3.0, np.nan]), pd.Series([1.0, 3.0, 100.0])
     )
     assert result["mean"] == pytest.approx(2.5)
@@ -37,8 +37,8 @@ def test_to_long_fills_missing_columns() -> None:
             [("Female", 1), ("Female", 2)], names=["sex", "wealth_quintile"]
         ),
     )
-    df = microdata.to_long(values, "india", "some_metric", vehicle="rice")
-    assert list(df.columns) == microdata.EXTRACT_COLUMNS
+    df = utilities.to_long(values, "india", "some_metric", vehicle="rice")
+    assert list(df.columns) == utilities.EXTRACT_COLUMNS
     assert (df.location == "india").all() and (df.vehicle == "rice").all()
     assert df.pregnant.isna().all() and df.age_start.isna().all()
     assert df.value.tolist() == [0.1, 0.2]
@@ -47,25 +47,25 @@ def test_to_long_fills_missing_columns() -> None:
 def test_to_long_rejects_unknown_columns() -> None:
     values = pd.Series([0.1], index=pd.Index(["x"], name="state"))
     with pytest.raises(ValueError, match="state"):
-        microdata.to_long(values, "india", "some_metric")
+        utilities.to_long(values, "india", "some_metric")
 
 
 def test_write_extract_is_stable(tmp_path: pathlib.Path) -> None:
     rows = pd.concat(
         [
-            microdata.to_long(
+            utilities.to_long(
                 pd.Series([2.0, 1.0], index=pd.Index([2, 1], name="wealth_quintile")),
                 "nigeria",
                 "b",
             ),
-            microdata.to_long(
+            utilities.to_long(
                 pd.Series([3.0], index=pd.Index([1], name="wealth_quintile")), "india", "a"
             ),
         ]
     )
     first, second = tmp_path / "first.csv", tmp_path / "second.csv"
-    microdata.write_extract(rows, first)
-    microdata.write_extract(rows.iloc[::-1], second)
+    microdata._write_extract(rows, first)
+    microdata._write_extract(rows.iloc[::-1], second)
     assert first.read_bytes() == second.read_bytes()
     written = pd.read_csv(first)
     assert written.location.tolist() == ["india", "nigeria", "nigeria"]
@@ -75,11 +75,11 @@ def test_write_extract_is_stable(tmp_path: pathlib.Path) -> None:
 def test_write_extract_rejects_duplicates(tmp_path: pathlib.Path) -> None:
     values = pd.Series([1.0, 2.0], index=pd.Index([1, 1], name="wealth_quintile"))
     with pytest.raises(ValueError, match="duplicate"):
-        microdata.write_extract(microdata.to_long(values, "india", "a"), tmp_path / "x.csv")
+        microdata._write_extract(utilities.to_long(values, "india", "a"), tmp_path / "x.csv")
 
 
 def test_flatten_settings_joins_nested_keys() -> None:
-    table = microdata.flatten_settings("hces", SETTINGS)
+    table = microdata._flatten_settings("hces", SETTINGS)
     assert list(table.columns) == microdata.RECORD_COLUMNS
     india = table[table.location == "india"].set_index("setting").value
     assert india["round"] == "2015-2016"
@@ -92,7 +92,7 @@ def test_settings_changed_without_record(tmp_path: pathlib.Path) -> None:
 
 def test_settings_unchanged_after_recording(tmp_path: pathlib.Path) -> None:
     record = tmp_path / "microdata_sources.csv"
-    microdata.record_settings(record, "dhs", SETTINGS)
+    microdata._record_settings(record, "dhs", SETTINGS)
     assert not microdata.settings_changed("dhs", SETTINGS, record)
 
 
@@ -107,7 +107,7 @@ def test_settings_unchanged_after_recording(tmp_path: pathlib.Path) -> None:
 )
 def test_settings_changed_after_edit(tmp_path: pathlib.Path, change) -> None:
     record = tmp_path / "microdata_sources.csv"
-    microdata.record_settings(record, "dhs", SETTINGS)
+    microdata._record_settings(record, "dhs", SETTINGS)
     edited = {
         location: {**s, "files": dict(s.get("files", {}))} for location, s in SETTINGS.items()
     }
@@ -117,8 +117,8 @@ def test_settings_changed_after_edit(tmp_path: pathlib.Path, change) -> None:
 
 def test_record_keeps_other_surveys(tmp_path: pathlib.Path) -> None:
     record = tmp_path / "microdata_sources.csv"
-    microdata.record_settings(record, "dhs", SETTINGS)
-    microdata.record_settings(record, "hces", {"india": {"round": "2023-2024"}})
+    microdata._record_settings(record, "dhs", SETTINGS)
+    microdata._record_settings(record, "hces", {"india": {"round": "2023-2024"}})
     assert not microdata.settings_changed("dhs", SETTINGS, record)
     assert not microdata.settings_changed("hces", {"india": {"round": "2023-2024"}}, record)
 
@@ -333,7 +333,7 @@ def test_extract_matches_old_tables(survey: str) -> None:
             rows = rows[rows.vehicle == vehicle]
         dimensions = [c for c in old.columns if c != "value"]
         assert (
-            rows[[c for c in microdata.KEY_COLUMNS[3:] if c not in dimensions]]
+            rows[[c for c in utilities.KEY_COLUMNS[3:] if c not in dimensions]]
             .isna()
             .all()
             .all()

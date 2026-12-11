@@ -9,7 +9,7 @@ import statsmodels.api as sm
 from sklearn.decomposition import PCA
 from statsmodels.stats.weightstats import DescrStatsW
 
-from lsff_utils.data_prep.extract.microdata import to_long, weighted_avg_and_std
+from lsff_utils.data_prep.extract.utilities import to_long, weighted_avg_and_std
 
 COMMON_ID_COLUMNS = [
     "survey_name",
