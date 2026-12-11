@@ -207,10 +207,11 @@ def test_build_common_id_pads_fields() -> None:
 
 def test_weighted_summary_by_group() -> None:
     df = pd.DataFrame(
-        {"wealth_quintile": [1, 1, 2], "x": [1.0, 3.0, 5.0], "multiplier": [1, 1, 1]}
+        {"wealth_quintile": [1, 1, 2], "x": [1.0, 3.0, 5.0], "multiplier": [1, 3, 1]}
     )
-    summary = hces._weighted_summary(df, lambda d: d.x, by="wealth_quintile")
-    assert summary["mean"].tolist() == [2.0, 5.0]
+    summary = hces._weighted_summary(df, lambda d: d.x, by=["wealth_quintile"])
+    assert summary["mean"].tolist() == [2.5, 5.0]
+    assert np.allclose(summary["sd"], [np.sqrt(0.75), 0.0])
 
 
 def _old_table(path: pathlib.Path) -> pd.DataFrame:
