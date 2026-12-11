@@ -90,18 +90,7 @@ PURCHASE_SOURCES = [1, 3]
 """The level 5 source codes for "only purchase" and "both purchase and home-grown"."""
 
 
-def extract(settings: Mapping[str, Mapping]) -> pd.DataFrame:
-    """The HCES extract rows of every location in settings."""
-    return pd.concat(
-        [
-            _extract_location(location, location_settings)
-            for location, location_settings in settings.items()
-        ],
-        ignore_index=True,
-    )
-
-
-def _extract_location(location: str, settings: Mapping) -> pd.DataFrame:
+def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
     """The HCES extract rows of every vehicle of one location."""
     directory = pathlib.Path(settings["directory"])
     files = {int(level): directory / name for level, name in settings["level_files"].items()}

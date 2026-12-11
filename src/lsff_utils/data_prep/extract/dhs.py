@@ -43,18 +43,7 @@ MONTHS = {
 """Month names to month numbers."""
 
 
-def extract(settings: Mapping[str, Mapping]) -> pd.DataFrame:
-    """The DHS extract rows of every location in settings."""
-    return pd.concat(
-        [
-            _extract_location(location, location_settings)
-            for location, location_settings in settings.items()
-        ],
-        ignore_index=True,
-    )
-
-
-def _extract_location(location: str, settings: Mapping) -> pd.DataFrame:
+def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
     """The DHS extract rows of one location."""
     directory = pathlib.Path(settings["directory"])
     women = _read_women(directory / settings["women"])

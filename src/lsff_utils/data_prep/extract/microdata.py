@@ -82,13 +82,18 @@ def extract(
     extracts: str | pathlib.Path,
     record: str | pathlib.Path,
 ) -> None:
-    """Extract a survey to extracts/<survey>_long.csv, then record the settings it used."""
+    """Extract every location of a survey to extracts/<survey>_long.csv, then record its settings."""
     from lsff_utils.data_prep.extract import dhs, hces
 
-    extractors = {"dhs": dhs.extract, "hces": hces.extract}
+    extractors = {"dhs": dhs.extract_location, "hces": hces.extract_location}
     if survey not in extractors:
         raise ValueError(f"No extractor for microdata survey '{survey}'.")
-    _write_extract(
-        extractors[survey](settings), pathlib.Path(extracts) / f"{survey}_long.csv"
+    rows = pd.concat(
+        [
+            extractors[survey](location, location_settings)
+            for location, location_settings in settings.items()
+        ],
+        ignore_index=True,
     )
+    _write_extract(rows, pathlib.Path(extracts) / f"{survey}_long.csv")
     _record_settings(record, survey, settings)
