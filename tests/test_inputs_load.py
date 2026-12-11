@@ -2,11 +2,10 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError, parser
 from lsff_utils.data_prep.inputs.arms import build_arms
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
-from lsff_utils.data_prep.inputs.parser import build_allowed_names
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
 from tests.conftest import NIGERIA_WHEAT, load, use_sample_strategies
 
@@ -94,45 +93,56 @@ def test_real_kinds_are_well_formed():
 
 def test_real_kinds_expand_for_every_configured_arm():
     arms = [arm for arm in _get_real_arms() if arm.run_through != "none"]
-    allowed_names_by_path = build_allowed_names(DATA_NEED_KINDS, arms)
+    allowed_data_needs_by_path = parser._build_allowed_data_needs(DATA_NEED_KINDS, arms)
     for arm in arms:
-        assert "consumption" in allowed_names_by_path[f"{arm.location}/{arm.vehicle}.yaml"]
+        assert (
+            "consumption" in allowed_data_needs_by_path[f"{arm.location}/{arm.vehicle}.yaml"]
+        )
 
 
-def test_build_allowed_names_fills_in_the_names_of_each_file():
-    allowed_names_by_path = build_allowed_names(
+def test_build_allowed_data_needs_fills_in_the_names_of_each_file():
+    allowed_data_needs_by_path = parser._build_allowed_data_needs(
         DATA_NEED_KINDS, [Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))]
     )
-    assert "iron_baseline_concentration" in allowed_names_by_path["nigeria/wheat.yaml"]
-    assert "folate_intervention_coverage" in allowed_names_by_path["nigeria/wheat.yaml"]
-    assert "u5_consumption" in allowed_names_by_path["nigeria/wheat.yaml"]
-    iron_concentration = allowed_names_by_path["nigeria/wheat.yaml"][
+    assert "iron_baseline_concentration" in allowed_data_needs_by_path["nigeria/wheat.yaml"]
+    assert "folate_intervention_coverage" in allowed_data_needs_by_path["nigeria/wheat.yaml"]
+    assert "u5_consumption" in allowed_data_needs_by_path["nigeria/wheat.yaml"]
+    iron_concentration = allowed_data_needs_by_path["nigeria/wheat.yaml"][
         "iron_baseline_concentration"
     ]
     assert iron_concentration.name == "iron_baseline_concentration"
     assert iron_concentration.kind.name == "{fortificant}_baseline_concentration"
-    assert "wheat_hb_effect" in allowed_names_by_path["global.yaml"]
-    assert allowed_names_by_path["global.yaml"]["bw_effect"].kind.name == "bw_effect"
+    assert "wheat_hb_effect" in allowed_data_needs_by_path["global.yaml"]
+    assert allowed_data_needs_by_path["global.yaml"]["bw_effect"].kind.name == "bw_effect"
 
 
-def test_build_allowed_names_records_the_arms_that_require_each_name():
+def test_build_allowed_data_needs_records_the_arms_that_require_each_name():
     wheat = Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))
     rice = Arm("nigeria", "rice", ("folate",), ("intervention",))
     salt = Arm("india", "salt", ("iron",), ("intervention",))
-    allowed_names_by_path = build_allowed_names(DATA_NEED_KINDS, [wheat, rice, salt])
+    allowed_data_needs_by_path = parser._build_allowed_data_needs(
+        DATA_NEED_KINDS, [wheat, rice, salt]
+    )
     # Every arm requires fortifiability, in its own file
-    assert allowed_names_by_path["nigeria/wheat.yaml"]["fortifiability"].requiring_arms == [
+    assert allowed_data_needs_by_path["nigeria/wheat.yaml"][
+        "fortifiability"
+    ].requiring_arms == [wheat]
+    # Only Nigeria arms require u5_consumption
+    assert allowed_data_needs_by_path["nigeria/rice.yaml"][
+        "u5_consumption"
+    ].requiring_arms == [rice]
+    assert (
+        allowed_data_needs_by_path["india/salt.yaml"]["u5_consumption"].requiring_arms == []
+    )
+    # Only arms with iron require the global effects, and the arms share global.yaml
+    assert allowed_data_needs_by_path["global.yaml"]["wheat_hb_effect"].requiring_arms == [
         wheat
     ]
-    # Only Nigeria arms require u5_consumption
-    assert allowed_names_by_path["nigeria/rice.yaml"]["u5_consumption"].requiring_arms == [
-        rice
+    assert allowed_data_needs_by_path["global.yaml"]["rice_hb_effect"].requiring_arms == []
+    assert allowed_data_needs_by_path["global.yaml"]["bw_effect"].requiring_arms == [
+        wheat,
+        salt,
     ]
-    assert allowed_names_by_path["india/salt.yaml"]["u5_consumption"].requiring_arms == []
-    # Only arms with iron require the global effects, and the arms share global.yaml
-    assert allowed_names_by_path["global.yaml"]["wheat_hb_effect"].requiring_arms == [wheat]
-    assert allowed_names_by_path["global.yaml"]["rice_hb_effect"].requiring_arms == []
-    assert allowed_names_by_path["global.yaml"]["bw_effect"].requiring_arms == [wheat, salt]
 
 
 def test_build_arms_gives_one_arm_per_location_and_vehicle():
