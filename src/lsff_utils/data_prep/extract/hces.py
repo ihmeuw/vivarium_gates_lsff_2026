@@ -122,9 +122,18 @@ def _build_common_id(df: pd.DataFrame) -> pd.Series:
         if column in ("sample_su_no", "sample_sub_division_no", "panel"):
             fill_value, side = " ", "right"
         values = df[column].fillna(fill_value).str.pad(width, fillchar=fill_value, side=side)
-        assert (values.str.len() == width).all()
+        if not (values.str.len() == width).all():
+            raise ValueError(
+                f"HCES common ID field {column} is longer than {width} characters."
+            )
         common_id = common_id + values
     return common_id
+
+
+def _check_one_row_per_household(df: pd.DataFrame, level: int) -> None:
+    """Raise an error when an HCES household level has more than one row for a household."""
+    if not df.common_id.is_unique:
+        raise ValueError(f"HCES level {level} has more than one row for some households.")
 
 
 def _read_hces_level(
@@ -150,7 +159,11 @@ def _read_hces_level(
             n_rows += len(chunk)
             chunks.append(row_filter(chunk))
         df = pd.concat(chunks, ignore_index=True)
-    assert n_rows == MANIFEST_ROW_COUNTS[level], (level, n_rows)
+    if n_rows != MANIFEST_ROW_COUNTS[level]:
+        raise ValueError(
+            f"HCES level {level} has {n_rows} rows, but the manifest lists "
+            f"{MANIFEST_ROW_COUNTS[level]}. The export may be truncated."
+        )
     df.insert(0, "common_id", _build_common_id(df))
     if not keep_id_fields:
         df = df.drop(columns=COMMON_ID_COLUMNS)
@@ -201,7 +214,7 @@ def _read_level_3(files: Mapping[int, pathlib.Path]) -> pd.DataFrame:
             "multiplier",
         ],
     )
-    assert level_3.common_id.is_unique
+    _check_one_row_per_household(level_3, 3)
     for column in ["land_ownership", "has_dwelling"]:
         level_3[column] = level_3[column].map({1: 1.0, 2: 0.0}).astype(float)
     level_3.loc[level_3.land_ownership == 0, "total_owned_land_area"] = 0
@@ -312,7 +325,7 @@ def _read_level_7(
             "multiplier",
         ],
     )
-    assert level_7.common_id.is_unique
+    _check_one_row_per_household(level_7, 7)
     internet = (
         (members_raw.internet_use_last_30_days == 1)
         .astype(float)
@@ -363,7 +376,7 @@ def _read_level_11(files: Mapping[int, pathlib.Path]) -> pd.DataFrame:
             "multiplier",
         ],
     )
-    assert level_11.common_id.is_unique
+    _check_one_row_per_household(level_11, 11)
     for column in POSSESSION_COLUMNS:
         level_11[column] = level_11[column].fillna(0.0)
     return level_11
@@ -383,7 +396,7 @@ def _load_households(files: Mapping[int, pathlib.Path]) -> tuple[pd.DataFrame, p
         ],
         keep_id_fields=True,
     )
-    assert level_1.common_id.is_unique
+    _check_one_row_per_household(level_1, 1)
     members_raw = _read_level_2(files)
     level_specific = ["level", "questionnaire_no"]
     households = level_1.drop(columns=level_specific)
@@ -396,7 +409,8 @@ def _load_households(files: Mapping[int, pathlib.Path]) -> tuple[pd.DataFrame, p
         common_columns = (set(households.columns) & set(level.columns)) - {"common_id"}
         households = households.merge(level, on="common_id", validate="1:1", how="outer")
         for column in common_columns:
-            assert (households[f"{column}_x"] == households[f"{column}_y"]).all()
+            if not (households[f"{column}_x"] == households[f"{column}_y"]).all():
+                raise ValueError(f"HCES household levels disagree on {column}.")
             households[column] = households[f"{column}_x"]
             households = households.drop(columns=[f"{column}_x", f"{column}_y"])
     households["sector"] = households.sector.map({"1": "rural", "2": "urban"})
@@ -450,7 +464,8 @@ def _assign_wealth_quintiles(households: pd.DataFrame) -> pd.Series:
     quintile = pd.cut(
         wealth_info.combined_score, cutoffs, labels=[1, 2, 3, 4, 5], include_lowest=True
     )
-    assert quintile.notnull().all()
+    if not quintile.notnull().all():
+        raise ValueError("Some HCES households have no wealth quintile.")
     return quintile
 
 
@@ -477,7 +492,8 @@ def _load_household_members(
         validate="m:1",
         how="left",
     )
-    assert members.wealth_quintile.notnull().all()
+    if not members.wealth_quintile.notnull().all():
+        raise ValueError("Some HCES household members have no household wealth quintile.")
     members["sex"] = members.gender.replace({"Transgender": np.nan})
     age_group = pd.IntervalIndex(
         pd.cut(members.age_years, AGE_BIN_EDGES, right=False, include_lowest=True)
@@ -595,7 +611,8 @@ def _purchased_vehicle_tables(
         validate="m:1",
     )
     members["amount"] = members.meals * members.per_meal_kg
-    assert (members.meals >= members.meals_at_home_last_30_days).all()
+    if not (members.meals >= members.meals_at_home_last_30_days).all():
+        raise ValueError("Some HCES members have fewer meals in total than meals at home.")
     members["g_per_day"] = members.amount / 30 * 1_000
 
     tables = _consumption_tables(members, "g_per_day")
@@ -654,22 +671,29 @@ def _rice_tables(
     )
     government_meals = m.meals_from_school_balwadi_last_30_days
     non_government_meals = m.meals - m.meals_at_home_last_30_days - government_meals
-    assert (non_government_meals[non_government_meals.notnull()] >= 0).all()
+    if not (non_government_meals[non_government_meals.notnull()] >= 0).all():
+        raise ValueError(
+            "Some HCES members have more meals at home and from school than meals in total."
+        )
 
     m["rice_at_home"] = m.meals_at_home_last_30_days * m.per_meal_kg
     rice_in_government_meals = government_meals * m.per_meal_kg
     rice_in_non_government_meals = non_government_meals * m.per_meal_kg
     m["rice"] = m.meals * m.per_meal_kg
-    assert np.allclose(
+    if not np.allclose(
         m.rice_at_home + rice_in_government_meals + rice_in_non_government_meals,
         m.rice,
         rtol=0,
         atol=1e-5,
-    )
+    ):
+        raise ValueError("HCES rice at home and in meals away does not add up to total rice.")
 
     government_rice_at_home = m.meals_at_home_last_30_days * m.pds_per_meal_kg
     known = government_rice_at_home.notnull()
-    assert (government_rice_at_home[known] <= m.rice_at_home[known]).all()
+    if not (government_rice_at_home[known] <= m.rice_at_home[known]).all():
+        raise ValueError(
+            "Some HCES members eat more government rice at home than rice at home."
+        )
     government_rice_in_non_government_meals = non_government_meals * m.pds_per_meal_kg
     m["government_rice"] = (
         government_rice_at_home
@@ -677,7 +701,8 @@ def _rice_tables(
         + government_rice_in_non_government_meals
     )
     known = m.government_rice.notnull()
-    assert (m.government_rice[known] <= m.rice[known] + 1e-6).all()
+    if not (m.government_rice[known] <= m.rice[known] + 1e-6).all():
+        raise ValueError("Some HCES members eat more government rice than rice.")
     m.loc[known, "government_rice"] = m.loc[known, "government_rice"].clip(
         upper=m.loc[known, "rice"]
     )
@@ -687,7 +712,7 @@ def _rice_tables(
     non_government_rice_in_non_government_meals = (
         rice_in_non_government_meals - government_rice_in_non_government_meals
     )
-    assert (
+    if not (
         ~known
         | np.isclose(
             non_government_rice_at_home + non_government_rice_in_non_government_meals,
@@ -695,7 +720,10 @@ def _rice_tables(
             rtol=0,
             atol=1e-6,
         )
-    ).all()
+    ).all():
+        raise ValueError(
+            "HCES non-government rice at home and away does not add up to non-government rice."
+        )
 
     m["proportion_government"] = m.government_rice / m.rice
     m["proportion_non_government_rice_purchased"] = (
@@ -703,11 +731,14 @@ def _rice_tables(
         + m.proportion_non_pds_purchased * non_government_rice_in_non_government_meals
     ) / m.non_government_rice
     known = m.proportion_non_government_rice_purchased.notnull()
-    assert (
+    if not (
         m.loc[known, "proportion_non_government_rice_purchased"]
         .between(-1e-6, 1 + 1e-6)
         .all()
-    )
+    ):
+        raise ValueError(
+            "Some HCES proportions of non-government rice purchased are outside 0 to 1."
+        )
     m.loc[known, "proportion_non_government_rice_purchased"] = m.loc[
         known, "proportion_non_government_rice_purchased"
     ].clip(lower=0, upper=1)

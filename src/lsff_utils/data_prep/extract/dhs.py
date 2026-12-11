@@ -158,7 +158,10 @@ def _read_household_members(path: pathlib.Path, women: pd.DataFrame) -> pd.DataF
     for column in ["hemoglobin_adjusted_child", "hemoglobin_adjusted_adult"]:
         members[column] = members[column].astype(str).replace(NOT_MEASURED).astype(float)
     for column in ["hemoglobin_adjusted", "anemia"]:
-        assert (members.filter(like=column).notnull().sum(axis=1) <= 1).all()
+        if not (members.filter(like=column).notnull().sum(axis=1) <= 1).all():
+            raise ValueError(
+                f"Some DHS household members have both a child and an adult {column} value."
+            )
     members["hemoglobin_adjusted"] = members.hemoglobin_adjusted_child.fillna(
         members.hemoglobin_adjusted_adult
     )
@@ -173,19 +176,26 @@ def _hemoglobin_disparities(women: pd.DataFrame, members: pd.DataFrame) -> pd.Da
     joined = women.merge(
         members.drop(columns=["weight"]), on=ID_COLUMNS, suffixes=("_wra", "_hhm"), how="left"
     )
-    assert len(joined) == len(women)
+    if len(joined) != len(women):
+        raise ValueError("Some DHS women match more than one household member.")
     for column in (set(women.columns) & set(members.columns)) - set(ID_COLUMNS) - {"weight"}:
-        assert (joined[f"{column}_wra"] == joined[f"{column}_hhm"]).all()
+        if not (joined[f"{column}_wra"] == joined[f"{column}_hhm"]).all():
+            raise ValueError(
+                f"The DHS women's and household member files disagree on {column}."
+            )
         joined[column] = joined[f"{column}_wra"]
         joined = joined.drop(columns=[f"{column}_wra", f"{column}_hhm"])
 
     tested = joined[(joined.pregnant == "pregnant") & joined.anemia.notnull()]
-    assert tested.hemoglobin_adjusted.notnull().all()
-    assert ((tested.anemia == "severe") == (tested.hemoglobin_adjusted < 70)).all()
-    assert (
+    if not tested.hemoglobin_adjusted.notnull().all():
+        raise ValueError("Some pregnant DHS women with an anemia status have no hemoglobin.")
+    if not ((tested.anemia == "severe") == (tested.hemoglobin_adjusted < 70)).all():
+        raise ValueError("DHS severe anemia does not match hemoglobin below 70.")
+    if not (
         tested.anemia.isin(["severe", "moderate", "mild"])
         == (tested.hemoglobin_adjusted < 110)
-    ).all()
+    ).all():
+        raise ValueError("DHS anemia does not match hemoglobin below 110.")
 
     adult = (
         joined.groupby(["wealth_quintile", "pregnant"])
@@ -210,7 +220,10 @@ def _hemoglobin_disparities(women: pd.DataFrame, members: pd.DataFrame) -> pd.Da
     child_by_group = child.droplevel(["age_start", "age_end"])
     adult_by_group = adult.droplevel(["age_start", "age_end"]).reindex(child_by_group.index)
     adolescent = child_by_group * 0.5 + adult_by_group * 0.5
-    assert adolescent.notnull().all().all()
+    if not adolescent.notnull().all().all():
+        raise ValueError(
+            "Some DHS adolescent hemoglobin groups have no child or adult value."
+        )
     adolescent = adolescent.reset_index().assign(age_start=5, age_end=15).set_index(index)
     return pd.concat([child, adolescent, adult])
 
@@ -221,7 +234,8 @@ def _wealth_quintile_probabilities(members: pd.DataFrame) -> pd.Series:
         members.groupby(STRATA + ["wealth_quintile"], observed=True).weight.sum()
         / members.groupby(STRATA, observed=True).weight.sum()
     )
-    assert np.allclose(probabilities.groupby(STRATA, observed=True).sum(), 1.0)
+    if not np.allclose(probabilities.groupby(STRATA, observed=True).sum(), 1.0):
+        raise ValueError("DHS wealth quintile probabilities do not sum to 1 in some groups.")
     return probabilities
 
 
