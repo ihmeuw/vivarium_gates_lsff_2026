@@ -453,7 +453,7 @@ def file_does_not_exist(inputs):
 @case
 def file_outside_data_folder(inputs):
     line = _point_u5_mean_at(inputs, "elsewhere/u5.csv", "sex,value\nfemale,1\nmale,1\n")
-    return WHEAT, line, "file must be under data/"
+    return WHEAT, line, "file 'elsewhere/u5.csv' must be under data/"
 
 
 @case

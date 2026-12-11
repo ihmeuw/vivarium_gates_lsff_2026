@@ -71,45 +71,89 @@ def resolve_value(value: Any, scenarios: Sequence[str]) -> pd.DataFrame:
     )
 
 
-def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
-    """A long CSV under `data/` as a table of dimension columns and `value`."""
-    where = f"file '{relative_path}'"
-    parts = PurePosixPath(str(relative_path).replace("\\", "/")).parts
+def _find_data_file(inputs_dir: Path, relative_path: str) -> Path:
+    """Return the path of a file under `data/`. Raise if it is elsewhere or does not exist."""
+    parts = PurePosixPath(relative_path).parts
     if len(parts) < 2 or parts[0] != layout.DATA_DIR or ".." in parts:
-        raise ValueError(f"{where}: file must be under {layout.DATA_DIR}/")
+        raise ValueError(f"must be under {layout.DATA_DIR}/")
     path = Path(inputs_dir, *parts)
     if not path.is_file():
-        raise ValueError(f"{where} does not exist")
+        raise ValueError("does not exist")
+    return path
+
+
+def _read_csv(path: Path) -> pd.DataFrame:
+    """Return a CSV file as a table with every cell as text. Raise if it cannot be read."""
     try:
-        table = pd.read_csv(path, dtype=str, keep_default_na=False)
+        return pd.read_csv(path, dtype=str, keep_default_na=False)
     except Exception as error:
-        raise ValueError(f"{where} could not be read as CSV: {error}") from error
+        raise ValueError(f"could not be read as CSV: {error}") from error
+
+
+def _check_columns(table: pd.DataFrame) -> None:
+    """Raise if the table has no `value` column or has a column that is not a dimension."""
     if strategies.VALUE not in table.columns:
-        raise ValueError(f"{where} has no '{strategies.VALUE}' column")
-    dimensions = [str(column) for column in table.columns if column != strategies.VALUE]
-    unknown = sorted(set(dimensions) - DIMENSIONS)
+        raise ValueError(f"has no '{strategies.VALUE}' column")
+    unknown = sorted(set(_get_dimensions(table)) - DIMENSIONS)
     if unknown:
-        raise ValueError(f"{where} has unknown dimension columns {unknown}")
+        raise ValueError(f"has unknown dimension columns {unknown}")
+
+
+def _convert_values(table: pd.DataFrame) -> pd.DataFrame:
+    """Return the table with its `value` column as floats.
+
+    Raise if the table has no rows or a value is not a finite number.
+    """
     if table.empty:
-        raise ValueError(f"{where} has no rows")
+        raise ValueError("has no rows")
     values = pd.to_numeric(table[strategies.VALUE].str.strip(), errors="coerce")
     if values.isna().any() or not values.map(math.isfinite).all():
-        raise ValueError(f"{where} has non-numeric values")
-    table = table[dimensions].copy()
-    table[strategies.VALUE] = values.astype(float)
+        raise ValueError("has non-numeric values")
+    converted = table[_get_dimensions(table)].copy()
+    converted[strategies.VALUE] = values.astype(float)
+    return converted.reset_index(drop=True)
+
+
+def _check_combinations(table: pd.DataFrame) -> None:
+    """Raise if the table's rows are not every combination of its dimensions, once each.
+
+    A `wealth_quintile` column must hold every wealth quintile. A table with no dimension
+    columns must have one row.
+    """
+    dimensions = _get_dimensions(table)
     if "wealth_quintile" in dimensions:
         missing_quintiles = sorted(set(QUINTILES) - set(table["wealth_quintile"]))
         if missing_quintiles:
-            raise ValueError(f"{where} is missing wealth quintiles {missing_quintiles}")
-    if dimensions:
-        if table.duplicated(subset=dimensions).any():
-            raise ValueError(f"{where} repeats combinations")
-        expected_rows = math.prod(table[dimension].nunique() for dimension in dimensions)
-        if len(table) != expected_rows:
-            raise ValueError(f"{where} is missing combinations")
-    elif len(table) != 1:
-        raise ValueError(f"{where} has no dimension columns but {len(table)} rows")
-    return table.reset_index(drop=True)
+            raise ValueError(f"is missing wealth quintiles {missing_quintiles}")
+    if not dimensions:
+        if len(table) != 1:
+            raise ValueError(f"has no dimension columns but {len(table)} rows")
+        return
+    if table.duplicated(subset=dimensions).any():
+        raise ValueError("repeats combinations")
+    expected_rows = math.prod(table[dimension].nunique() for dimension in dimensions)
+    if len(table) != expected_rows:
+        raise ValueError("is missing combinations")
+
+
+def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
+    """A long CSV under `data/` as a table of dimension columns and `value`.
+
+    Raises
+    ------
+    ValueError
+        If the file is not under `data/`, cannot be read, or does not hold one value for
+        every combination of its dimensions. The message starts with the file's path.
+    """
+    try:
+        path = _find_data_file(inputs_dir, relative_path)
+        table = _read_csv(path)
+        _check_columns(table)
+        table = _convert_values(table)
+        _check_combinations(table)
+    except ValueError as error:
+        raise ValueError(f"file '{relative_path}' {error}") from error
+    return table
 
 
 def _get_dimensions(table: pd.DataFrame) -> list[str]:
