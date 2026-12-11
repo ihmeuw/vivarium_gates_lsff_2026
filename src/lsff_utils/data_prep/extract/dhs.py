@@ -47,39 +47,39 @@ def extract(settings: Mapping[str, Mapping]) -> pd.DataFrame:
     """The DHS extract rows of every location in settings."""
     return pd.concat(
         [
-            extract_location(location, location_settings)
+            _extract_location(location, location_settings)
             for location, location_settings in settings.items()
         ],
         ignore_index=True,
     )
 
 
-def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
+def _extract_location(location: str, settings: Mapping) -> pd.DataFrame:
     """The DHS extract rows of one location."""
     directory = pathlib.Path(settings["directory"])
-    women = read_women(directory / settings["women"])
-    births = read_births(directory / settings["births"])
-    members = read_household_members(directory / settings["household_members"], women)
-    hemoglobin = hemoglobin_disparities(women, members)
+    women = _read_women(directory / settings["women"])
+    births = _read_births(directory / settings["births"])
+    members = _read_household_members(directory / settings["household_members"], women)
+    hemoglobin = _hemoglobin_disparities(women, members)
     tables = [
         to_long(hemoglobin["mean"], location, "hemoglobin_mean_disparities"),
         to_long(hemoglobin["sd"], location, "hemoglobin_sd_disparities"),
         to_long(
-            wealth_quintile_probabilities(members), location, "wealth_quintile_probabilities"
+            _wealth_quintile_probabilities(members), location, "wealth_quintile_probabilities"
         ),
-        to_long(birth_weight_disparities(births), location, "birth_weight_disparities"),
+        to_long(_birth_weight_disparities(births), location, "birth_weight_disparities"),
     ]
     method = settings.get("maternal_mortality")
     if method == "household_deaths":
-        rates = household_death_maternal_mortality_rates(
+        rates = _household_death_maternal_mortality_rates(
             directory / settings["households"], members
         )
     elif method == "siblings":
-        rates = sibling_maternal_mortality_rates(directory / settings["women"])
+        rates = _sibling_maternal_mortality_rates(directory / settings["women"])
     elif method is not None:
         raise ValueError(f"Unknown maternal_mortality method for {location}: {method}")
     if method is not None:
-        disparities = maternal_disorders_incidence_disparities(rates, births, women)
+        disparities = _maternal_disorders_incidence_disparities(rates, births, women)
         tables.append(
             to_long(disparities, location, "maternal_disorders_incidence_disparities")
         )
@@ -94,7 +94,7 @@ def _read(path: pathlib.Path, columns: Mapping[str, str]) -> pd.DataFrame:
     return df
 
 
-def read_women(path: pathlib.Path) -> pd.DataFrame:
+def _read_women(path: pathlib.Path) -> pd.DataFrame:
     """One row per woman of reproductive age, with her pregnancy status."""
     women = _read(
         path,
@@ -120,7 +120,7 @@ def read_women(path: pathlib.Path) -> pd.DataFrame:
     return women
 
 
-def read_births(path: pathlib.Path) -> pd.DataFrame:
+def _read_births(path: pathlib.Path) -> pd.DataFrame:
     """One row per birth, with its birth weight."""
     births = _read(
         path,
@@ -140,7 +140,7 @@ def read_births(path: pathlib.Path) -> pd.DataFrame:
     return births
 
 
-def read_household_members(path: pathlib.Path, women: pd.DataFrame) -> pd.DataFrame:
+def _read_household_members(path: pathlib.Path, women: pd.DataFrame) -> pd.DataFrame:
     """One row per household member, with age group, pregnancy status and hemoglobin."""
     members = _read(
         path,
@@ -183,7 +183,7 @@ def read_household_members(path: pathlib.Path, women: pd.DataFrame) -> pd.DataFr
     return members
 
 
-def hemoglobin_disparities(women: pd.DataFrame, members: pd.DataFrame) -> pd.DataFrame:
+def _hemoglobin_disparities(women: pd.DataFrame, members: pd.DataFrame) -> pd.DataFrame:
     """Hemoglobin mean and SD by sex, age group, pregnancy status and wealth quintile."""
     joined = women.merge(
         members.drop(columns=["weight"]), on=ID_COLUMNS, suffixes=("_wra", "_hhm"), how="left"
@@ -230,7 +230,7 @@ def hemoglobin_disparities(women: pd.DataFrame, members: pd.DataFrame) -> pd.Dat
     return pd.concat([child, adolescent, adult])
 
 
-def wealth_quintile_probabilities(members: pd.DataFrame) -> pd.Series:
+def _wealth_quintile_probabilities(members: pd.DataFrame) -> pd.Series:
     """The share of each sex, age group and pregnancy status in each wealth quintile."""
     probabilities = (
         members.groupby(STRATA + ["wealth_quintile"], observed=True).weight.sum()
@@ -240,7 +240,7 @@ def wealth_quintile_probabilities(members: pd.DataFrame) -> pd.Series:
     return probabilities
 
 
-def birth_weight_disparities(births: pd.DataFrame) -> pd.Series:
+def _birth_weight_disparities(births: pd.DataFrame) -> pd.Series:
     """Mean birth weight by wealth quintile."""
     return births.groupby("wealth_quintile").apply(
         lambda df: weighted_avg_and_std(df.birth_weight_kilograms, df.weight)
@@ -264,7 +264,7 @@ def _one_row_per_repeat(
     return reshaped[kept + repeated]
 
 
-def household_death_maternal_mortality_rates(
+def _household_death_maternal_mortality_rates(
     path: pathlib.Path, members: pd.DataFrame
 ) -> pd.Series:
     """Maternal deaths per 1,000 years of exposure by wealth quintile, from household deaths."""
@@ -338,7 +338,7 @@ def household_death_maternal_mortality_rates(
     )
 
 
-def sibling_maternal_mortality_rates(path: pathlib.Path) -> pd.Series:
+def _sibling_maternal_mortality_rates(path: pathlib.Path) -> pd.Series:
     """Maternal deaths per 1,000 years of exposure by wealth quintile, from sibling histories."""
     respondent_columns = {
         "v008": "interview_date",
@@ -407,7 +407,7 @@ def sibling_maternal_mortality_rates(path: pathlib.Path) -> pd.Series:
     )
 
 
-def general_fertility_rates(births: pd.DataFrame, women: pd.DataFrame) -> pd.Series:
+def _general_fertility_rates(births: pd.DataFrame, women: pd.DataFrame) -> pd.Series:
     """Births per 1,000 woman-years in the three years before the interview, by wealth quintile."""
     months_before_interview = births.interview_date - births.birth_date
     birth_in_period = (months_before_interview >= 1) & (months_before_interview <= 36)
@@ -420,11 +420,11 @@ def general_fertility_rates(births: pd.DataFrame, women: pd.DataFrame) -> pd.Ser
     return weighted_births * 1_000 / (weighted_exposure / 12)
 
 
-def maternal_disorders_incidence_disparities(
+def _maternal_disorders_incidence_disparities(
     maternal_mortality_rates: pd.Series, births: pd.DataFrame, women: pd.DataFrame
 ) -> pd.Series:
     """The maternal mortality ratio by wealth quintile, for females."""
-    ratio = (maternal_mortality_rates / general_fertility_rates(births, women)).rename_axis(
+    ratio = (maternal_mortality_rates / _general_fertility_rates(births, women)).rename_axis(
         "wealth_quintile"
     )
     return ratio.to_frame("value").assign(sex="Female").set_index("sex", append=True)["value"]

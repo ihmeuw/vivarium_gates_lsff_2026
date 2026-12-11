@@ -134,7 +134,7 @@ def test_wealth_quintile_probabilities_sum_to_one() -> None:
             "weight": [1.0, 1.0, 2.0, 4.0, 1.0, 3.0],
         }
     )
-    probabilities = dhs.wealth_quintile_probabilities(members)
+    probabilities = dhs._wealth_quintile_probabilities(members)
     assert probabilities[("Female", 15.0, 30.0, "not_pregnant", 5)] == pytest.approx(0.5)
     assert probabilities[("Male", 15.0, 30.0, "not_pregnant", 3)] == pytest.approx(0.75)
 
@@ -156,7 +156,7 @@ def test_general_fertility_rates() -> None:
             "wealth_quintile": [1, 2],
         }
     )
-    rates = dhs.general_fertility_rates(births, women)
+    rates = dhs._general_fertility_rates(births, women)
     assert rates[1] == pytest.approx(1 * 1_000 / 3)
     assert rates[2] == pytest.approx(2 * 1_000 / 6)
 
@@ -179,7 +179,7 @@ def test_maternal_disorders_incidence_disparities_index() -> None:
         }
     )
     rates = pd.Series([2.0], index=pd.Index([1], name="wealth_quintile"))
-    disparities = dhs.maternal_disorders_incidence_disparities(rates, births, women)
+    disparities = dhs._maternal_disorders_incidence_disparities(rates, births, women)
     assert disparities.index.names == ["wealth_quintile", "sex"]
     assert disparities[(1, "Female")] == pytest.approx(2.0 / (1_000 / 3))
 
@@ -202,7 +202,7 @@ def test_one_row_per_repeat() -> None:
 
 def test_build_common_id_pads_fields() -> None:
     fields = {column: ["1"] for column in hces.COMMON_ID_COLUMNS}
-    common_id = hces.build_common_id(pd.DataFrame(fields))
+    common_id = hces._build_common_id(pd.DataFrame(fields))
     assert len(common_id[0]) == sum(hces.COMMON_ID_WIDTHS)
     assert common_id[0].startswith("0001")
 
@@ -211,7 +211,7 @@ def test_weighted_summary_by_group() -> None:
     df = pd.DataFrame(
         {"wealth_quintile": [1, 1, 2], "x": [1.0, 3.0, 5.0], "multiplier": [1, 1, 1]}
     )
-    summary = hces.weighted_summary(df, lambda d: d.x, by="wealth_quintile")
+    summary = hces._weighted_summary(df, lambda d: d.x, by="wealth_quintile")
     assert summary["mean"].tolist() == [2.0, 5.0]
 
 

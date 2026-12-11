@@ -94,30 +94,30 @@ def extract(settings: Mapping[str, Mapping]) -> pd.DataFrame:
     """The HCES extract rows of every location in settings."""
     return pd.concat(
         [
-            extract_location(location, location_settings)
+            _extract_location(location, location_settings)
             for location, location_settings in settings.items()
         ],
         ignore_index=True,
     )
 
 
-def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
+def _extract_location(location: str, settings: Mapping) -> pd.DataFrame:
     """The HCES extract rows of every vehicle of one location."""
     directory = pathlib.Path(settings["directory"])
     files = {int(level): directory / name for level, name in settings["level_files"].items()}
-    households, members_raw = load_households(files)
-    households["wealth_quintile"] = assign_wealth_quintiles(households)
-    members = add_total_meals(load_household_members(members_raw, households))
+    households, members_raw = _load_households(files)
+    households["wealth_quintile"] = _assign_wealth_quintiles(households)
+    members = _add_total_meals(_load_household_members(members_raw, households))
     item_codes = [
         code for codes in ITEM_CODES.values() for code in codes["pds"] + codes["other"]
     ]
-    consumption = read_consumption(files, item_codes)
+    consumption = _read_consumption(files, item_codes)
     tables = []
     for vehicle, codes in ITEM_CODES.items():
         vehicle_consumption = consumption[
             consumption.item_code.isin(codes["pds"] + codes["other"])
         ].reset_index(drop=True)
-        vehicle_tables = rice_tables if vehicle == "rice" else purchased_vehicle_tables
+        vehicle_tables = _rice_tables if vehicle == "rice" else _purchased_vehicle_tables
         for metric, values in vehicle_tables(
             vehicle_consumption, households, members.copy(), codes["pds"]
         ).items():
@@ -125,7 +125,7 @@ def extract_location(location: str, settings: Mapping) -> pd.DataFrame:
     return pd.concat(tables, ignore_index=True)
 
 
-def build_common_id(df: pd.DataFrame) -> pd.Series:
+def _build_common_id(df: pd.DataFrame) -> pd.Series:
     """Reassemble the 38-character common ID from its columns."""
     common_id = ""
     for column, width in zip(COMMON_ID_COLUMNS, COMMON_ID_WIDTHS):
@@ -138,7 +138,7 @@ def build_common_id(df: pd.DataFrame) -> pd.Series:
     return common_id
 
 
-def read_hces_level(
+def _read_hces_level(
     files: Mapping[int, pathlib.Path],
     level: int,
     names: list[str],
@@ -162,17 +162,17 @@ def read_hces_level(
             chunks.append(row_filter(chunk))
         df = pd.concat(chunks, ignore_index=True)
     assert n_rows == MANIFEST_ROW_COUNTS[level], (level, n_rows)
-    df.insert(0, "common_id", build_common_id(df))
+    df.insert(0, "common_id", _build_common_id(df))
     if not keep_id_fields:
         df = df.drop(columns=COMMON_ID_COLUMNS)
     return df
 
 
-def read_consumption(
+def _read_consumption(
     files: Mapping[int, pathlib.Path], item_codes: list[int]
 ) -> pd.DataFrame:
     """Level 5 (consumption), with only the given item codes."""
-    return read_hces_level(
+    return _read_hces_level(
         files,
         5,
         names=CONSUMPTION_COLUMNS,
@@ -182,7 +182,7 @@ def read_consumption(
 
 def _read_level_3(files: Mapping[int, pathlib.Path]) -> pd.DataFrame:
     """Level 3: household characteristics, with land, dwelling and energy codes decoded."""
-    level_3 = read_hces_level(
+    level_3 = _read_hces_level(
         files,
         3,
         names=[
@@ -254,7 +254,7 @@ def _read_level_3(files: Mapping[int, pathlib.Path]) -> pd.DataFrame:
 
 def _read_level_2(files: Mapping[int, pathlib.Path]) -> pd.DataFrame:
     """Level 2: one row per household member."""
-    return read_hces_level(
+    return _read_hces_level(
         files,
         2,
         names=[
@@ -286,7 +286,7 @@ def _read_level_7(
     files: Mapping[int, pathlib.Path], members_raw: pd.DataFrame
 ) -> pd.DataFrame:
     """Level 7: household benefits, with whether any member used the internet."""
-    level_7 = read_hces_level(
+    level_7 = _read_hces_level(
         files,
         7,
         names=[
@@ -336,7 +336,7 @@ def _read_level_7(
 
 def _read_level_11(files: Mapping[int, pathlib.Path]) -> pd.DataFrame:
     """Level 11: household possessions, with a missing answer read as not owned."""
-    level_11 = read_hces_level(
+    level_11 = _read_hces_level(
         files,
         11,
         names=[
@@ -380,9 +380,9 @@ def _read_level_11(files: Mapping[int, pathlib.Path]) -> pd.DataFrame:
     return level_11
 
 
-def load_households(files: Mapping[int, pathlib.Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _load_households(files: Mapping[int, pathlib.Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
     """One row per household from the household levels, and the level 2 member rows."""
-    level_1 = read_hces_level(
+    level_1 = _read_hces_level(
         files,
         1,
         names=[
@@ -414,7 +414,7 @@ def load_households(files: Mapping[int, pathlib.Path]) -> tuple[pd.DataFrame, pd
     return households, members_raw
 
 
-def assign_wealth_quintiles(households: pd.DataFrame) -> pd.Series:
+def _assign_wealth_quintiles(households: pd.DataFrame) -> pd.Series:
     """Each household's wealth quintile from a population-weighted asset index fit by sector."""
     wealth_info = households[
         [
@@ -465,7 +465,7 @@ def assign_wealth_quintiles(households: pd.DataFrame) -> pd.Series:
     return quintile
 
 
-def load_household_members(
+def _load_household_members(
     members_raw: pd.DataFrame, households: pd.DataFrame
 ) -> pd.DataFrame:
     """One row per member with complete data, with sex, age group and wealth quintile."""
@@ -498,7 +498,7 @@ def load_household_members(
     return members
 
 
-def add_total_meals(members: pd.DataFrame) -> pd.DataFrame:
+def _add_total_meals(members: pd.DataFrame) -> pd.DataFrame:
     """Add each member's total meals in the last 30 days, at home and away."""
     members["meals"] = (
         members.meals_at_home_last_30_days.fillna(0)
@@ -510,7 +510,7 @@ def add_total_meals(members: pd.DataFrame) -> pd.DataFrame:
     return members
 
 
-def weighted_summary(
+def _weighted_summary(
     df: pd.DataFrame,
     values: Callable[[pd.DataFrame], object],
     weights: Callable[[pd.DataFrame], object] = lambda df: df.multiplier,
@@ -558,11 +558,11 @@ def _per_meal_amount(
 
 def _consumption_tables(members: pd.DataFrame, g_per_day: str) -> dict[str, pd.Series]:
     """The share of people who eat a vehicle, and the mean and SD of the amount they eat."""
-    any_consumption = weighted_summary(
+    any_consumption = _weighted_summary(
         members,
         lambda df: np.where(df[g_per_day].notnull(), df[g_per_day] > 0, np.nan),
     )
-    amount = weighted_summary(members, lambda df: df[g_per_day])
+    amount = _weighted_summary(members, lambda df: df[g_per_day])
     return {
         "vehicle_consumption_any": any_consumption["mean"],
         "vehicle_consumption_amount_mean": amount["mean"],
@@ -570,7 +570,7 @@ def _consumption_tables(members: pd.DataFrame, g_per_day: str) -> dict[str, pd.S
     }
 
 
-def purchased_vehicle_tables(
+def _purchased_vehicle_tables(
     consumption: pd.DataFrame,
     households: pd.DataFrame,
     members: pd.DataFrame,
@@ -610,7 +610,7 @@ def purchased_vehicle_tables(
     members["g_per_day"] = members.amount / 30 * 1_000
 
     tables = _consumption_tables(members, "g_per_day")
-    tables["proportion_purchased"] = weighted_summary(
+    tables["proportion_purchased"] = _weighted_summary(
         members,
         lambda df: df.proportion_purchased,
         weights=lambda df: df.multiplier * df.amount,
@@ -618,7 +618,7 @@ def purchased_vehicle_tables(
     return tables
 
 
-def rice_tables(
+def _rice_tables(
     consumption: pd.DataFrame,
     households: pd.DataFrame,
     members: pd.DataFrame,
@@ -728,7 +728,7 @@ def rice_tables(
 
     def government_share(condition: Callable[[pd.Series], pd.Series]) -> pd.Series:
         """The share of people whose proportion of government rice meets condition."""
-        return weighted_summary(
+        return _weighted_summary(
             m,
             lambda df: np.where(
                 df.proportion_government.notnull(),
@@ -739,16 +739,16 @@ def rice_tables(
 
     tables["share_eating_any_government_rice"] = government_share(lambda p: p > 0)
     tables["share_eating_only_government_rice"] = government_share(lambda p: p == 1)
-    partial = weighted_summary(
+    partial = _weighted_summary(
         m[(m.proportion_government > 0) & (m.proportion_government < 1)],
         lambda df: df.proportion_government,
     )
     tables["partial_coverage_amount_mean"] = partial["mean"]
     tables["partial_coverage_amount_sd"] = partial["sd"]
-    tables["proportion_government_rice"] = weighted_summary(
+    tables["proportion_government_rice"] = _weighted_summary(
         m, lambda df: df.proportion_government, weights=lambda df: df.multiplier * df.rice
     )["mean"]
-    tables["non_government_rice_proportion_purchased"] = weighted_summary(
+    tables["non_government_rice_proportion_purchased"] = _weighted_summary(
         m,
         lambda df: df.proportion_non_government_rice_purchased,
         weights=lambda df: df.multiplier * df.non_government_rice,
