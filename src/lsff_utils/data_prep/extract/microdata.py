@@ -1,6 +1,5 @@
 """Write the HCES and DHS microdata extracts, and record the survey settings they came from."""
 
-import importlib
 import pathlib
 from collections.abc import Mapping
 
@@ -84,8 +83,12 @@ def extract(
     record: str | pathlib.Path,
 ) -> None:
     """Extract a survey to extracts/<survey>_long.csv, then record the settings it used."""
-    survey_module = importlib.import_module(f"lsff_utils.data_prep.extract.{survey}")
+    from lsff_utils.data_prep.extract import dhs, hces
+
+    extractors = {"dhs": dhs.extract, "hces": hces.extract}
+    if survey not in extractors:
+        raise ValueError(f"No extractor for microdata survey '{survey}'.")
     _write_extract(
-        survey_module.extract(settings), pathlib.Path(extracts) / f"{survey}_long.csv"
+        extractors[survey](settings), pathlib.Path(extracts) / f"{survey}_long.csv"
     )
     _record_settings(record, survey, settings)

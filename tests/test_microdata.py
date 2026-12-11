@@ -270,7 +270,8 @@ def _old_tables(survey: str) -> list[tuple[str, str | None, str, pathlib.Path]]:
                 "maternal_disorders_incidence_disparities",
                 results / "maternal_disorders_incidence_disparities",
             )
-            for location in ["india", "nigeria"]
+            # India's filter on living women was corrected in MIC-7906, so its table changes.
+            for location in ["nigeria"]
         ]
         return [(loc, v, m, d / f"{loc}.csv") for loc, v, m, d in tables]
     tables = []
