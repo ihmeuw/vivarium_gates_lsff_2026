@@ -215,8 +215,8 @@ def test_sources_are_typed(inputs_dir):
     assert nfcms.year is None
     assert nfcms.value_names == ["share", "mean", "sd"]
     share = nfcms.get_value("share")
-    assert (share.unit, share.file, share.line) == ("%", None, 14)
-    assert share.value["total"] == 28.2
+    assert (share.unit, share.file, share.line) == ("%", "nigeria_wheat_share.csv", 14)
+    assert share.value is None
     with pytest.raises(RuntimeError, match="'nfcms_2021' has named values"):
         nfcms.get_value()
 

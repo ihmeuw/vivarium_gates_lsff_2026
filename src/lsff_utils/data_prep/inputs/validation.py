@@ -7,6 +7,7 @@ of values and files are in the resolve stage.
 
 import dataclasses
 import datetime
+import math
 from collections.abc import Collection, Mapping
 from typing import Any, Callable
 
@@ -21,9 +22,14 @@ VALUE_KINDS = ("value", "file")
 UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
 
 
-def is_number(value: Any) -> bool:
+def _is_number(value: Any) -> bool:
     """Whether a value is an int or a float, and not a bool."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_finite_number(value: Any) -> bool:
+    """Whether a value is a number, and not infinity or NaN."""
+    return _is_number(value) and math.isfinite(value)
 
 
 def _is_any_value(value: Any) -> bool:
@@ -43,7 +49,7 @@ def _is_date_or_string(value: Any) -> bool:
 
 def _is_number_or_string(value: Any) -> bool:
     """Whether a value is a number or a string."""
-    return isinstance(value, str) or is_number(value)
+    return isinstance(value, str) or _is_number(value)
 
 
 def _is_string_mapping(value: Any) -> bool:
@@ -74,6 +80,7 @@ _ANY = FieldType(_is_any_value, "any value")
 _STRING = FieldType(_is_string, "a string")
 _DATE_OR_STRING = FieldType(_is_date_or_string, "a date or a string")
 _NUMBER_OR_STRING = FieldType(_is_number_or_string, "a number or a string")
+_VALUE = FieldType(_is_finite_number, "a finite number; give a table in a CSV with 'file'")
 
 _NEED_TYPES: dict[str, FieldType] = {
     "reason": _STRING,
@@ -89,6 +96,7 @@ _SOURCE_TYPES: dict[str, FieldType] = {
     "year": _NUMBER_OR_STRING,
     "units": _STRING,
     **{kind: _ANY for kind in SOURCE_KINDS},
+    "value": _VALUE,
     "values": FieldType(
         _is_mapping_of_mappings, "a mapping of value name to its value and units"
     ),
@@ -96,7 +104,7 @@ _SOURCE_TYPES: dict[str, FieldType] = {
 }
 
 _NAMED_VALUE_TYPES: dict[str, FieldType] = {
-    "value": _ANY,
+    "value": _VALUE,
     "file": _STRING,
     "units": _STRING,
 }

@@ -12,13 +12,13 @@ consumption:
       citation: NFCMS 2021, Tables 146 and 147
       values:
         share:
-          value: {1: 19.1, 2: 25.3, 3: 30.5, 4: 33.3, 5: 35.3, total: 28.2}
+          file: nigeria_wheat_share.csv
           units: "%"
         mean:
-          value: {1: 16.1, 2: 23.4, 3: 38.2, 4: 49.3, 5: 62.4, total: 39.0}
+          file: nigeria_wheat_mean.csv
           units: g/day
         sd:
-          value: {1: 13.26, 2: 18.96, 3: 27.48, 4: 31.33, 5: 32.96, total: 32.44}
+          file: nigeria_wheat_sd.csv
           units: g/day
     other_survey:
       citation: Example survey, Table 4
@@ -40,7 +40,7 @@ u5_consumption:
       units: g/day
     nfcms_u5_sd:
       citation: NFCMS 2021, Table 151
-      value: {female: 54.8, male: 56.0}
+      file: nigeria_u5_sd.csv
       units: g/day
 
 fortifiability:

@@ -106,17 +106,16 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 
 @dataclasses.dataclass(frozen=True)
 class SourceValue:
-    """One value of a source: a literal or a file, and its unit.
+    """One value of a source: a number or a file that holds a table, and its unit.
 
     The parse stage builds it from fields that it has checked.
     """
 
-    value: Any
-    """What `value` gives: a number, or a mapping of one dimension's labels to numbers.
-    None if the value comes from a file."""
+    value: float | None
+    """What `value` gives: one number. None if the value comes from a file."""
     file: str | None
     """What `file` gives: the path of a CSV, relative to the data directory. None if the
-    value is a literal."""
+    value is a number."""
     unit: str
     """What `units` gives: the unit of the value."""
     line: int

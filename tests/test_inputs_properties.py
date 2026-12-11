@@ -11,12 +11,11 @@ from hypothesis import given, settings
 from hypothesis import strategies as gen
 
 from lsff_utils.data_prep.inputs import InputError
-from lsff_utils.data_prep.inputs.resolve import broadcast, resolve_value
+from lsff_utils.data_prep.inputs.resolve import broadcast
 from tests.conftest import SAMPLE_INPUTS, load
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
 
-QUINTILES = ["1", "2", "3", "4", "5", "total"]
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
 proportions = gen.floats(min_value=0, max_value=1, allow_nan=False)
 labels = gen.text(alphabet="abcdefgh_", min_size=1, max_size=8)
@@ -33,30 +32,6 @@ class SampleCopy:
 
     def __exit__(self, *exc):
         self._directory.cleanup()
-
-
-@gen.composite
-def one_dimension_mappings(draw):
-    """A mapping for one dimension, the scenarios configured, and the expected rows."""
-    dimension = draw(gen.sampled_from(["wealth_quintile", "sex", "scenario"]))
-    scenarios = draw(gen.lists(labels, unique=True, min_size=1, max_size=4))
-    keys = {
-        "wealth_quintile": [1, 2, 3, 4, 5, "total"],
-        "sex": ["female", "male"],
-        "scenario": scenarios,
-    }[dimension]
-    values = draw(gen.lists(finite_values, min_size=len(keys), max_size=len(keys)))
-    mapping = dict(zip(keys, values))
-    expected = {str(key): value for key, value in mapping.items()}
-    return dimension, mapping, scenarios, expected
-
-
-@given(one_dimension_mappings())
-def test_one_dimension_mapping_resolves_to_its_rows(drawn):
-    dimension, mapping, scenarios, expected = drawn
-    resolved = resolve_value(mapping, scenarios)
-    assert set(resolved.columns) == {dimension, "value"}
-    assert dict(zip(resolved[dimension], resolved["value"])) == expected
 
 
 @gen.composite
@@ -102,10 +77,9 @@ def test_broadcast_fails_when_shared_dimension_entries_disagree(drawn):
         broadcast({"mean": full, "sd": narrow})
 
 
-@given(gen.one_of(proportions, gen.lists(proportions, min_size=6, max_size=6)))
+@given(proportions)
 @settings(deadline=None, max_examples=30)
-def test_values_written_as_yaml_resolve_to_themselves(drawn):
-    value = drawn if isinstance(drawn, float) else dict(zip([1, 2, 3, 4, 5, "total"], drawn))
+def test_values_written_as_yaml_resolve_to_themselves(value):
     with SampleCopy() as inputs:
         path = inputs / "nigeria" / "wheat.yaml"
         document = yaml.safe_load(path.read_text())
@@ -114,13 +88,7 @@ def test_values_written_as_yaml_resolve_to_themselves(drawn):
 
         resolved = load(inputs)[("nigeria", "wheat")]["fortifiability"]
 
-    table = resolved.parameters["value"].table
-    if isinstance(value, float):
-        assert table["value"].tolist() == [value]
-    else:
-        assert dict(zip(table.wealth_quintile, table.value)) == {
-            str(key): item for key, item in value.items()
-        }
+    assert resolved.parameters["value"].table["value"].tolist() == [value]
 
 
 NEEDS = ["consumption", "u5_consumption", "fortifiability", "iron_baseline_concentration"]

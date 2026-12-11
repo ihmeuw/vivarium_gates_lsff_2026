@@ -15,35 +15,9 @@ def as_dict(table, dimension):
 
 
 def test_single_number_is_one_row_with_no_dimensions():
-    table = resolve_value(2.6, scenarios=["intervention"])
+    table = resolve_value(2.6)
     assert list(table.columns) == ["value"]
     assert table["value"].tolist() == [2.6]
-
-
-def test_quintile_mapping_has_six_string_labels():
-    table = resolve_value(
-        {1: 16.1, 2: 23.4, 3: 38.2, 4: 49.3, 5: 62.4, "total": 39.0},
-        scenarios=["intervention"],
-    )
-    assert list(table.columns) == ["wealth_quintile", "value"]
-    assert as_dict(table, "wealth_quintile") == dict(
-        zip(QUINTILES, [16.1, 23.4, 38.2, 49.3, 62.4, 39.0])
-    )
-
-
-def test_sex_mapping_has_two_rows():
-    table = resolve_value({"female": 54.8, "male": 56.0}, scenarios=["intervention"])
-    assert as_dict(table, "sex") == {"female": 54.8, "male": 56.0}
-
-
-def test_scenario_mapping_uses_the_arm_scenarios():
-    ethiopia_salt = {
-        "intervention_25_nrv": 0.9,
-        "intervention_100_nrv": 0.9,
-        "intervention_45_ppm": 0.8,
-    }
-    table = resolve_value(ethiopia_salt, scenarios=list(ethiopia_salt))
-    assert as_dict(table, "scenario") == ethiopia_salt
 
 
 def test_file_labels_are_read_as_strings(tmp_path):

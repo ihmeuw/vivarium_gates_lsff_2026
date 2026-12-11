@@ -363,7 +363,7 @@ def named_value_that_is_not_a_mapping(inputs):
     edit(
         path,
         "        mean:\n"
-        "          value: {1: 16.1, 2: 23.4, 3: 38.2, 4: 49.3, 5: 62.4, total: 39.0}\n"
+        "          file: nigeria_wheat_mean.csv\n"
         "          units: g/day\n",
         "        mean: 39.0\n",
     )
@@ -400,16 +400,47 @@ def identity_value_in_another_unit(inputs):
 
 
 @case
-def mapping_keys_are_not_a_full_dimension(inputs):
+def value_that_is_a_mapping(inputs):
     path = inputs / WHEAT
-    edit(path, "value: {female: 54.8, male: 56.0}", "value: {female: 54.8, other: 56.0}")
-    return WHEAT, line_of(path, "nfcms_u5_sd:"), "not one dimension's full set"
+    edit(path, "      value: 40\n", "      value: {intervention: 40}\n")
+    return (
+        WHEAT,
+        line_of(path, "value: {intervention: 40}"),
+        "'value' of source 'nfcms_2021' must be a finite number; give a table in a CSV "
+        "with 'file'",
+    )
+
+
+@case
+def named_value_that_is_a_mapping(inputs):
+    path = inputs / WHEAT
+    edit(path, "file: nigeria_wheat_sd.csv", "value: {1: 13.26, total: 32.44}")
+    return (
+        WHEAT,
+        line_of(path, "value: {1: 13.26, total: 32.44}"),
+        "'value' of value 'sd' of source 'nfcms_2021' must be a finite number; give a "
+        "table in a CSV with 'file'",
+    )
+
+
+@case
+def value_that_is_not_finite(inputs):
+    path = inputs / WHEAT
+    edit(path, "      value: 40\n", "      value: .nan\n")
+    return (
+        WHEAT,
+        line_of(path, "value: .nan"),
+        "'value' of source 'nfcms_2021' must be a finite number",
+    )
 
 
 @case
 def baseline_by_scenario(inputs):
     path = inputs / WHEAT
-    edit(path, "      value: 40\n", "      value: {intervention: 40}\n")
+    edit(path, "      value: 40\n", "      file: baseline_by_scenario.csv\n")
+    (inputs / "data" / "baseline_by_scenario.csv").write_text(
+        "scenario,value\nintervention,40\n"
+    )
     return (
         WHEAT,
         line_of(path, "value: nfcms_2021"),
@@ -420,7 +451,7 @@ def baseline_by_scenario(inputs):
 @case
 def parameters_disagree_on_a_dimension(inputs):
     path = inputs / WHEAT
-    edit(path, "value: {female: 54.8, male: 56.0}", "file: female_sd.csv")
+    edit(path, "file: nigeria_u5_sd.csv", "file: female_sd.csv")
     (inputs / "data" / "female_sd.csv").write_text(
         "sex,age_group,value\nfemale,0_to_5,54.8\nfemale,5_to_15,54.8\n"
     )
