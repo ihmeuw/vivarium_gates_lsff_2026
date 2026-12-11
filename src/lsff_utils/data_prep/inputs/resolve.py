@@ -8,7 +8,7 @@ from typing import Any, Sequence
 import pandas as pd
 
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import layout, parser
+from lsff_utils.data_prep.inputs import layout, validation
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
@@ -39,7 +39,7 @@ def _get_dimension_sets(scenarios: Sequence[str]) -> list[tuple[str, tuple[str, 
 
 def _to_number(value: Any) -> float:
     """A value as a finite float. Raise ValueError if it is not one."""
-    if not parser.is_number(value):
+    if not validation.is_number(value):
         raise ValueError(f"value {value!r} is not a number")
     number = float(value)
     if not math.isfinite(number):
@@ -49,7 +49,7 @@ def _to_number(value: Any) -> float:
 
 def resolve_value(value: Any, scenarios: Sequence[str]) -> pd.DataFrame:
     """A number or a one-dimension mapping as a table of dimension columns and `value`."""
-    if parser.is_number(value):
+    if validation.is_number(value):
         return pd.DataFrame({strategies.VALUE: [_to_number(value)]})
     if not isinstance(value, Mapping):
         raise ValueError(
