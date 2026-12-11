@@ -4,9 +4,7 @@ Extraction data
 ===============
 
 Load the extraction tables in ``0100_data_prep/extraction/generated/``: the tables
-the data prep notebooks read, written by ``integration/build_extraction.py`` from
-the literature and GF snapshots and ``integration/decisions.csv`` (see
-``0100_data_prep/extraction/README.md``). Never edit these by hand.
+the data prep notebooks read (see ``0100_data_prep/extraction/README.md``).
 
 Use :func:`load_extraction` rather than ``pd.read_csv`` so that every reader
 gets the same column types and the same validation.
