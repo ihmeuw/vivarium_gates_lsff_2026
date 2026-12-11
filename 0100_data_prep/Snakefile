@@ -119,11 +119,7 @@ location_vehicle_fortificant_intervention_scenario_specific_data_needs = [
 ]
 
 # (location, vehicle) pairs in config.yaml hces_consumption
-hces_pairs = [
-    (location, vehicle)
-    for location, vehicles in config["hces_consumption"].items()
-    for vehicle in vehicles
-]
+hces_pairs = sorted(config_utils.get_hces_consumption_pairs(config))
 
 extracted_output_files = []
 hces_output_files = []
