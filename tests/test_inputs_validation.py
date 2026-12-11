@@ -525,10 +525,10 @@ def test_every_problem_of_a_stage_is_reported_at_once(inputs_dir):
 def test_a_later_stage_does_not_run_after_a_stage_fails(inputs_dir):
     path = inputs_dir / WHEAT
     edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
-    edit(path, "      units: proportion", '      units: "%"')
+    _point_u5_mean_at(inputs_dir, "data/missing.csv")
     message = load_error(inputs_dir)
     assert "unknown compute strategy 'consumer_cvv'" in message
-    assert "does not convert units" not in message
+    assert "does not exist" not in message
 
 
 def test_a_data_need_with_a_bad_field_is_not_also_reported_missing(inputs_dir):

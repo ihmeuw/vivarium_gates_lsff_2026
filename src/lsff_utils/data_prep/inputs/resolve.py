@@ -12,7 +12,7 @@ from lsff_utils.data_prep.inputs import layout, parser
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.strategies import Parameter, Strategy, StrategyRegistry
+from lsff_utils.data_prep.strategies import Parameter
 
 DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
 QUINTILES = ("1", "2", "3", "4", "5", "total")
@@ -147,51 +147,10 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return broadcast_tables
 
 
-def _check_unit(
-    need: DataNeed,
-    parameter: str,
-    reference: str,
-    unit: str,
-    strategy: Strategy,
-    line: int,
-    problems: ProblemCollector,
-) -> bool:
-    """Return whether a parameter's unit fits what the strategy expects.
-
-    The parse stage has checked that the unit is a known unit. The unit fits if it can be
-    converted to the unit that the strategy expects. For the identity strategy, which does
-    not convert, it must be the unit of the data need kind. If the unit does not fit, add
-    a problem.
-    """
-    source_name, dot, value_name = reference.partition(".")
-    what = value_name if dot else source_name
-    if strategy.name == strategies.IDENTITY:
-        target = need.kind.units.get(parameter)
-        if target is not None and unit != target:
-            message = (
-                f"source '{source_name}' gives '{what}' in {unit}, but data need "
-                f"'{need.name}' uses identity, which does not convert units, so it "
-                f"must be given in {target}"
-            )
-            problems.add(need.path, line, message)
-            return False
-    else:
-        target = strategy.units.get(parameter)
-        if target is not None and not strategies.can_convert(unit, target):
-            message = (
-                f"source '{source_name}' gives '{what}' in {unit}, but compute strategy "
-                f"'{strategy.name}' expects {target} for parameter '{parameter}'"
-            )
-            problems.add(need.path, line, message)
-            return False
-    return True
-
-
 def _resolve_parameter(
     need: DataNeed,
     parameter: str,
     reference: str,
-    strategy: Strategy,
     inputs_dir: Path,
     scenarios: tuple[str, ...],
     problems: ProblemCollector,
@@ -211,21 +170,15 @@ def _resolve_parameter(
         problems.add(need.path, source_value.line, f"source '{source_name}': {error}")
         return None
 
-    unit = source_value.unit
-    if not _check_unit(
-        need, parameter, reference, unit, strategy, source_value.line, problems
-    ):
-        return None
     if "scenario" in _get_dimensions(table) and not need.kind.varies_by_scenario:
         line = need.get_parameter_line(parameter)
         problems.add(need.path, line, f"'{need.name}' does not vary by scenario")
         return None
-    return Parameter(table, unit)
+    return Parameter(table, source_value.unit)
 
 
 def resolve_need(
     need: DataNeed,
-    registry: StrategyRegistry,
     inputs_dir: Path,
     scenarios: tuple[str, ...],
     problems: ProblemCollector,
@@ -236,13 +189,9 @@ def resolve_need(
     collector if it has some.
     """
     count = problems.count
-    strategy = registry.get_strategy(need.compute_strategy)
-
     parameters = {}
     for name, reference in need.parameter_references.items():
-        parameter = _resolve_parameter(
-            need, name, reference, strategy, inputs_dir, scenarios, problems
-        )
+        parameter = _resolve_parameter(need, name, reference, inputs_dir, scenarios, problems)
         if parameter is not None:
             parameters[name] = parameter
     if problems.count != count:
@@ -261,18 +210,18 @@ def resolve_need(
 
 def resolve_data_needs(
     needs_by_path: dict[str, dict[str, DataNeed]],
-    registry: StrategyRegistry,
     inputs_dir: Path,
     arms: Sequence[Arm],
 ) -> None:
     """Resolve each data need once, in its own file, and set its parameters.
 
-    Raise one InputError with every problem in the values, files, units and dimensions of
-    the data needs. The parse stage has already checked the sources and the references.
+    Raise one InputError with every problem in the values, files and dimensions of the
+    data needs. The parse stage has already checked the sources, the references and the
+    units.
     """
     scenarios_by_file = {arm.file: arm.scenarios for arm in arms}
     with ProblemCollector() as problems:
         for display_path, needs in needs_by_path.items():
             scenarios = scenarios_by_file.get(display_path, ())
             for need in needs.values():
-                resolve_need(need, registry, inputs_dir, scenarios, problems)
+                resolve_need(need, inputs_dir, scenarios, problems)

@@ -309,17 +309,6 @@ def _parse_need(
         problems.add(display_path, strategy_line, message)
         return None
     count = problems.count
-    parameters = body["parameters"]
-    parameters_line = reader.get_key_line(body, "parameters", line)
-    _check_parameter_names(
-        display_path=display_path,
-        need_name=name,
-        need_kind=need_kind,
-        parameters=parameters,
-        parameters_line=parameters_line,
-        strategy=registry.get_strategy(strategy_name),
-        problems=problems,
-    )
     raw_sources = body["sources"]
     sources = {}
     invalid_source_names = set()
@@ -336,12 +325,15 @@ def _parse_need(
             invalid_source_names.add(source_name)
         else:
             sources[source_name] = source
-    _check_references(
+    _check_parameters(
         display_path=display_path,
-        parameters=parameters,
-        parameters_line=parameters_line,
+        need_name=name,
+        need_kind=need_kind,
+        parameters=body["parameters"],
+        parameters_line=reader.get_key_line(body, "parameters", line),
         sources=sources,
         invalid_source_names=invalid_source_names,
+        strategy=registry.get_strategy(strategy_name),
         problems=problems,
     )
     if problems.count != count:
@@ -388,24 +380,38 @@ def _check_parameter_names(
         problems.add(display_path, parameters_line, message)
 
 
-def _check_references(
+def _check_parameters(
     display_path: str,
+    need_name: str,
+    need_kind: DataNeedKind,
     parameters: Mapping[Any, Any],
     parameters_line: int,
     sources: Mapping[str, Source],
     invalid_source_names: Collection[str],
+    strategy: Strategy,
     problems: ProblemCollector,
 ) -> None:
-    """Add the problems of a data need's parameter references.
+    """Add the problems of a data need's parameters: names, references and units.
 
     `parameters` is the data need's `parameters` field, and `parameters_line` is its line.
     `sources` is the data need's sources that have no problems of their own, by name.
     `invalid_source_names` is the names of its other sources.
 
-    A reference such as `nfcms_2021` names a source that has one value. A reference such
-    as `nfcms_2021.mean` names one value of a source that has named values. A reference
-    to a source that has problems of its own is not checked further.
+    The names must be the ones that the strategy takes. A reference such as `nfcms_2021`
+    names a source that has one value. A reference such as `nfcms_2021.mean` names one
+    value of a source that has named values. A reference to a source that has problems of
+    its own is not checked further. The unit of the value that a reference names must fit
+    the parameter.
     """
+    _check_parameter_names(
+        display_path=display_path,
+        need_name=need_name,
+        need_kind=need_kind,
+        parameters=parameters,
+        parameters_line=parameters_line,
+        strategy=strategy,
+        problems=problems,
+    )
     for parameter, reference in parameters.items():
         line = reader.get_key_line(parameters, parameter, parameters_line)
         source_name, dot, value_name = str(reference).partition(".")
@@ -437,6 +443,56 @@ def _check_references(
         elif names_a_value and value_name not in value_names:
             message = f"source '{source_name}' has no value '{value_name}'"
             problems.add(display_path, line, message)
+        else:
+            _check_parameter_unit(
+                display_path=display_path,
+                need_name=need_name,
+                need_kind=need_kind,
+                parameter=str(parameter),
+                source=source,
+                value_name=value_name if names_a_value else None,
+                strategy=strategy,
+                problems=problems,
+            )
+
+
+def _check_parameter_unit(
+    display_path: str,
+    need_name: str,
+    need_kind: DataNeedKind,
+    parameter: str,
+    source: Source,
+    value_name: str | None,
+    strategy: Strategy,
+    problems: ProblemCollector,
+) -> None:
+    """Add a problem if the unit of a parameter's value does not fit the parameter.
+
+    `value_name` names one value of the source, or is None for a source with one value.
+    The unit fits if it can be converted to the unit that the strategy expects for the
+    parameter. For the identity strategy, which does not convert, it must be the unit that
+    the data need kind gives for the parameter.
+    """
+    source_value = source.get_value(value_name)
+    unit = source_value.unit
+    what = source.name if value_name is None else value_name
+    if strategy.name == strategies.IDENTITY:
+        target = need_kind.units.get(parameter)
+        if target is not None and unit != target:
+            message = (
+                f"source '{source.name}' gives '{what}' in {unit}, but data need "
+                f"'{need_name}' uses identity, which does not convert units, so it "
+                f"must be given in {target}"
+            )
+            problems.add(display_path, source_value.line, message)
+    else:
+        target = strategy.units.get(parameter)
+        if target is not None and not strategies.can_convert(unit, target):
+            message = (
+                f"source '{source.name}' gives '{what}' in {unit}, but compute strategy "
+                f"'{strategy.name}' expects {target} for parameter '{parameter}'"
+            )
+            problems.add(display_path, source_value.line, message)
 
 
 def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
