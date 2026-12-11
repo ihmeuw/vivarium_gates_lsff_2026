@@ -209,4 +209,4 @@ today's program and is where the baseline values matter.
 
 D029 (baseline effectiveness), D030 (share of government rice fortified), P011 (industry
 consolidation), D031 (single intervention scenario, folic acid 1.3 mcg/g); P010 is rejected.
-See `0100_data_prep/extraction/integration/STATUS.md`.
+They are recorded in `0100_data_prep/extraction/integration/decisions.csv` on `main`.

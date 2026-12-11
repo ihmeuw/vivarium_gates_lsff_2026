@@ -61,11 +61,9 @@ def get_intervention_scenarios(location, vehicle, config=None):
 # How far through the pipeline each arm (a row of location_fortificant_vehicles.csv)
 # runs, in pipeline order. Each stage includes the ones before it.
 #
-# - none: listed but not run. build_extraction.py treats it as an arm the model
-#   doesn't run (its GF and literature values are still compared, but nothing is
-#   checked), and Snakemake builds nothing for it.
-# - data_prep: the extraction build checks it, and 0100_data_prep builds its
-#   inputs through effective coverage. No simulations, models or results.
+# - none: listed but not run. Snakemake builds nothing for it.
+# - data_prep: 0100_data_prep builds its inputs through effective coverage. No
+#   simulations, models or results.
 # - results: the whole pipeline, through the results spreadsheet and plots.
 #
 # A blank value, or a file without the column, means "results".
