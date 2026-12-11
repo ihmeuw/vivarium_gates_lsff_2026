@@ -108,7 +108,7 @@ def extract_tables(settings: Mapping) -> pd.DataFrame:
         ].reset_index(drop=True)
         vehicle_tables = _rice_tables if vehicle == "rice" else _purchased_vehicle_tables
         for metric, values in vehicle_tables(
-            vehicle_consumption, households, members.copy(), codes["pds"]
+            vehicle_consumption, households, members, codes["pds"]
         ).items():
             tables.append(to_long(values, metric, vehicle))
     return pd.concat(tables, ignore_index=True)
