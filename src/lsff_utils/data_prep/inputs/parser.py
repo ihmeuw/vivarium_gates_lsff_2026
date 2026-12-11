@@ -633,7 +633,7 @@ def parse_file(
 
 
 def parse_files(
-    contents_by_path: dict[str, Any], active_arms: Sequence[Arm], registry: StrategyRegistry
+    contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
 ) -> dict[str, dict[str, DataNeed]]:
     """Check every inputs file and build a DataNeed for each data need written in it.
 
@@ -648,8 +648,6 @@ def parse_files(
     active_arms
         The active arms. They decide which data need names each file may hold and which
         ones each file must hold.
-    registry
-        Every compute strategy. A data need must name one of them.
 
     Returns
     -------
@@ -663,10 +661,10 @@ def parse_files(
     ------
     InputError
         With every problem found: unknown or misplaced data needs, bad fields, unknown
-        compute strategies, parameter references that do not fit their source, problems in
-        the sources that the parameters name, and data needs that an arm requires but its
-        file lacks.
+        compute strategies, problems in the sources, parameters whose names, references or
+        units do not fit, and data needs that an arm requires but its file lacks.
     """
+    registry = StrategyRegistry()
     allowed_names_by_path = build_allowed_names(data_need.DATA_NEED_KINDS, active_arms)
     scope_for_name = {
         name: allowed_name.kind.scope

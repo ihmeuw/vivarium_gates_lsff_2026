@@ -7,7 +7,6 @@ from lsff_utils import config_utils
 from lsff_utils.data_prep.inputs import arms, layout, parser, reader, resolve
 from lsff_utils.data_prep.inputs.arms import Arm
 from lsff_utils.data_prep.inputs.data_need import DataNeed
-from lsff_utils.data_prep.strategies import StrategyRegistry
 
 ArmInputs = dict[tuple[str, str], dict[str, DataNeed]]
 
@@ -20,10 +19,9 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
     problems before the next stage starts.
     """
     active_arms = [arm for arm in _get_configured_arms() if arm.is_active()]
-    registry = StrategyRegistry()
 
     contents_by_path = reader.read_files(inputs_dir, active_arms)
-    needs_by_path = parser.parse_files(contents_by_path, active_arms, registry)
+    needs_by_path = parser.parse_files(contents_by_path, active_arms)
     resolve.resolve_data_needs(needs_by_path, inputs_dir, active_arms)
     return _build_arm_inputs(active_arms, needs_by_path)
 
