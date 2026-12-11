@@ -149,13 +149,12 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 def _resolve_parameter(
     need: DataNeed,
-    parameter: str,
     reference: ParameterReference,
     inputs_dir: Path,
     scenarios: tuple[str, ...],
     problems: ProblemCollector,
 ) -> Parameter | None:
-    """Follow a parameter to its source, and return its table and unit.
+    """Follow a parameter's reference to its source, and return its table and unit.
 
     If the parameter has a problem, add it and return None.
     """
@@ -190,7 +189,7 @@ def resolve_need(
     count = problems.count
     parameters = {}
     for name, reference in need.parameter_references.items():
-        parameter = _resolve_parameter(need, name, reference, inputs_dir, scenarios, problems)
+        parameter = _resolve_parameter(need, reference, inputs_dir, scenarios, problems)
         if parameter is not None:
             parameters[name] = parameter
     if problems.count != count:
