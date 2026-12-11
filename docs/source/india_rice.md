@@ -52,8 +52,10 @@ women aged 15–50 (an equal-weight average over their quintile and age strata) 
 | Baseline concentrations | Literature defaults: iron 42.5 mcg/g, folic acid 0.125 mcg/g (Indian standard values) |
 | Intervention concentrations | Iron 42.5 mcg/g (literature default); folic acid 1.3 mcg/g (the literature's "2016 FA standard" row, chosen by D031) |
 
-The HCES extraction reads microdata on `/snfs1`, so it runs only on the cluster. It writes facts
-from the survey only; every assumption (share fortified, effectiveness, consolidation) is
+The HCES extraction reads microdata on `/snfs1`, so it runs only on the cluster. It writes
+`0100_data_prep/extracts/hces_long.csv`. Data prep still reads the `hces/` files above, which
+are committed copies of the old notebook output and are no longer regenerated. The extraction
+writes facts from the survey only; every assumption (share fortified, effectiveness, consolidation) is
 applied later in data prep, which runs anywhere. In the extraction build, India rice's
 consumption comes from HCES (config.yaml's `hces_consumption`), so it has no consumption rows;
 as the government-rice arm, its fortifiability and baseline any take no literature defaults,
