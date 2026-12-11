@@ -102,7 +102,7 @@ def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
                     )
                     problems.add(display_path, 1, message)
                 continue
-            contents_by_path[display_path] = read_yaml(path, display_path, problems)
+            contents_by_path[display_path] = _read_yaml(path, display_path, problems)
     return contents_by_path
 
 
@@ -114,7 +114,7 @@ def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
     return files
 
 
-def read_yaml(path: Path, display_path: str, problems: ProblemCollector) -> Any:
+def _read_yaml(path: Path, display_path: str, problems: ProblemCollector) -> Any:
     """Return the file's contents, with every mapping a LineMapping.
 
     If the file cannot be read or is not valid YAML, add a problem and return None.

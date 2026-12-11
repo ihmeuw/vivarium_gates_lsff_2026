@@ -7,7 +7,7 @@ import pandas as pd
 from lsff_utils.data_prep.inputs import layout
 from lsff_utils.data_prep.inputs.layout import Scope
 
-ACTIVE_STAGES = ("data_prep", "results")
+_ACTIVE_STAGES = ("data_prep", "results")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -37,7 +37,7 @@ class Arm:
 
     def is_active(self) -> bool:
         """Whether the arm is active (`run_through` is not `none`), so inputs are checked."""
-        return self.run_through in ACTIVE_STAGES
+        return self.run_through in _ACTIVE_STAGES
 
 
 def build_arms(arm_rows: pd.DataFrame) -> list[Arm]:

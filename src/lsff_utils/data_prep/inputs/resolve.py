@@ -11,11 +11,11 @@ from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.strategies import Parameter
 
-DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
-QUINTILES = ("1", "2", "3", "4", "5", "total")
+_DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
+_QUINTILES = ("1", "2", "3", "4", "5", "total")
 
 
-class BroadcastError(ValueError):
+class _BroadcastError(ValueError):
     """Two parameters of one data need have different entries for a dimension."""
 
     def __init__(self, message: str, parameter: str) -> None:
@@ -36,10 +36,10 @@ def resolve_data_needs(
     with ProblemCollector() as problems:
         for needs in needs_by_path.values():
             for need in needs.values():
-                resolve_need(need, inputs_dir, problems)
+                _resolve_need(need, inputs_dir, problems)
 
 
-def resolve_need(
+def _resolve_need(
     need: DataNeed,
     inputs_dir: Path,
     problems: ProblemCollector,
@@ -59,8 +59,8 @@ def resolve_need(
         return
 
     try:
-        tables = broadcast({name: parameter.table for name, parameter in parameters.items()})
-    except BroadcastError as error:
+        tables = _broadcast({name: parameter.table for name, parameter in parameters.items()})
+    except _BroadcastError as error:
         line = need.parameter_references[error.parameter].line
         problems.add(need.path, line, str(error))
         return
@@ -82,10 +82,10 @@ def _resolve_parameter(
     """
     source_value = need.get_source_value(reference)
     if source_value.file is None:
-        table = resolve_value(source_value.value)
+        table = _resolve_value(source_value.value)
     else:
         try:
-            table = resolve_file(inputs_dir, source_value.file)
+            table = _resolve_file(inputs_dir, source_value.file)
         except ValueError as error:
             message = f"source '{reference.source_name}': {error}"
             problems.add(need.path, source_value.line, message)
@@ -97,12 +97,12 @@ def _resolve_parameter(
     return Parameter(table, source_value.unit)
 
 
-def resolve_value(value: float) -> pd.DataFrame:
+def _resolve_value(value: float) -> pd.DataFrame:
     """A number as a table with one row and the column `value`."""
     return pd.DataFrame({strategies.VALUE: [float(value)]})
 
 
-def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
+def _resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
     """A long CSV in the data directory as a table of dimension columns and `value`.
 
     `relative_path` is relative to the data directory, as `file` gives it in the YAML.
@@ -151,7 +151,7 @@ def _check_columns(table: pd.DataFrame) -> None:
     """Raise if the table has no `value` column or has a column that is not a dimension."""
     if strategies.VALUE not in table.columns:
         raise ValueError(f"has no '{strategies.VALUE}' column")
-    unknown = sorted(set(_get_dimensions(table)) - DIMENSIONS)
+    unknown = sorted(set(_get_dimensions(table)) - _DIMENSIONS)
     if unknown:
         raise ValueError(f"has unknown dimension columns {unknown}")
 
@@ -182,7 +182,7 @@ def _check_combinations(table: pd.DataFrame) -> None:
     """
     dimensions = _get_dimensions(table)
     if "wealth_quintile" in dimensions:
-        missing_quintiles = sorted(set(QUINTILES) - set(table["wealth_quintile"]))
+        missing_quintiles = sorted(set(_QUINTILES) - set(table["wealth_quintile"]))
         if missing_quintiles:
             raise ValueError(f"is missing wealth quintiles {missing_quintiles}")
     if not dimensions:
@@ -196,7 +196,7 @@ def _check_combinations(table: pd.DataFrame) -> None:
         raise ValueError("is missing combinations")
 
 
-def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+def _broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     """Give every table the union of the dimensions, repeating values over missing ones."""
     entries: dict[str, list[str]] = {}
     owner: dict[str, str] = {}
@@ -207,7 +207,7 @@ def broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
                 entries[dimension] = these
                 owner[dimension] = name
             elif set(these) != set(entries[dimension]):
-                raise BroadcastError(
+                raise _BroadcastError(
                     f"'{name}' has {dimension} entries {sorted(map(str, these))} but "
                     f"'{owner[dimension]}' has {sorted(map(str, entries[dimension]))}",
                     name,

@@ -38,7 +38,7 @@ class ProblemCollector:
 
         with ProblemCollector() as problems:
             for need in needs:
-                resolve_need(need, problems)
+                _resolve_need(need, problems)
     """
 
     def __init__(self) -> None:

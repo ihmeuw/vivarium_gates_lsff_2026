@@ -11,7 +11,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as gen
 
 from lsff_utils.data_prep.inputs import InputError
-from lsff_utils.data_prep.inputs.resolve import broadcast
+from lsff_utils.data_prep.inputs.resolve import _broadcast
 from tests.conftest import SAMPLE_INPUTS, load
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
@@ -50,7 +50,7 @@ def grids(draw):
 @given(grids())
 def test_broadcast_repeats_a_value_over_extra_dimensions(drawn):
     full, narrow = drawn
-    result = broadcast({"mean": full, "sd": narrow})
+    result = _broadcast({"mean": full, "sd": narrow})
 
     assert set(result["sd"].columns) == {"sex", "age_group", "value"}
     assert len(result["sd"]) == len(full)
@@ -62,7 +62,7 @@ def test_broadcast_repeats_a_value_over_extra_dimensions(drawn):
 @given(grids())
 def test_broadcast_leaves_tables_with_the_same_dimensions_unchanged(drawn):
     full, _ = drawn
-    result = broadcast({"mean": full, "sd": full.copy()})
+    result = _broadcast({"mean": full, "sd": full.copy()})
     for name in ("mean", "sd"):
         actual = result[name].sort_values(["sex", "age_group"]).reset_index(drop=True)
         expected = full.sort_values(["sex", "age_group"]).reset_index(drop=True)
@@ -74,7 +74,7 @@ def test_broadcast_fails_when_shared_dimension_entries_disagree(drawn):
     full, narrow = drawn
     narrow = pd.concat([narrow, pd.DataFrame({"sex": ["unmatched_label"], "value": [1.0]})])
     with pytest.raises(ValueError, match="has sex entries"):
-        broadcast({"mean": full, "sd": narrow})
+        _broadcast({"mean": full, "sd": narrow})
 
 
 @given(proportions)

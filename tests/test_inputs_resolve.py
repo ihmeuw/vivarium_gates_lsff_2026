@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed
-from lsff_utils.data_prep.inputs.resolve import resolve_file, resolve_value
+from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
 from tests.conftest import load
 
 pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
@@ -15,7 +15,7 @@ def as_dict(table, dimension):
 
 
 def test_single_number_is_one_row_with_no_dimensions():
-    table = resolve_value(2.6)
+    table = _resolve_value(2.6)
     assert list(table.columns) == ["value"]
     assert table["value"].tolist() == [2.6]
 
@@ -32,7 +32,7 @@ def test_file_labels_are_read_as_strings(tmp_path):
         }
     ).to_csv(tmp_path / "data" / "nigeria_wheat_mean.csv", index=False)
 
-    table = resolve_file(tmp_path, "nigeria_wheat_mean.csv")
+    table = _resolve_file(tmp_path, "nigeria_wheat_mean.csv")
     assert set(table.columns) == {"wealth_quintile", "sex", "value"}
     assert sorted(table.wealth_quintile.unique()) == sorted(QUINTILES)
     male_two = table[(table.sex == "male") & (table.wealth_quintile == "2")]

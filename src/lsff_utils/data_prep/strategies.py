@@ -11,7 +11,7 @@ import pandas as pd
 UNITS = frozenset({"proportion", "ratio", "g/day", "mcg/g", "g/L", "g/(mg/person-day)"})
 CONVERSIONS = {("%", "proportion"): 0.01, ("ppm", "mcg/g"): 1.0, ("g/dL", "g/L"): 10.0}
 KNOWN_UNITS = UNITS | {given for given, _ in CONVERSIONS}
-UNIT_RANGES = {"proportion": (0.0, 1.0), "g/day": (0.0, math.inf), "mcg/g": (0.0, math.inf)}
+_UNIT_RANGES = {"proportion": (0.0, 1.0), "g/day": (0.0, math.inf), "mcg/g": (0.0, math.inf)}
 IDENTITY = "identity"
 VALUE = "value"
 VALUE_NAME = "value_name"
@@ -201,10 +201,10 @@ def _convert(table: pd.DataFrame, given: str, expected: str, where: str) -> pd.D
 
 
 def _check_range(table: pd.DataFrame, unit: str, where: str) -> None:
-    """Raise if a value is outside its unit's range in UNIT_RANGES. Other units have none."""
-    if unit not in UNIT_RANGES or VALUE not in table.columns:
+    """Raise if a value is outside its unit's range in _UNIT_RANGES. Other units have none."""
+    if unit not in _UNIT_RANGES or VALUE not in table.columns:
         return
-    low, high = UNIT_RANGES[unit]
+    low, high = _UNIT_RANGES[unit]
     values = table[VALUE]
     out_of_range = values[(values < low) | (values > high)]
     if out_of_range.empty:
