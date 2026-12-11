@@ -7,13 +7,14 @@ import numpy as np
 import pandas as pd
 
 from lsff_utils import data_processing
-from lsff_utils.data_prep.extract.utilities import to_long, weighted_avg_and_std
+from lsff_utils.data_prep.extract.utilities import (
+    add_age_group,
+    to_long,
+    weighted_avg_and_std,
+)
 
 ID_COLUMNS = ["cluster_number", "household_number", "line_number"]
 """The columns that identify a person in both the women's and household member files."""
-
-AGE_BIN_EDGES = [0, 5, 15, 30, 50, 125]
-"""The edges of the age groups the tables are stratified by."""
 
 STRATA = ["sex", "age_start", "age_end", "pregnant"]
 """The groups the wealth quintile probabilities are computed within."""
@@ -150,11 +151,7 @@ def _read_household_members(path: pathlib.Path, women: pd.DataFrame) -> pd.DataF
         members.age.astype(object).replace({"95+": 95, "don't know": np.nan}).astype(float)
     )
     members["sex"] = members.sex.str.title()
-    age_group = pd.IntervalIndex(
-        pd.cut(members.age, AGE_BIN_EDGES, right=False, include_lowest=True)
-    )
-    members["age_start"] = age_group.left
-    members["age_end"] = age_group.right
+    add_age_group(members, members.age)
     for column in ["hemoglobin_adjusted_child", "hemoglobin_adjusted_adult"]:
         members[column] = members[column].astype(str).replace(NOT_MEASURED).astype(float)
     for column in ["hemoglobin_adjusted", "anemia"]:

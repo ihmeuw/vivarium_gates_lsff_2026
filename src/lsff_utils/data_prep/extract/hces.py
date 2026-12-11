@@ -9,7 +9,11 @@ import statsmodels.api as sm
 from sklearn.decomposition import PCA
 from statsmodels.stats.weightstats import DescrStatsW
 
-from lsff_utils.data_prep.extract.utilities import to_long, weighted_avg_and_std
+from lsff_utils.data_prep.extract.utilities import (
+    add_age_group,
+    to_long,
+    weighted_avg_and_std,
+)
 
 COMMON_ID_COLUMNS = [
     "survey_name",
@@ -75,9 +79,6 @@ POSSESSION_COLUMNS = [
 
 DEMOGRAPHIC_QUINTILE_GROUPS = ["sex", "age_start", "age_end", "wealth_quintile"]
 """The groups the consumption tables are stratified by."""
-
-AGE_BIN_EDGES = [0, 5, 15, 30, 50, 125]
-"""The edges of the age groups the tables are stratified by."""
 
 ITEM_CODES = {
     "rice": {"pds": [61, 101], "other": [102]},
@@ -495,11 +496,7 @@ def _load_household_members(
     if not members.wealth_quintile.notnull().all():
         raise ValueError("Some HCES household members have no household wealth quintile.")
     members["sex"] = members.gender.replace({"Transgender": np.nan})
-    age_group = pd.IntervalIndex(
-        pd.cut(members.age_years, AGE_BIN_EDGES, right=False, include_lowest=True)
-    )
-    members["age_start"] = age_group.left
-    members["age_end"] = age_group.right
+    add_age_group(members, members.age_years)
     return members
 
 

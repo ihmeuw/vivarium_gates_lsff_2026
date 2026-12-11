@@ -19,6 +19,16 @@ EXTRACT_COLUMNS = [
 KEY_COLUMNS = EXTRACT_COLUMNS[:-1]
 """The columns that identify a row of a microdata extract."""
 
+AGE_BIN_EDGES = [0, 5, 15, 30, 50, 125]
+"""The edges of the age groups of a microdata extract, in years."""
+
+
+def add_age_group(df: pd.DataFrame, age: pd.Series) -> None:
+    """Set age_start and age_end on df to the bounds of each age's group in AGE_BIN_EDGES."""
+    age_group = pd.IntervalIndex(pd.cut(age, AGE_BIN_EDGES, right=False, include_lowest=True))
+    df["age_start"] = age_group.left
+    df["age_end"] = age_group.right
+
 
 def weighted_avg_and_std(values, weights) -> pd.Series:
     """The weighted mean and standard deviation of the values that are not NaN."""
