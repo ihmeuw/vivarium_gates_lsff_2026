@@ -42,7 +42,7 @@ women aged 15–50 (an equal-weight average over their quintile and age strata) 
 
 | Quantity | Source |
 |---|---|
-| Rice consumption (share eating rice, g/day mean and SD) | HCES, `0100_data_prep/hces/01_extract_hces_rice.ipynb` |
+| Rice consumption (share eating rice, g/day mean and SD) | HCES, `src/lsff_utils/data_prep/extract/hces.py` |
 | Shares of people eating *any* / *only* government rice | HCES → `hces/india_share_eating_{any,only}_government_rice.csv` |
 | Government share of each person's rice, among those eating some (mean, SD) | HCES → `results/{fortificant}/rice/baseline_fortification/partial_coverage_amount/` |
 | Government share of rice volume; purchased share of non-government rice | HCES → `hces/india_proportion_government_rice.csv`, `hces/india_non_government_rice_proportion_purchased.csv` |
@@ -52,7 +52,7 @@ women aged 15–50 (an equal-weight average over their quintile and age strata) 
 | Baseline concentrations | Literature defaults: iron 42.5 mcg/g, folic acid 0.125 mcg/g (Indian standard values) |
 | Intervention concentrations | Iron 42.5 mcg/g (literature default); folic acid 1.3 mcg/g (the literature's "2016 FA standard" row, chosen by D031) |
 
-The HCES notebook reads microdata on `/snfs1`, so it runs only on the cluster. It writes facts
+The HCES extraction reads microdata on `/snfs1`, so it runs only on the cluster. It writes facts
 from the survey only; every assumption (share fortified, effectiveness, consolidation) is
 applied later in data prep, which runs anywhere. In the extraction build, India rice's
 consumption comes from HCES (config.yaml's `hces_consumption`), so it has no consumption rows;
