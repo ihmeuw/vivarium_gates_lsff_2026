@@ -36,7 +36,7 @@ u5_consumption:
   sources:
     nfcms_u5_mean:
       citation: NFCMS 2021, Table 150
-      file: data/nigeria_u5_mean.csv
+      file: nigeria_u5_mean.csv
       units: g/day
     nfcms_u5_sd:
       citation: NFCMS 2021, Table 151

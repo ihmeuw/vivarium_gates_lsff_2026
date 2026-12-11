@@ -229,7 +229,7 @@ def test_sources_are_typed(inputs_dir):
 
     u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption"]
     mean = u5.sources["nfcms_u5_mean"].get_value()
-    assert (mean.file, mean.value, mean.unit) == ("data/nigeria_u5_mean.csv", None, "g/day")
+    assert (mean.file, mean.value, mean.unit) == ("nigeria_u5_mean.csv", None, "g/day")
 
 
 def test_data_needs_are_typed(inputs_dir):

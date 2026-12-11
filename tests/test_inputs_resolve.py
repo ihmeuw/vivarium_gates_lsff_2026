@@ -58,7 +58,7 @@ def test_file_labels_are_read_as_strings(tmp_path):
         }
     ).to_csv(tmp_path / "data" / "nigeria_wheat_mean.csv", index=False)
 
-    table = resolve_file(tmp_path, "data/nigeria_wheat_mean.csv")
+    table = resolve_file(tmp_path, "nigeria_wheat_mean.csv")
     assert set(table.columns) == {"wealth_quintile", "sex", "value"}
     assert sorted(table.wealth_quintile.unique()) == sorted(QUINTILES)
     male_two = table[(table.sex == "male") & (table.wealth_quintile == "2")]

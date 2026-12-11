@@ -153,7 +153,7 @@ def source_with_no_kind(inputs):
 @case
 def source_with_two_kinds(inputs):
     path = inputs / WHEAT
-    edit(path, "      value: 1.0", "      value: 1.0\n      file: data/nigeria_u5_mean.csv")
+    edit(path, "      value: 1.0", "      value: 1.0\n      file: nigeria_u5_mean.csv")
     return (
         WHEAT,
         line_of(path, "assumed_all:"),
@@ -420,7 +420,7 @@ def baseline_by_scenario(inputs):
 @case
 def parameters_disagree_on_a_dimension(inputs):
     path = inputs / WHEAT
-    edit(path, "value: {female: 54.8, male: 56.0}", "file: data/female_sd.csv")
+    edit(path, "value: {female: 54.8, male: 56.0}", "file: female_sd.csv")
     (inputs / "data" / "female_sd.csv").write_text(
         "sex,age_group,value\nfemale,0_to_5,54.8\nfemale,5_to_15,54.8\n"
     )
@@ -436,9 +436,9 @@ def parameters_disagree_on_a_dimension(inputs):
 
 def _point_u5_mean_at(inputs, relative_path, contents=None):
     path = inputs / WHEAT
-    edit(path, "file: data/nigeria_u5_mean.csv", f"file: {relative_path}")
+    edit(path, "file: nigeria_u5_mean.csv", f"file: {relative_path}")
     if contents is not None:
-        target = inputs / relative_path
+        target = inputs / "data" / relative_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(contents)
     return line_of(path, "nfcms_u5_mean:")
@@ -446,26 +446,38 @@ def _point_u5_mean_at(inputs, relative_path, contents=None):
 
 @case
 def file_does_not_exist(inputs):
-    line = _point_u5_mean_at(inputs, "data/missing.csv")
-    return WHEAT, line, "file 'data/missing.csv' does not exist"
+    line = _point_u5_mean_at(inputs, "missing.csv")
+    return WHEAT, line, "file 'missing.csv' does not exist in data/"
+
+
+@case
+def file_with_the_data_folder_in_its_path(inputs):
+    line = _point_u5_mean_at(inputs, "data/nigeria_u5_mean.csv")
+    return WHEAT, line, "file 'data/nigeria_u5_mean.csv' does not exist in data/"
 
 
 @case
 def file_outside_data_folder(inputs):
-    line = _point_u5_mean_at(inputs, "elsewhere/u5.csv", "sex,value\nfemale,1\nmale,1\n")
-    return WHEAT, line, "file 'elsewhere/u5.csv' must be under data/"
+    line = _point_u5_mean_at(inputs, "../nigeria/wheat.yaml")
+    return WHEAT, line, "file '../nigeria/wheat.yaml' must be a path inside data/"
+
+
+@case
+def file_with_an_absolute_path(inputs):
+    line = _point_u5_mean_at(inputs, "/etc/hosts")
+    return WHEAT, line, "file '/etc/hosts' must be a path inside data/"
 
 
 @case
 def file_without_value_column(inputs):
-    line = _point_u5_mean_at(inputs, "data/x.csv", "sex,age_group,mean\nfemale,0_to_5,27.1\n")
-    return WHEAT, line, "file 'data/x.csv' has no 'value' column"
+    line = _point_u5_mean_at(inputs, "x.csv", "sex,age_group,mean\nfemale,0_to_5,27.1\n")
+    return WHEAT, line, "file 'x.csv' has no 'value' column"
 
 
 @case
 def file_with_unknown_dimension(inputs):
-    line = _point_u5_mean_at(inputs, "data/x.csv", "sex,age,value\nfemale,0_to_5,27.1\n")
-    return WHEAT, line, "file 'data/x.csv' has unknown dimension columns ['age']"
+    line = _point_u5_mean_at(inputs, "x.csv", "sex,age,value\nfemale,0_to_5,27.1\n")
+    return WHEAT, line, "file 'x.csv' has unknown dimension columns ['age']"
 
 
 @case
@@ -473,33 +485,33 @@ def file_missing_combinations(inputs):
     contents = (
         "sex,age_group,value\nfemale,0_to_5,27.1\nfemale,5_to_15,32.7\nmale,0_to_5,28.0\n"
     )
-    line = _point_u5_mean_at(inputs, "data/x.csv", contents)
-    return WHEAT, line, "file 'data/x.csv' is missing combinations"
+    line = _point_u5_mean_at(inputs, "x.csv", contents)
+    return WHEAT, line, "file 'x.csv' is missing combinations"
 
 
 @case
 def file_repeating_combinations(inputs):
     contents = "sex,value\nfemale,27.1\nfemale,27.2\nmale,28.0\n"
-    line = _point_u5_mean_at(inputs, "data/x.csv", contents)
-    return WHEAT, line, "file 'data/x.csv' repeats combinations"
+    line = _point_u5_mean_at(inputs, "x.csv", contents)
+    return WHEAT, line, "file 'x.csv' repeats combinations"
 
 
 @case
 def file_missing_wealth_quintiles(inputs):
     contents = "wealth_quintile,value\n1,16.1\n2,23.4\n"
-    line = _point_u5_mean_at(inputs, "data/x.csv", contents)
+    line = _point_u5_mean_at(inputs, "x.csv", contents)
     return (
         WHEAT,
         line,
-        "file 'data/x.csv' is missing wealth quintiles ['3', '4', '5', 'total']",
+        "file 'x.csv' is missing wealth quintiles ['3', '4', '5', 'total']",
     )
 
 
 @case
 def file_with_non_numeric_values(inputs):
     contents = "sex,value\nfemale,27.1\nmale,high\n"
-    line = _point_u5_mean_at(inputs, "data/x.csv", contents)
-    return WHEAT, line, "file 'data/x.csv' has non-numeric values"
+    line = _point_u5_mean_at(inputs, "x.csv", contents)
+    return WHEAT, line, "file 'x.csv' has non-numeric values"
 
 
 @pytest.mark.parametrize("break_inputs", CASES)
@@ -525,7 +537,7 @@ def test_every_problem_of_a_stage_is_reported_at_once(inputs_dir):
 def test_a_later_stage_does_not_run_after_a_stage_fails(inputs_dir):
     path = inputs_dir / WHEAT
     edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
-    _point_u5_mean_at(inputs_dir, "data/missing.csv")
+    _point_u5_mean_at(inputs_dir, "missing.csv")
     message = load_error(inputs_dir)
     assert "unknown compute strategy 'consumer_cvv'" in message
     assert "does not exist" not in message

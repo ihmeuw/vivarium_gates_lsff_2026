@@ -72,13 +72,17 @@ def resolve_value(value: Any, scenarios: Sequence[str]) -> pd.DataFrame:
 
 
 def _find_data_file(inputs_dir: Path, relative_path: str) -> Path:
-    """Return the path of a file under `data/`. Raise if it is elsewhere or does not exist."""
-    parts = PurePosixPath(relative_path).parts
-    if len(parts) < 2 or parts[0] != layout.DATA_DIR or ".." in parts:
-        raise ValueError(f"must be under {layout.DATA_DIR}/")
-    path = Path(inputs_dir, *parts)
+    """Return the path of a file in the data directory.
+
+    `relative_path` is relative to the data directory. Raise if it is absolute, if it has
+    a `..` part, or if the file does not exist.
+    """
+    file = PurePosixPath(relative_path)
+    if file.is_absolute() or ".." in file.parts:
+        raise ValueError(f"must be a path inside {layout.DATA_DIR}/")
+    path = inputs_dir / layout.DATA_DIR / file
     if not path.is_file():
-        raise ValueError("does not exist")
+        raise ValueError(f"does not exist in {layout.DATA_DIR}/")
     return path
 
 
@@ -137,13 +141,15 @@ def _check_combinations(table: pd.DataFrame) -> None:
 
 
 def resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
-    """A long CSV under `data/` as a table of dimension columns and `value`.
+    """A long CSV in the data directory as a table of dimension columns and `value`.
+
+    `relative_path` is relative to the data directory, as `file` gives it in the YAML.
 
     Raises
     ------
     ValueError
-        If the file is not under `data/`, cannot be read, or does not hold one value for
-        every combination of its dimensions. The message starts with the file's path.
+        If the file is not in the data directory, cannot be read, or does not hold one
+        value for every combination of its dimensions. The message starts with the path.
     """
     try:
         path = _find_data_file(inputs_dir, relative_path)

@@ -115,8 +115,8 @@ class SourceValue:
     """What `value` gives: a number, or a mapping of one dimension's labels to numbers.
     None if the value comes from a file."""
     file: str | None
-    """What `file` gives: the path of a CSV under the inputs directory. None if the value
-    is a literal."""
+    """What `file` gives: the path of a CSV, relative to the data directory. None if the
+    value is a literal."""
     unit: str
     """What `units` gives: the unit of the value."""
     line: int
