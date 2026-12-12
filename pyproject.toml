@@ -57,8 +57,8 @@ notebooks = [
     "ploomber-engine",  # Provides papermill's `--engine debug`, used by the debug profile.
     "xlsxwriter",  # Writes results_spreadsheet.xlsx.
     "openpyxl",  # lsff_utils.data_prep.extract reads the Gates Foundation workbook.
-    "statsmodels",
-    "scikit-learn",
+    "statsmodels",  # lsff_utils.data_prep.extract.hces fits the HCES wealth index.
+    "scikit-learn",  # lsff_utils.data_prep.extract.hces fits the HCES wealth index.
     "vivarium_gates_lsff_2026[interactive]",
 ]
 interactive = ["vivarium-dependencies[interactive]", "vivarium-interactive>=1.0.0,<2.0.0"]

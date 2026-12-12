@@ -147,8 +147,8 @@ stay in the file and are skipped.
 Data prep ends with ``check_data_prep_results``, which checks every data prep results
 file of the arms that run (finite, non-negative values, shares in [0, 1], all five
 wealth quintiles) and stops the run if one fails. Arms listed under
-``hces_consumption`` in ``config.yaml`` take their consumption from the HCES notebook
-instead of the extraction tables.
+``hces_consumption`` in ``config.yaml`` take their consumption from the HCES extraction
+(``src/lsff_utils/data_prep/extract/hces.py``) instead of the extraction tables.
 
 Snakemake flags
 ~~~~~~~~~~~~~~~
