@@ -289,6 +289,7 @@ def _household_death_maternal_mortality_rates(
         deaths.wealth_quintile
     )
     deaths["weight"] = deaths.weight / 1_000_000
+    deaths["sex"] = deaths.sex.str.title()
 
     deaths["age_at_death_years"] = (
         deaths.age_at_death_unit.map({"year": 1, "months": 1 / 12, "days": 1 / 365.25})
@@ -319,7 +320,7 @@ def _household_death_maternal_mortality_rates(
 
     data = pd.concat(
         [
-            deaths[deaths.sex == "female"][
+            deaths[deaths.sex == "Female"][
                 ["wealth_quintile", "maternal_death", "weight", "weighted_exposure"]
             ],
             living[living.sex == "Female"][
@@ -365,6 +366,7 @@ def _sibling_maternal_mortality_rates(path: pathlib.Path) -> pd.Series:
         siblings.wealth_quintile
     )
     siblings["weight"] = siblings.weight / 1_000_000
+    siblings["sex"] = siblings.sex.str.title()
 
     siblings["exposure_start"] = np.maximum(
         siblings.date_of_birth + 12 * 15, siblings.interview_date - 84
@@ -389,7 +391,7 @@ def _sibling_maternal_mortality_rates(path: pathlib.Path) -> pd.Series:
         & (siblings.date_of_death >= siblings.exposure_start)
         & (siblings.date_of_death <= siblings.exposure_end)
     )
-    sisters = siblings[siblings.sex == "female"].copy()
+    sisters = siblings[siblings.sex == "Female"].copy()
     sisters["maternal_death"] = (
         sisters.adult_death
         & sisters.pregnancy_category.isin(
