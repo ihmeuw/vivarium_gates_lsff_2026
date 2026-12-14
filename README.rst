@@ -58,7 +58,10 @@ Running the model
    team drive under this label.
 2. Start ``tmux`` and an ``srun`` with archive access. Request enough time for the
    whole run, because the simulations stop early without an error if the ``srun``
-   runs out of time.
+   runs out of time::
+
+     srun -A proj_simscience --mem 100G -c 1 -t 8:00:00 -p all.q -C archive --pty bash
+
 3. Dry run, and check the job table::
 
      snakemake -n --quiet rules -c1 --config full_scale=true skip_data_prep=true
