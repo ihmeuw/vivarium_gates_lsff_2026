@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -13,8 +15,18 @@ with use_sample_strategies():
     SAMPLE_STRATEGIES = StrategyRegistry()
 
 
-def _get_real_arms() -> list[Arm]:
-    """The arms that the real arm list configures, including `none` arms."""
+REAL_CONFIG_DIR = Path(__file__).resolve().parents[1] / "0050_config"
+
+
+@pytest.fixture
+def real_arms(monkeypatch: pytest.MonkeyPatch) -> list[Arm]:
+    """The arms that the real arm list configures, including `none` arms.
+
+    The config directory comes from the location of this file. `config_utils.CONFIG_DIR`
+    comes from the location of the installed module, which is outside the repository when
+    the package is not installed in editable mode, as in CI.
+    """
+    monkeypatch.setattr(config_utils, "CONFIG_DIR", REAL_CONFIG_DIR)
     return build_arms(config_utils.get_location_fortificant_vehicle_intervention_scenarios())
 
 
@@ -89,8 +101,8 @@ def test_real_kinds_are_well_formed():
         assert need.varies_by_scenario == ("_intervention_" in need.name), need.name
 
 
-def test_real_kinds_expand_for_every_configured_arm():
-    arms = [arm for arm in _get_real_arms() if arm.run_through != "none"]
+def test_real_kinds_expand_for_every_configured_arm(real_arms):
+    arms = [arm for arm in real_arms if arm.run_through != "none"]
     allowed_data_needs_by_path = parser._build_allowed_data_needs(DATA_NEED_KINDS, arms)
     for arm in arms:
         assert (
@@ -168,8 +180,8 @@ def test_build_arms_gives_one_arm_per_location_and_vehicle():
     ]
 
 
-def test_configured_arms_come_from_the_arm_list():
-    arms = {(arm.location, arm.vehicle): arm for arm in _get_real_arms()}
+def test_configured_arms_come_from_the_arm_list(real_arms):
+    arms = {(arm.location, arm.vehicle): arm for arm in real_arms}
     wheat = arms[("nigeria", "wheat")]
     assert set(wheat.fortificants) == {"iron", "folate"}
     assert wheat.scenarios == ("intervention",)
