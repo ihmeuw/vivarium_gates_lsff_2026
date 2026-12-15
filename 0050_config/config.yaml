@@ -31,9 +31,46 @@ custom_intervention_scenarios:
 folate_anemia_vehicles:
   ethiopia: [salt, wheat]
 # (location, vehicle) pairs whose consumption (coverage, amount mean and SD) comes from
-# HCES microdata (one notebook per vehicle in 0100_data_prep/hces/) rather than the extraction
-# tables. For these, the extraction build creates no consumption rows, and Snakemake takes
-# the consumption results files from the HCES rule. Adding a pair here also needs the HCES
-# notebook to write its files. See config_utils.consumption_from_hces.
+# HCES microdata rather than the extraction tables. For these, the extraction build creates
+# no consumption rows, and data prep reads the committed HCES results files.
+# See config_utils.consumption_from_hces.
 hces_consumption:
   india: [rice, wheat, salt]
+# Survey microdata that the etl rule extracts to 0100_data_prep/extracts/<survey>_long.csv.
+# A survey is extracted again only when its settings here differ from the ones recorded in
+# 0100_data_prep/extracts/microdata_sources.csv.
+# TODO: MIC-7924, move each location's settings to its location.yaml.
+microdata:
+  dhs:
+    india:
+      round: 2015-2016
+      directory: /snfs1/DATA/DHS_PROG_DHS/IND/2015_2016
+      women: IND_DHS7_2015_2016_WN_IAIR74FL_Y2018M12D06.DTA
+      births: IND_DHS7_2015_2016_BR_IABR74FL_Y2018M12D06.DTA
+      household_members: IND_DHS7_2015_2016_HHM_IAPR74FL_Y2018M12D06.DTA
+      households: IND_DHS7_2015_2016_HH_IAHR74FL_Y2018M12D06.DTA
+      maternal_mortality: household_deaths
+    nigeria:
+      round: 2023-2024
+      directory: /snfs1/DATA/DHS_PROG_DHS/NGA/2023_2024
+      women: NGA_DHS8_2023_2024_WN_NGIR8AFL_Y2025M10D30.DTA
+      births: NGA_DHS8_2023_2024_BR_NGBR8AFL_Y2025M10D30.DTA
+      household_members: NGA_DHS8_2023_2024_HHM_NGPR8AFL_Y2025M10D30.DTA
+      maternal_mortality: siblings
+    ethiopia:
+      round: 2016
+      directory: /snfs1/DATA/DHS_PROG_DHS/ETH/2016
+      women: ETH_DHS7_2016_WN_ETIR71FL_Y2019M12D11.DTA
+      births: ETH_DHS7_2016_BR_ETBR71FL_Y2019M12D11.DTA
+      household_members: ETH_DHS7_2016_HHM_ETPR71FL_Y2019M12D11.DTA
+  hces:
+    india:
+      round: 2023-2024
+      directory: /snfs1/Project/simulation_science/IND_HOUSEHOLD_CONSUMPTION_EXPENDITURE_SURVEY_HCES_2023_2024
+      level_files:
+        1: IND_HCES_2023_2024_LVL_01_TAB_Y2026M09D03.TXT
+        2: IND_HCES_2023_2024_LVL_02_TAB_Y2026M09D03.TXT
+        3: IND_HCES_2023_2024_LVL_03_TAB_Y2026M09D03.TXT
+        5: IND_HCES_2023_2024_LVL_05_TAB_Y2026M09D03.TXT
+        7: IND_HCES_2023_2024_LVL_07_TAB_Y2026M09D03.TXT
+        11: IND_HCES_2023_2024_LVL_11_TAB_Y2026M09D03.TXT

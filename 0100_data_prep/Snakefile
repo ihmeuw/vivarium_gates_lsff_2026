@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from lsff_utils import config_utils, snakemake_utils
+from lsff_utils.data_prep.extract import microdata
 from lsff_utils.data_prep.extract.snapshot import gates_foundation_is_new, snapshot_gates_foundation
 from snakemake.io import directory, touch
 
@@ -18,45 +19,6 @@ papermill_engine = "--engine debug" if debug else ""
 # missing are still built. See `snakemake_utils.freeze`.
 frozen = config["skip_data_prep"]
 common_setup = env_setup + "\ncd 0100_data_prep"
-
-rule dhs_common:
-    input:
-        snakemake_utils.freeze([
-            "0100_data_prep/dhs/common.ipynb",
-        ], frozen)
-    log: "0100_data_prep/executed/dhs/{location}/common.ipynb"
-    output: 
-        [
-            "0100_data_prep/results/hemoglobin/mean_disparities/{location}.csv",
-            "0100_data_prep/results/hemoglobin/sd_disparities/{location}.csv",
-            "0100_data_prep/results/wealth_quintile_probabilities/{location}.csv",
-            "0100_data_prep/results/birth_weight_disparities/{location}.csv",
-        ]
-    shell:
-        """
-        {common_setup}
-        cd dhs
-        mkdir -p ../executed/dhs/{wildcards.location}/
-        papermill common.ipynb ../executed/dhs/{wildcards.location}/common.ipynb -k python3 -p location {wildcards.location} {papermill_engine}
-        """
-
-rule dhs_mm:
-    input:
-        snakemake_utils.freeze([
-            "0100_data_prep/dhs/maternal_mortality_{location}.ipynb",
-        ], frozen)
-    log: "0100_data_prep/executed/dhs/{location}/maternal_mortality_{location}.ipynb"
-    output: 
-        [
-            "0100_data_prep/results/maternal_disorders_incidence_disparities/{location}.csv",
-        ]
-    shell:
-        """
-        {common_setup}
-        cd dhs
-        mkdir -p ../executed/dhs/{wildcards.location}/
-        papermill maternal_mortality_{wildcards.location}.ipynb ../executed/dhs/{wildcards.location}/maternal_mortality_{wildcards.location}.ipynb -k python3 {papermill_engine}
-        """
 
 # ETL pipeline. Its first step snapshots the Gates Foundation workbook that researchers
 # download into workbooks/ (gitignored). The workbook is new when its SHA-256 differs from
@@ -86,9 +48,33 @@ if gates_foundation_new:
                 gates_foundation_workbook, "0100_data_prep/extracts", "0100_data_prep/extracts/sources.csv"
             )
 
+# Microdata extraction. A survey in config.yaml's microdata block is extracted when its settings
+# differ from the ones microdata_sources.csv records for its extract. Its marker works as the
+# snapshot's does.
+microdata_record = "0100_data_prep/extracts/microdata_sources.csv"
+microdata_steps = []
+for microdata_survey, microdata_settings in config["microdata"].items():
+    if not microdata.settings_changed(microdata_survey, microdata_settings, microdata_record):
+        continue
+    microdata_marker = f"0100_data_prep/build/{microdata_survey}_extracted"
+    Path(microdata_marker).unlink(missing_ok=True)
+    microdata_steps.append(microdata_marker)
+
+    rule:
+        name: f"extract_{microdata_survey}"
+        output:
+            touch(microdata_marker)
+        params:
+            survey=microdata_survey,
+            settings=microdata_settings,
+        run:
+            microdata.extract(
+                params.survey, params.settings, "0100_data_prep/extracts", microdata_record
+            )
+
 rule etl:
     input:
-        snapshot_step
+        snapshot_step + microdata_steps
 
 rule prep_vehicle:
     input:
@@ -132,21 +118,15 @@ location_vehicle_fortificant_intervention_scenario_specific_data_needs = [
     "intervention_fortification/concentration",
 ]
 
-# HCES notebook (in 0100_data_prep/hces/) for each (location, vehicle) in config.yaml hces_consumption.
-# Adding a vehicle: add its notebook here; it must write that vehicle's consumption results files
-# and hces/{location}_{vehicle}_proportion_purchased.csv (except government rice).
-hces_notebooks = {
-    ("india", "rice"): "01_extract_hces_rice.ipynb",
-    ("india", "wheat"): "02_extract_hces_wheat.ipynb",
-    ("india", "salt"): "03_extract_hces_salt.ipynb",
-}
+# (location, vehicle) pairs in config.yaml hces_consumption
+hces_pairs = sorted(config_utils.get_hces_consumption_pairs(config))
 
 extracted_output_files = []
 hces_output_files = []
-# Written by the HCES notebook into hces/ (committed) and read by prep_extracted
+# Committed HCES files in hces/, read by prep_extracted
 hces_local_files_by_pair = {
     pair: [f"0100_data_prep/hces/{pair[0]}_{pair[1]}_proportion_purchased.csv"]
-    for pair in hces_notebooks
+    for pair in hces_pairs
     if pair != config_utils.GOVERNMENT_RICE
 }
 hces_local_files_by_pair[config_utils.GOVERNMENT_RICE] = [
@@ -160,7 +140,7 @@ hces_local_files = [f for files in hces_local_files_by_pair.values() for f in fi
 # Data prep builds every arm whose run_through (0050_config/location_fortificant_vehicles.csv)
 # is data_prep or results; see config_utils.RUN_THROUGH_STAGES.
 #
-# Consumption (coverage, amount mean and SD) comes from the HCES notebook for the arms listed
+# Consumption (coverage, amount mean and SD) comes from the committed HCES files for the arms listed
 # under hces_consumption in config.yaml, and from the extraction tables for every other arm.
 # Fortifiability is written by prep_extracted: from the extraction tables, or for HCES arms,
 # the extraction tables' consolidation combined with the HCES proportion purchased.
@@ -170,15 +150,11 @@ hces_consumption_data_needs = [
     "vehicle_consumption/amount/sd",
 ]
 
-# Results files written by each HCES notebook, by (location, vehicle)
-hces_output_files_by_pair = {pair: [] for pair in hces_notebooks}
-
 for (location, vehicle) in config_utils.get_configured_combos(["location", "vehicle"], stage="data_prep"):
     for data_need in vehicle_specific_data_needs:
         file_name = f"0100_data_prep/results/{vehicle}/{data_need}/{location}.csv"
         if config_utils.consumption_from_hces(location, vehicle, config) and data_need in hces_consumption_data_needs:
             hces_output_files.append(file_name)
-            hces_output_files_by_pair[(location, vehicle)].append(file_name)
         else:
             extracted_output_files.append(file_name)
 
@@ -190,7 +166,6 @@ for (location, vehicle, fortificant) in config_utils.get_configured_combos(["loc
         # government rice fortified.
         if (location, vehicle) == config_utils.GOVERNMENT_RICE and "partial_coverage_amount" in data_need:
             hces_output_files.append(file_name)
-            hces_output_files_by_pair[(location, vehicle)].append(file_name)
         else:
             extracted_output_files.append(file_name)
 
@@ -198,32 +173,6 @@ for (location, vehicle, fortificant, intervention_scenario) in config_utils.get_
     for data_need in location_vehicle_fortificant_intervention_scenario_specific_data_needs:
         file_name = f"0100_data_prep/results/{fortificant}/{vehicle}/{intervention_scenario}/{data_need}/{location}.csv"
         extracted_output_files.append(file_name)
-
-
-# One rule per HCES notebook (hces_notebooks), each producing only that vehicle's files.
-# The notebook name reaches the recipe through params: a loop variable named in a shell
-# string would be read when the job runs, after the loop has ended.
-for (hces_location, hces_vehicle), hces_notebook in hces_notebooks.items():
-    rule:
-        name: f"prep_hces_{hces_location}_{hces_vehicle}"
-        input:
-            snakemake_utils.freeze([
-                f"0100_data_prep/hces/{hces_notebook}",
-                "0100_data_prep/hces/hces_utils.py",
-            ], frozen)
-        log: f"0100_data_prep/executed/hces/{hces_notebook}"
-        output:
-            hces_output_files_by_pair[(hces_location, hces_vehicle)]
-            + hces_local_files_by_pair[(hces_location, hces_vehicle)]
-        params:
-            notebook=hces_notebook,
-        shell:
-            """
-            {common_setup}
-            cd hces
-            mkdir -p ../executed/hces/
-            papermill {params.notebook} ../executed/hces/{params.notebook} -k python3 {papermill_engine}
-            """
 
 
 rule prep_extracted:

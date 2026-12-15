@@ -1,0 +1,15 @@
+# Extracts
+
+The ETL pipeline (`snakemake -c1 etl`) writes the files in this folder. Commit them when they
+change.
+
+- `gates_foundation_long.csv` and `sources.csv` are the Gates Foundation workbook snapshot and
+  its record. See `../workbooks/README.md`.
+- `dhs_long.csv` and `hces_long.csv` are the DHS and HCES microdata extracts, one value per row.
+  `microdata_sources.csv` records the `microdata` settings in `0050_config/config.yaml` that
+  each extract came from.
+
+A survey is extracted when its settings in `config.yaml` differ from the ones recorded in
+`microdata_sources.csv`. A change to the extraction code alone does not trigger a new extract.
+To force one, delete that survey's rows from `microdata_sources.csv`. The survey files are on
+`/snfs1`, so the extraction runs only on the cluster.
