@@ -1,17 +1,22 @@
 """Compute strategies: describe and call the functions that turn a data need's sources into
 its values."""
 
+from __future__ import annotations
+
 import dataclasses
 import inspect
 import math
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Callable
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    from typing import Any
 
 UNITS = frozenset({"proportion", "ratio", "g/day", "mcg/g", "g/L", "g/(mg/person-day)"})
 CONVERSIONS = {("%", "proportion"): 0.01, ("ppm", "mcg/g"): 1.0, ("g/dL", "g/L"): 10.0}
 KNOWN_UNITS = UNITS | {given for given, _ in CONVERSIONS}
-UNIT_RANGES = {"proportion": (0.0, 1.0), "g/day": (0.0, math.inf), "mcg/g": (0.0, math.inf)}
+_UNIT_RANGES = {"proportion": (0.0, 1.0), "g/day": (0.0, math.inf), "mcg/g": (0.0, math.inf)}
 IDENTITY = "identity"
 VALUE = "value"
 VALUE_NAME = "value_name"
@@ -27,32 +32,59 @@ class ComputeStrategyError(ValueError):
 
 
 @dataclasses.dataclass(frozen=True)
+class Parameter:
+    """A parameter's values, and the unit they are given in."""
+
+    table: pd.DataFrame
+    """A long table of dimension columns and `value`."""
+    unit: str
+    """The unit the values are given in. `call` converts them to the strategy's unit."""
+
+
+@dataclasses.dataclass(frozen=True)
 class Strategy:
     """A compute strategy and what it expects."""
 
     name: str
-    """The function's name, which data needs give in `compute_strategy`."""
+    """The name that data needs give in `compute_strategy`."""
     function: StrategyFunction
     """The function that computes the data need's values."""
-    parameters: tuple[str, ...]
-    """The names of the function's parameters. Empty for `identity`, which takes any names."""
     units: dict[str, str]
-    """The unit each parameter is converted to before the call, by parameter name."""
+    """The unit each parameter is converted to before the call, by parameter name, in the
+    function's order. Empty for `identity`, which takes any parameters in their own units."""
     whole_mapping: bool
     """Whether the function is called once with Series, not once per entry with floats."""
 
     @classmethod
-    def from_function(cls, function: StrategyFunction) -> "Strategy":
-        """A Strategy for a function, with the units and whole_mapping its decorator gave."""
-        name = function.__name__
-        parameters = () if name == IDENTITY else tuple(inspect.signature(function).parameters)
-        return cls(
-            name,
-            function,
-            parameters,
-            dict(getattr(function, "units", {})),
-            bool(getattr(function, "whole_mapping", False)),
-        )
+    def from_function(cls, name: str, function: StrategyFunction) -> Strategy:
+        """A Strategy for a function, with the units and whole_mapping its decorator gave.
+
+        `name` is the name of the function in the compute strategies module. Raise
+        ComputeStrategyError if the decorator leaves out a parameter's unit or gives a
+        unit that is not in UNITS. A unit for a name that is not a parameter is dropped.
+        """
+        units = dict(getattr(function, "units", {}))
+        if name != IDENTITY:
+            parameter_names = list(inspect.signature(function).parameters)
+            missing = [parameter for parameter in parameter_names if parameter not in units]
+            if missing:
+                raise ComputeStrategyError(
+                    f"compute strategy '{name}' has no unit for parameters {missing}. "
+                    "Give one in @compute_strategy(units=...)."
+                )
+            units = {parameter: units[parameter] for parameter in parameter_names}
+        unknown = {parameter: unit for parameter, unit in units.items() if unit not in UNITS}
+        if unknown:
+            raise ComputeStrategyError(
+                f"compute strategy '{name}' gives units {unknown} that are not in: "
+                f"{', '.join(sorted(UNITS))}."
+            )
+        return cls(name, function, units, bool(getattr(function, "whole_mapping", False)))
+
+    @property
+    def parameter_names(self) -> list[str]:
+        """The names of the function's parameters. Empty for `identity`."""
+        return list(self.units)
 
     @property
     def docstring(self) -> str:
@@ -64,32 +96,21 @@ class Strategy:
         """The first line of the function's docstring."""
         return self.docstring.split("\n", 1)[0]
 
-    def call(
-        self, parameters: dict[str, pd.DataFrame], units: dict[str, str]
-    ) -> pd.DataFrame:
-        """Convert the tables to the strategy's units, call it, and return a long table."""
+    def call(self, parameters: dict[str, Parameter]) -> pd.DataFrame:
+        """Convert the parameters to the strategy's units, call it, and return a long table.
+
+        The parameters must already be validated, as loading the inputs does. identity takes
+        each parameter in its own unit.
+        """
         where = f"compute strategy '{self.name}'"
-        if self.name != IDENTITY and set(parameters) != set(self.parameters):
-            raise ComputeStrategyError(
-                f"{where} takes parameters {sorted(self.parameters)}, "
-                f"got {sorted(parameters)}."
-            )
-        if not parameters:
-            raise ComputeStrategyError(f"{where} was called with no parameters.")
-        if set(units) != set(parameters):
-            raise ComputeStrategyError(
-                f"{where}: units given for {sorted(units)}, but the parameters are "
-                f"{sorted(parameters)}."
-            )
-        targets = _target_units(self, units, where)
         converted = {
-            parameter: convert(
-                table,
-                units[parameter],
-                targets[parameter],
-                f"{where}: parameter '{parameter}'",
+            name: _convert(
+                parameter.table,
+                parameter.unit,
+                parameter.unit if self.name == IDENTITY else self.units[name],
+                f"{where}: parameter '{name}'",
             )
-            for parameter, table in parameters.items()
+            for name, parameter in parameters.items()
         }
 
         dims, table = _align(converted, where)
@@ -98,7 +119,7 @@ class Strategy:
             result = self.function(**series)
             if isinstance(result, pd.Series):
                 result = {VALUE: result}
-            return _long_from_mapping(result, table.index, dims, where)
+            return _convert_mapping_to_long(result, table.index, dims, where)
 
         rows = []
         keys = None
@@ -133,13 +154,25 @@ def compute_strategy(
     return decorate
 
 
-class ComputeStrategies:
+class StrategyRegistry:
     """Every compute strategy in the compute strategies module, built at pipeline start."""
 
     def __init__(self) -> None:
         """Build a Strategy for each public function the compute strategies module defines."""
-        self.strategies = self._load_strategies()
+        self._strategies = self._load_strategies()
         """Each strategy by name, which data needs give in `compute_strategy`."""
+
+    def has_strategy(self, name: str) -> bool:
+        """Return whether a strategy with this name exists."""
+        return name in self._strategies
+
+    def get_strategy(self, name: str) -> Strategy:
+        """Return the strategy with this name. Raise KeyError if no strategy has it."""
+        return self._strategies[name]
+
+    def get_strategy_names(self) -> list[str]:
+        """Return the name of every strategy, sorted."""
+        return sorted(self._strategies)
 
     @staticmethod
     def _load_strategies() -> dict[str, Strategy]:
@@ -147,7 +180,7 @@ class ComputeStrategies:
         from lsff_utils.data_prep import compute_strategies as module
 
         return {
-            name: Strategy.from_function(member)
+            name: Strategy.from_function(name, member)
             for name, member in vars(module).items()
             if inspect.isfunction(member)
             and member.__module__ == module.__name__
@@ -155,44 +188,16 @@ class ComputeStrategies:
         }
 
 
-def _target_units(strategy: Strategy, units: dict[str, str], where: str) -> dict[str, str]:
-    """The unit the strategy takes each parameter in. identity takes them as given."""
-    if strategy.name == IDENTITY:
-        not_final = {
-            parameter: unit for parameter, unit in units.items() if unit not in UNITS
-        }
-        if not_final:
-            raise ComputeStrategyError(
-                f"{where} does not convert units, so {not_final} must be given in one of: "
-                f"{', '.join(sorted(UNITS))}."
-            )
-        return units
-    missing = sorted(set(units) - set(strategy.units))
-    if missing:
-        raise ComputeStrategyError(
-            f"{where} has no unit for parameters {missing}. "
-            "Give one in @compute_strategy(units=...)."
-        )
-    return strategy.units
-
-
-def converts(given: str, expected: str) -> bool:
+def can_convert(given: str, expected: str) -> bool:
     """Whether values in the given unit can be converted to the expected unit."""
     return given == expected or (given, expected) in CONVERSIONS
 
 
-def convert(table: pd.DataFrame, given: str, expected: str, where: str) -> pd.DataFrame:
-    """The table converted from the given unit to the expected one, and range-checked."""
-    if given not in KNOWN_UNITS:
-        raise ComputeStrategyError(
-            f"{where}: unknown unit '{given}'. Known units: {', '.join(sorted(KNOWN_UNITS))}."
-        )
-    if expected not in UNITS:
-        raise ComputeStrategyError(
-            f"{where}: unknown target unit '{expected}'. Known: {', '.join(sorted(UNITS))}."
-        )
-    if not converts(given, expected):
-        raise ComputeStrategyError(f"{where}: cannot convert {given} to {expected}.")
+def _convert(table: pd.DataFrame, given: str, expected: str, where: str) -> pd.DataFrame:
+    """The table converted from the given unit to the expected one, and range-checked.
+
+    The units must already be validated: `can_convert(given, expected)` must be true.
+    """
     converted = table.copy()
     if given != expected:
         converted[VALUE] = converted[VALUE] * CONVERSIONS[(given, expected)]
@@ -201,10 +206,10 @@ def convert(table: pd.DataFrame, given: str, expected: str, where: str) -> pd.Da
 
 
 def _check_range(table: pd.DataFrame, unit: str, where: str) -> None:
-    """Raise if a value is outside its unit's range in UNIT_RANGES. Other units have none."""
-    if unit not in UNIT_RANGES or VALUE not in table.columns:
+    """Raise if a value is outside its unit's range in _UNIT_RANGES. Other units have none."""
+    if unit not in _UNIT_RANGES or VALUE not in table.columns:
         return
-    low, high = UNIT_RANGES[unit]
+    low, high = _UNIT_RANGES[unit]
     values = table[VALUE]
     out_of_range = values[(values < low) | (values > high)]
     if out_of_range.empty:
@@ -272,7 +277,7 @@ def _check_values(result: Any, where: str) -> None:
             raise ComputeStrategyError(f"{where} returned {value} for '{key}'.")
 
 
-def _long_from_mapping(
+def _convert_mapping_to_long(
     result: Any, index: pd.Index, dims: list[str], where: str
 ) -> pd.DataFrame:
     """A whole_mapping result as a long table. Raise unless it covers every entry."""
