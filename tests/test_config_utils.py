@@ -149,6 +149,12 @@ def test_custom_entry_for_unconfigured_pair_raises(config_dir) -> None:
         config_utils.get_location_fortificant_vehicle_intervention_scenarios()
 
 
+def test_unknown_fortificant_raises(config_dir) -> None:
+    config_dir(combos_csv=COMBOS_CSV + "nigeria,zinc,wheat\n")
+    with pytest.raises(ValueError, match="zinc"):
+        config_utils.get_location_fortificant_vehicle_intervention_scenarios()
+
+
 def test_configured_combos_follow_scenarios(config_dir) -> None:
     combos = config_utils.get_configured_combos(
         ["location", "vehicle", "intervention_scenario"], stage="results"

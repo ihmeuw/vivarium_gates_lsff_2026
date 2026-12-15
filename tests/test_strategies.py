@@ -1,18 +1,25 @@
+from __future__ import annotations
+
 import re
 import types
-from typing import Any, Callable
+from typing import TYPE_CHECKING
 from unittest import mock
 
 import pandas as pd
 import pytest
 
 from lsff_utils.data_prep.strategies import (
-    ComputeStrategies,
     ComputeStrategyError,
     Strategy,
-    StrategyFunction,
+    StrategyRegistry,
     compute_strategy,
 )
+from tests.conftest import make_parameters
+
+if TYPE_CHECKING:
+    from typing import Any, Callable
+
+    from lsff_utils.data_prep.strategies import StrategyFunction
 
 QUINTILES = ["1", "2", "3", "4", "5", "total"]
 CONSUMER_UNITS = {"share": "proportion", "mean": "g/day", "sd": "g/day"}
@@ -77,14 +84,16 @@ CONSUMER_STRATEGIES: dict[str, StrategyFunction] = {
         missing_unit,
     ]
 }
-COMPUTE_STRATEGIES = ComputeStrategies()
+REGISTRY = StrategyRegistry()
 
 
 def consumer_call(
     name: str, parameters: dict[str, pd.DataFrame], units: dict[str, str]
 ) -> pd.DataFrame:
     """Call a strategy from CONSUMER_STRATEGIES."""
-    return Strategy.from_function(CONSUMER_STRATEGIES[name]).call(parameters, units)
+    return Strategy.from_function(name, CONSUMER_STRATEGIES[name]).call(
+        make_parameters(parameters, units)
+    )
 
 
 # Lookup
@@ -92,19 +101,30 @@ def consumer_call(
 
 def test_from_function_describes_the_strategy() -> None:
     """from_function gives the strategy's parameters, units, whole_mapping and docstring."""
-    strategy = Strategy.from_function(consumer_mean)
-    assert strategy.parameters == ("share", "mean", "sd")
+    strategy = Strategy.from_function("consumer_mean", consumer_mean)
+    assert strategy.parameter_names == ["share", "mean", "sd"]
     assert strategy.units == CONSUMER_UNITS
     assert strategy.whole_mapping is False
     assert strategy.summary == "Mean among consumers, and the survey CV."
     assert "Table 3" in strategy.docstring
-    assert Strategy.from_function(share_of_total).whole_mapping is True
+    assert Strategy.from_function("share_of_total", share_of_total).whole_mapping is True
+
+
+def test_from_function_uses_the_name_it_is_given() -> None:
+    """The name of a strategy is the name it is registered under, not `__name__`."""
+    assert Strategy.from_function("another_name", consumer_mean).name == "another_name"
+
+
+def test_each_strategy_is_registered_under_its_name() -> None:
+    """The name of each strategy is its key in the registry."""
+    for name in REGISTRY.get_strategy_names():
+        assert REGISTRY.get_strategy(name).name == name
 
 
 def test_identity_takes_any_parameters() -> None:
     """identity has no fixed parameters and no units of its own."""
-    strategy = COMPUTE_STRATEGIES.strategies["identity"]
-    assert strategy.parameters == ()
+    strategy = REGISTRY.get_strategy("identity")
+    assert strategy.parameter_names == []
     assert strategy.units == {}
 
 
@@ -114,14 +134,15 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
     exec(
         "from os.path import join\n"
         "from lsff_utils.data_prep.strategies import compute_strategy\n"
+        "@compute_strategy(units={'amount': 'g/day'})\n"
         "def doubled(amount): return 2 * amount\n"
         "def _helper(amount): return amount\n"
         "LIMIT = 3\n",
         vars(module),
     )
     with mock.patch("lsff_utils.data_prep.compute_strategies", module):
-        assert sorted(ComputeStrategies().strategies) == ["doubled"]
-    assert sorted(COMPUTE_STRATEGIES.strategies) == ["identity"]
+        assert StrategyRegistry().get_strategy_names() == ["doubled"]
+    assert REGISTRY.get_strategy_names() == ["identity"]
 
 
 # Calling. Looping over any dimensions and identity are covered in
@@ -162,8 +183,8 @@ def test_call_converts_units_before_calling() -> None:
 
 def test_identity_does_not_convert_units() -> None:
     """identity returns its values unchanged and range-checks them in their given unit."""
-    result = COMPUTE_STRATEGIES.strategies["identity"].call(
-        {"share": scalar(0.25)}, {"share": "proportion"}
+    result = REGISTRY.get_strategy("identity").call(
+        make_parameters({"share": scalar(0.25)}, {"share": "proportion"})
     )
     assert result.to_dict("records") == [{"value_name": "share", "value": 0.25}]
 
@@ -210,7 +231,6 @@ def test_bare_series_is_the_value() -> None:
 @pytest.mark.parametrize(
     "parameters, message",
     [
-        ({"share": scalar(0.5)}, "takes parameters"),
         ({"share": scalar(0.5), "mean": by_quintile([1, 2]), "sd": scalar(1)}, "different"),
         ({"share": scalar(0.5), "mean": scalar(1), "sd": pd.DataFrame({"x": [1]})}, "column"),
         (
@@ -243,9 +263,6 @@ def test_call_rejects_bad_parameters(
 @pytest.mark.parametrize(
     "units, share, message",
     [
-        ({"share": "proportion", "mean": "g/day"}, 0.5, "units given for"),
-        ({**CONSUMER_UNITS, "share": "furlongs"}, 0.5, "unknown unit 'furlongs'"),
-        ({**CONSUMER_UNITS, "mean": "%"}, 0.5, "cannot convert % to g/day"),
         ({**CONSUMER_UNITS, "share": "%"}, 150.0, "out of range for proportion"),
         (CONSUMER_UNITS, -0.5, "out of range for proportion"),
     ],
@@ -264,30 +281,33 @@ def test_negative_g_per_day_is_out_of_range() -> None:
         consumer_call("consumer_mean", parameters, CONSUMER_UNITS)
 
 
-def test_strategy_missing_a_unit_fails_when_called() -> None:
-    """A strategy whose decorator leaves out a parameter's unit fails when it is called."""
-    parameters = {"share": scalar(0.5), "mean": scalar(1.0)}
+def test_strategy_with_an_unknown_unit_fails_when_built() -> None:
+    """A strategy whose decorator gives a unit that is not in UNITS fails when it is built."""
+
+    @compute_strategy(units={"share": "proportion", "mean": "mg/day"})
+    def bad_unit(share: float, mean: float) -> float:
+        return share * mean
+
+    with pytest.raises(
+        ComputeStrategyError,
+        match=re.escape("gives units {'mean': 'mg/day'} that are not in"),
+    ):
+        Strategy.from_function("bad_unit", bad_unit)
+
+
+def test_strategy_missing_a_unit_fails_when_built() -> None:
+    """A strategy whose decorator leaves out a parameter's unit fails when it is built."""
     with pytest.raises(
         ComputeStrategyError, match=re.escape("no unit for parameters ['mean']")
     ):
-        consumer_call("missing_unit", parameters, {"share": "proportion", "mean": "g/day"})
+        Strategy.from_function("missing_unit", missing_unit)
 
 
-@pytest.mark.parametrize(
-    "unit, value, message",
-    [
-        ("%", 25.0, "does not convert units, so {'share': '%'} must be given in one of"),
-        ("proportion", 25.0, "out of range for proportion"),
-        ("furlongs", 0.5, "{'share': 'furlongs'} must be given in one of"),
-    ],
-)
-def test_identity_rejects_units_it_would_have_to_convert(
-    unit: str, value: float, message: str
-) -> None:
-    """identity takes only final units, and range-checks the values in them."""
-    with pytest.raises(ComputeStrategyError, match=re.escape(message)):
-        COMPUTE_STRATEGIES.strategies["identity"].call(
-            {"share": scalar(value)}, {"share": unit}
+def test_identity_range_checks_its_values() -> None:
+    """identity range-checks the values in the unit they are given in."""
+    with pytest.raises(ComputeStrategyError, match="out of range for proportion"):
+        REGISTRY.get_strategy("identity").call(
+            make_parameters({"share": scalar(25.0)}, {"share": "proportion"})
         )
 
 
@@ -300,9 +320,8 @@ def test_strategy_returning_different_keys_fails() -> None:
         return {"a": amount} if amount < 1 else {"b": amount}
 
     with pytest.raises(ComputeStrategyError, match="for one entry"):
-        Strategy.from_function(flaky).call(
-            {"amount": by_quintile([0.5, 2.0])},
-            {"amount": "ratio"},
+        Strategy.from_function("flaky", flaky).call(
+            make_parameters({"amount": by_quintile([0.5, 2.0])}, {"amount": "ratio"})
         )
 
 
@@ -327,7 +346,9 @@ def test_strategy_returning_bad_values_fails(returned: Any, message: str) -> Non
         return returned  # type: ignore[no-any-return]
 
     with pytest.raises(ComputeStrategyError, match=message):
-        Strategy.from_function(broken).call({"amount": scalar(1.0)}, {"amount": "ratio"})
+        Strategy.from_function("broken", broken).call(
+            make_parameters({"amount": scalar(1.0)}, {"amount": "ratio"})
+        )
 
 
 @pytest.mark.parametrize(
@@ -351,7 +372,6 @@ def test_whole_mapping_returning_bad_values_fails(
         return returned(amount)  # type: ignore[no-any-return]
 
     with pytest.raises(ComputeStrategyError, match=message):
-        Strategy.from_function(broken).call(
-            {"amount": by_quintile([1, 2, 3, 4, 5, 3])},
-            {"amount": "g/day"},
+        Strategy.from_function("broken", broken).call(
+            make_parameters({"amount": by_quintile([1, 2, 3, 4, 5, 3])}, {"amount": "g/day"})
         )
