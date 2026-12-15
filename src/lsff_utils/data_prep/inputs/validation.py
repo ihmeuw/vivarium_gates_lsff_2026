@@ -159,13 +159,16 @@ def _check_fields(
     count = problems.count
     for field, value in mapping.items():
         field_line = reader.get_key_line(mapping, field, line)
+        # Each field must be one that the owner can have
         if field not in field_types:
             problems.add(display_path, field_line, f"unknown field '{field}' in {owner}")
             continue
+        # Each field must have the type that the table gives for it
         field_type = field_types[field]
         if not field_type.matches(value):
             message = f"'{field}' of {owner} must be {field_type.description}"
             problems.add(display_path, field_line, message)
+    # Each required field must be present
     for field in required:
         if field not in mapping:
             problems.add(display_path, line, f"{owner} is missing '{field}'")
@@ -186,6 +189,7 @@ def check_source(
     """
     count = problems.count
     owner = f"source '{name}'"
+    # The fields of a source must be known and of the right type, with a citation
     _check_fields(
         display_path=display_path,
         mapping=body,
@@ -195,15 +199,19 @@ def check_source(
         required=("citation",),
         problems=problems,
     )
+    # A source must give its data in exactly one way
     kinds = [kind for kind in _SOURCE_KINDS if kind in body]
     if len(kinds) != 1:
         message = f"{owner} needs exactly one of {', '.join(_SOURCE_KINDS)}"
         problems.add(display_path, line, message)
+    # Only `value`, `values` and `file` are supported so far
     elif kinds[0] in _UNSUPPORTED_KINDS:
         message = f"'{kinds[0]}' sources are not supported yet"
         problems.add(display_path, line, message)
+    # A number or a file must have a unit
     elif kinds[0] in _VALUE_KINDS and "units" not in body:
         problems.add(display_path, line, f"{owner} is missing 'units'")
+    # The unit of a number or a file must be a known unit
     elif kinds[0] in _VALUE_KINDS:
         _check_unit_is_known(
             fields=body,
@@ -212,8 +220,9 @@ def check_source(
             line=line,
             problems=problems,
         )
+    # Each entry under `values` must be a valid value. For `values` of another shape,
+    # _check_fields above reported the problem
     elif kinds[0] == "values" and _is_mapping_of_mappings(body["values"]):
-        # For `values` of another shape, _check_fields above reported the problem
         _check_named_values(
             source_name=name,
             body=body,
@@ -233,7 +242,7 @@ def _check_unit_is_known(
 ) -> None:
     """Add a problem if the `units` of a source or of a named value is not a known unit.
 
-    Whether the unit fits the parameter that uses it is checked in the resolve stage.
+    Whether the unit fits the parameter that uses it is checked in _check_parameter_unit.
     """
     unit = fields.get("units")
     # For `units` that is not a string, _check_fields reported the problem
@@ -253,11 +262,13 @@ def _check_named_values(
     `body` is the source's mapping as loaded, and `line` is the line of the source's key.
     Each entry needs its own units. `values` must be a mapping whose entries are mappings.
     """
+    # The units go under each value, not on the source
     if "units" in body:
         units_line = reader.get_key_line(body, "units", line)
         message = f"'units' of source '{source_name}' goes under each of its values"
         problems.add(display_path, units_line, message)
         return
+    # A source with named values must have at least one value
     values = body["values"]
     if not values:
         values_line = reader.get_key_line(body, "values", line)
@@ -267,6 +278,7 @@ def _check_named_values(
     for value_name, entry in values.items():
         entry_line = reader.get_key_line(values, value_name, line)
         owner = f"value '{value_name}' of source '{source_name}'"
+        # The fields of a value must be known and of the right type, with units
         _check_fields(
             display_path=display_path,
             mapping=entry,
@@ -276,9 +288,12 @@ def _check_named_values(
             required=("units",),
             problems=problems,
         )
-        if sum(kind in entry for kind in _VALUE_KINDS) != 1:
+        # A value must be either a number or a file
+        kinds = [kind for kind in _VALUE_KINDS if kind in entry]
+        if len(kinds) != 1:
             message = f"{owner} needs exactly one of {', '.join(_VALUE_KINDS)}"
             problems.add(display_path, entry_line, message)
+        # The unit of a value must be a known unit
         _check_unit_is_known(
             fields=entry,
             source_name=source_name,
@@ -311,6 +326,7 @@ def check_parameters(
     its own is not checked further. The unit of the value that a reference names must fit
     the parameter.
     """
+    # The parameter names must be the ones that the strategy takes
     _check_parameter_names(
         display_path=display_path,
         need_name=need_name,
@@ -324,8 +340,10 @@ def check_parameters(
         line = reader.get_key_line(parameters, parameter, parameters_line)
         reference = ParameterReference.from_text(str(text), line)
         source_name = reference.source_name
+        # A reference to a source that has its own problems is not checked further
         if source_name in invalid_source_names:
             continue
+        # A reference must name a source of the data need
         source = sources.get(source_name)
         if source is None:
             message = (
@@ -339,6 +357,7 @@ def check_parameters(
         value_names = source.value_names
         has_named_values = bool(value_names)
         names_a_value = reference.value_name is not None
+        # A reference to a source with named values must name one of them
         if has_named_values and not names_a_value:
             example = parameter if str(parameter) in value_names else value_names[0]
             message = (
@@ -346,12 +365,15 @@ def check_parameters(
                 f"of its values, such as '{source_name}.{example}'"
             )
             problems.add(display_path, line, message)
+        # A reference to a source with one value must not name a value
         elif names_a_value and not has_named_values:
             message = f"source '{source_name}' has no named values"
             problems.add(display_path, line, message)
+        # The value that a reference names must exist in the source
         elif names_a_value and reference.value_name not in value_names:
             message = f"source '{source_name}' has no value '{reference.value_name}'"
             problems.add(display_path, line, message)
+        # The unit of the value must fit the parameter
         else:
             _check_parameter_unit(
                 display_path=display_path,
@@ -381,6 +403,7 @@ def _check_parameter_names(
     strategy takes the parameters of its function.
     """
     names = sorted(str(parameter) for parameter in parameters)
+    # The identity strategy takes the value names of the data need kind
     if strategy.name == strategies.IDENTITY:
         value_names = sorted(need_kind.value_names)
         if names != value_names:
@@ -389,6 +412,7 @@ def _check_parameter_names(
                 f"{value_names}, got {names}"
             )
             problems.add(display_path, parameters_line, message)
+    # Every other strategy takes the parameters of its function
     elif set(names) != set(strategy.parameter_names):
         message = (
             f"compute strategy '{strategy.name}' takes parameters "
@@ -417,6 +441,7 @@ def _check_parameter_unit(
     source_value = source.get_value(value_name)
     unit = source_value.unit
     what = source.name if value_name is None else value_name
+    # The identity strategy does not convert, so the unit must be the one of the kind
     if strategy.name == strategies.IDENTITY:
         target = need_kind.units.get(parameter)
         if target is not None and unit != target:
@@ -426,6 +451,7 @@ def _check_parameter_unit(
                 f"must be given in {target}"
             )
             problems.add(display_path, source_value.line, message)
+    # For every other strategy, the unit must convert to the unit the strategy expects
     else:
         target = strategy.units.get(parameter)
         if target is not None and not strategies.can_convert(unit, target):
