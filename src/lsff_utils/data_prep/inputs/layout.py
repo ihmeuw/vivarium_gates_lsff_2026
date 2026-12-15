@@ -3,10 +3,6 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from lsff_utils.data_prep.inputs.arms import Arm
 
 GLOBAL_FILE = "global.yaml"
 LOCATION_FILE = "location.yaml"
@@ -24,28 +20,22 @@ class Scope(StrEnum):
     LOCATION = "location"
     GLOBAL = "global"
 
+    @classmethod
+    def from_path(cls, display_path: str) -> Scope:
+        """Return the scope of an inputs file from its path."""
+        if display_path == GLOBAL_FILE:
+            return cls.GLOBAL
+        if display_path.endswith(f"/{LOCATION_FILE}"):
+            return cls.LOCATION
+        return cls.ARM
 
-_FILE_TEMPLATES = {
+    def describe_file(self) -> str:
+        """Return the path pattern of this scope's file, like `<location>/<vehicle>.yaml`."""
+        return FILE_TEMPLATES[self].format(location="<location>", vehicle="<vehicle>")
+
+
+FILE_TEMPLATES = {
     Scope.ARM: "{location}/{vehicle}.yaml",
     Scope.LOCATION: "{location}/" + LOCATION_FILE,
     Scope.GLOBAL: GLOBAL_FILE,
 }
-
-
-def get_file(scope: Scope, arm: Arm) -> str:
-    """Return the path of an arm's file for a scope, relative to the inputs directory."""
-    return _FILE_TEMPLATES[scope].format(location=arm.location, vehicle=arm.vehicle)
-
-
-def describe_file(scope: Scope) -> str:
-    """Return the path pattern of a scope's file, such as `<location>/<vehicle>.yaml`."""
-    return _FILE_TEMPLATES[scope].format(location="<location>", vehicle="<vehicle>")
-
-
-def get_scope(display_path: str) -> Scope:
-    """Return the scope of an inputs file from its path."""
-    if display_path == GLOBAL_FILE:
-        return Scope.GLOBAL
-    if display_path.endswith(f"/{LOCATION_FILE}"):
-        return Scope.LOCATION
-    return Scope.ARM

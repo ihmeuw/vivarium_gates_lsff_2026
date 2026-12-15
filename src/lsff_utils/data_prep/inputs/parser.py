@@ -8,9 +8,10 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep.inputs import data_need, layout, reader, validation
+from lsff_utils.data_prep.inputs import data_need, reader, validation
 from lsff_utils.data_prep.inputs.data_need import DataNeed, Source
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
+from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
@@ -18,7 +19,6 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.arms import Arm
     from lsff_utils.data_prep.inputs.data_need import DataNeedKind
-    from lsff_utils.data_prep.inputs.layout import Scope
 
 
 @dataclasses.dataclass(frozen=True)
@@ -124,7 +124,7 @@ def _build_allowed_data_needs(
     allowed_data_needs_by_path = defaultdict(dict)
     for arm in arms:
         for need_kind in kinds:
-            path = layout.get_file(need_kind.scope, arm)
+            path = arm.get_file(need_kind.scope)
             allowed_data_needs = allowed_data_needs_by_path[path]
             for name in _get_names_for_arm(need_kind, arm):
                 if name not in allowed_data_needs:
@@ -191,8 +191,8 @@ def _parse_file(
         line = reader.get_key_line(contents, raw_name, 1)
         if name not in allowed_data_needs:
             scope = scope_for_name.get(name)
-            if scope is not None and scope != layout.get_scope(display_path):
-                message = f"'{name}' belongs in {layout.describe_file(scope)}"
+            if scope is not None and scope != Scope.from_path(display_path):
+                message = f"'{name}' belongs in {scope.describe_file()}"
             else:
                 message = f"unknown data need '{name}'"
             problems.add(display_path, line, message)
