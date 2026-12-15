@@ -169,3 +169,6 @@ model_spec_int.yaml
 # The retired Data Extraction Sheet and its old build output.
 0100_data_prep/extraction/*.xlsx
 0100_data_prep/.data_prep_results_checked
+
+# TDD plans written by Claude; kept local
+docs/plans/

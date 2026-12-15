@@ -1,18 +1,24 @@
+from __future__ import annotations
+
 import itertools
-import random as random_module
-from typing import Sequence
+from typing import TYPE_CHECKING
 
 import pandas as pd
 from hypothesis import given
 from hypothesis import strategies as gen
 
+from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.strategies import (
     CONVERSIONS,
-    ComputeStrategies,
     Strategy,
+    StrategyRegistry,
     compute_strategy,
-    convert,
 )
+from tests.conftest import make_parameters
+
+if TYPE_CHECKING:
+    import random as random_module
+    from typing import Sequence
 
 DIMENSIONS = ["wealth_quintile", "sex", "scenario"]
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
@@ -62,7 +68,7 @@ def test_identity_returns_every_input_unchanged(drawn: DrawnTables) -> None:
     """identity returns every parameter's table unchanged, with any dimensions."""
     dimensions, tables = drawn
     units = {name: "ratio" for name in tables}
-    result = ComputeStrategies().strategies["identity"].call(tables, units)
+    result = StrategyRegistry().get_strategy("identity").call(make_parameters(tables, units))
 
     assert list(result.columns) == [*dimensions, "value_name", "value"]
     assert len(result) == len(next(iter(tables.values()))) * len(tables)
@@ -88,7 +94,9 @@ def consumer_mean(share: float, mean: float) -> dict[str, float]:
 
 def _consumer_mean(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Call consumer_mean."""
-    return Strategy.from_function(consumer_mean).call(tables, CONSUMER_UNITS)
+    return Strategy.from_function("consumer_mean", consumer_mean).call(
+        make_parameters(tables, CONSUMER_UNITS)
+    )
 
 
 @given(parameter_tables(["share", "mean"], values=positive_values), gen.randoms())
@@ -138,7 +146,9 @@ def test_each_entry_is_computed_from_its_own_row(drawn: DrawnTables) -> None:
 def test_convert_multiplies_by_the_factor(pair: tuple[str, str], values: list[float]) -> None:
     """Each conversion multiplies every value by its factor. The same unit is a no-op."""
     given_unit, expected_unit = pair
-    converted = convert(pd.DataFrame({"value": values}), given_unit, expected_unit, "test")
+    converted = strategies._convert(
+        pd.DataFrame({"value": values}), given_unit, expected_unit, "test"
+    )
     assert converted.value.tolist() == [value * CONVERSIONS[pair] for value in values]
-    unchanged = convert(converted, expected_unit, expected_unit, "test")
+    unchanged = strategies._convert(converted, expected_unit, expected_unit, "test")
     pd.testing.assert_frame_equal(unchanged, converted)
