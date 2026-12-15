@@ -54,7 +54,13 @@ def get_intervention_scenarios(location, vehicle, config=None):
     """
     if config is None:
         config = get_config()
-    custom = _custom_intervention_scenarios(config)
+    return _get_scenarios(_custom_intervention_scenarios(config), location, vehicle)
+
+
+def _get_scenarios(
+    custom: dict[str, dict[str, list[str]]], location: str, vehicle: str
+) -> list[str]:
+    """One pair's scenarios, from a validated `custom_intervention_scenarios` block."""
     return list(custom.get(location, {}).get(vehicle, DEFAULT_INTERVENTION_SCENARIOS))
 
 
@@ -118,7 +124,9 @@ def get_location_fortificant_vehicles():
     return df
 
 
-def get_location_fortificant_vehicle_intervention_scenarios(stage=None):
+def get_location_fortificant_vehicle_intervention_scenarios(
+    stage: str | None = None,
+) -> pd.DataFrame:
     """One row per (location, fortificant, vehicle, intervention_scenario).
 
     With `stage`, only the arms that run at that stage (see RUN_THROUGH_STAGES);
@@ -126,34 +134,54 @@ def get_location_fortificant_vehicle_intervention_scenarios(stage=None):
     (which scenarios or pathways an arm has) use every listed arm; deciding
     what to build uses a stage.
     """
+    if stage is not None:
+        _check_stage(stage)
     config = get_config()
+    custom = _custom_intervention_scenarios(config)
+    arms = _expand_all_fortificants(
+        get_location_fortificant_vehicles(), config["all_fortificants"]
+    )
+    _check_custom_pairs(arms, custom)
 
-    location_fortificant_vehicles = get_location_fortificant_vehicles()
-
-    # Expand "all" fortificants
-    location_fortificant_vehicles = pd.concat(
-        [
-            location_fortificant_vehicles[location_fortificant_vehicles.fortificant != "all"],
-            *[
-                location_fortificant_vehicles[
-                    location_fortificant_vehicles.fortificant == "all"
-                ].assign(fortificant=fortificant)
-                for fortificant in config["all_fortificants"]
-            ],
+    scenarios = arms.assign(
+        intervention_scenario=[
+            _get_scenarios(custom, location, vehicle)
+            for location, vehicle in zip(arms.location, arms.vehicle)
         ]
-    )
+    ).explode("intervention_scenario")
+    if stage is not None:
+        scenarios = scenarios[
+            scenarios.run_through.map(lambda run_through: reaches_stage(run_through, stage))
+        ]
+    return scenarios.reset_index(drop=True)
 
-    assert location_fortificant_vehicles["fortificant"].isin(config["all_fortificants"]).all()
 
-    # Catch typos: a custom entry for a pair that isn't configured would
-    # otherwise be silently ignored, and that pair would fall back to the
-    # default scenario.
-    configured_pairs = set(
-        zip(location_fortificant_vehicles.location, location_fortificant_vehicles.vehicle)
-    )
+def _expand_all_fortificants(arms: pd.DataFrame, all_fortificants: list[str]) -> pd.DataFrame:
+    """`arms` with each `all` row replaced by one row per fortificant."""
+    unknown = sorted(set(arms.fortificant) - set(all_fortificants) - {"all"})
+    if unknown:
+        raise ValueError(
+            f"location_fortificant_vehicles.csv: unknown fortificant(s) {unknown}; "
+            f"expected one of {all_fortificants} or 'all'"
+        )
+    return arms.assign(
+        fortificant=[
+            all_fortificants if fortificant == "all" else [fortificant]
+            for fortificant in arms.fortificant
+        ]
+    ).explode("fortificant")
+
+
+def _check_custom_pairs(arms: pd.DataFrame, custom: dict[str, dict[str, list[str]]]) -> None:
+    """Refuse custom scenarios for a (location, vehicle) pair that is not in `arms`.
+
+    A typo in a custom entry would otherwise be ignored, and the pair it meant
+    would fall back to the default scenario.
+    """
+    configured_pairs = set(zip(arms.location, arms.vehicle))
     unknown_pairs = [
         (location, vehicle)
-        for location, by_vehicle in _custom_intervention_scenarios(config).items()
+        for location, by_vehicle in custom.items()
         for vehicle in by_vehicle
         if (location, vehicle) not in configured_pairs
     ]
@@ -162,32 +190,6 @@ def get_location_fortificant_vehicle_intervention_scenarios(stage=None):
             "custom_intervention_scenarios lists (location, vehicle) pairs that are not in "
             f"location_fortificant_vehicles.csv: {unknown_pairs}"
         )
-
-    location_fortificant_vehicle_intervention_scenarios = (
-        location_fortificant_vehicles.assign(
-            intervention_scenario=[
-                get_intervention_scenarios(location, vehicle, config)
-                for location, vehicle in zip(
-                    location_fortificant_vehicles.location,
-                    location_fortificant_vehicles.vehicle,
-                )
-            ]
-        )
-        .explode("intervention_scenario")
-        .reset_index(drop=True)
-    )
-
-    if stage is not None:
-        _check_stage(stage)
-        location_fortificant_vehicle_intervention_scenarios = (
-            location_fortificant_vehicle_intervention_scenarios[
-                location_fortificant_vehicle_intervention_scenarios.run_through.apply(
-                    lambda x: reaches_stage(x, stage)
-                )
-            ].reset_index(drop=True)
-        )
-
-    return location_fortificant_vehicle_intervention_scenarios
 
 
 # The one arm modelled through government rice (PDS, school and anganwadi meals). Its
