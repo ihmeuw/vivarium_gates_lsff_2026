@@ -12,8 +12,6 @@ from tests.conftest import NIGERIA_WHEAT, load, use_sample_strategies
 with use_sample_strategies():
     SAMPLE_STRATEGIES = StrategyRegistry()
 
-pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
-
 
 def _get_real_arms() -> list[Arm]:
     """The arms that the real arm list configures, including `none` arms."""

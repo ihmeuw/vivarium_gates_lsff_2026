@@ -5,8 +5,6 @@ import pytest
 
 from tests.conftest import edit, line_of, load_error
 
-pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
-
 WHEAT = "nigeria/wheat.yaml"
 NEEDS_ONE_KIND = (
     "source 'assumed_all' needs exactly one of value, values, file, gates_foundation, lit, "

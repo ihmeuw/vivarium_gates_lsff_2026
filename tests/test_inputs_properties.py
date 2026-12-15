@@ -14,8 +14,6 @@ from lsff_utils.data_prep.inputs import InputError
 from lsff_utils.data_prep.inputs.resolve import _broadcast
 from tests.conftest import SAMPLE_INPUTS, load
 
-pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
-
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
 proportions = gen.floats(min_value=0, max_value=1, allow_nan=False)
 labels = gen.text(alphabet="abcdefgh_", min_size=1, max_size=8)

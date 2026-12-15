@@ -5,8 +5,6 @@ from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
 from tests.conftest import load
 
-pytestmark = pytest.mark.xfail(reason="not implemented: MIC-7903 inputs loader")
-
 QUINTILES = ["1", "2", "3", "4", "5", "total"]
 
 
