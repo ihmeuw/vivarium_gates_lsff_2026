@@ -302,10 +302,10 @@ def _parse_sources(
             display_path=display_path,
             problems=problems,
         )
-        if source is None:
-            invalid_source_names.add(source_name)
-        else:
+        if source is not None:
             sources[source_name] = source
+        else:
+            invalid_source_names.add(source_name)
     return sources, invalid_source_names
 
 
