@@ -240,14 +240,57 @@ def _parse_need(
     )
     if not fields_are_valid:
         return None
-    strategy_name = body["compute_strategy"]
-    if not registry.has_strategy(strategy_name):
-        strategy_line = reader.get_key_line(body, "compute_strategy", line)
-        message = f"unknown compute strategy '{strategy_name}'"
-        problems.add(display_path, strategy_line, message)
+    strategy_is_valid = validation.check_strategy(
+        display_path=display_path,
+        body=body,
+        line=line,
+        registry=registry,
+        problems=problems,
+    )
+    if not strategy_is_valid:
         return None
     count = problems.count
-    raw_sources = body["sources"]
+    sources, invalid_source_names = _parse_sources(
+        raw_sources=body["sources"],
+        line=line,
+        display_path=display_path,
+        problems=problems,
+    )
+    validation.check_parameters(
+        display_path=display_path,
+        need_name=name,
+        need_kind=need_kind,
+        parameters=body["parameters"],
+        parameters_line=reader.get_key_line(body, "parameters", line),
+        sources=sources,
+        invalid_source_names=invalid_source_names,
+        strategy=registry.get_strategy(body["compute_strategy"]),
+        problems=problems,
+    )
+    if problems.count != count:
+        return None
+    return DataNeed.from_fields(
+        name=name,
+        kind=need_kind,
+        fields=body,
+        sources=sources,
+        path=display_path,
+        line=line,
+    )
+
+
+def _parse_sources(
+    raw_sources: Mapping[Any, Any],
+    line: int,
+    display_path: str,
+    problems: ProblemCollector,
+) -> tuple[dict[str, Source], set[str]]:
+    """Check each source of a data need and build its Source.
+
+    `raw_sources` is the data need's `sources` field as loaded, and `line` is the line of
+    the data need's key. Return the sources that have no problems, by name, and the names
+    of the sources that have problems.
+    """
     sources = {}
     invalid_source_names = set()
     for key, source_body in raw_sources.items():
@@ -263,27 +306,7 @@ def _parse_need(
             invalid_source_names.add(source_name)
         else:
             sources[source_name] = source
-    validation.check_parameters(
-        display_path=display_path,
-        need_name=name,
-        need_kind=need_kind,
-        parameters=body["parameters"],
-        parameters_line=reader.get_key_line(body, "parameters", line),
-        sources=sources,
-        invalid_source_names=invalid_source_names,
-        strategy=registry.get_strategy(strategy_name),
-        problems=problems,
-    )
-    if problems.count != count:
-        return None
-    return DataNeed.from_fields(
-        name=name,
-        kind=need_kind,
-        fields=body,
-        sources=sources,
-        path=display_path,
-        line=line,
-    )
+    return sources, invalid_source_names
 
 
 def _parse_source(

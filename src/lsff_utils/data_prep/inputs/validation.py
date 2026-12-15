@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.data_need import DataNeedKind, Source
     from lsff_utils.data_prep.inputs.errors import ProblemCollector
-    from lsff_utils.data_prep.strategies import Strategy
+    from lsff_utils.data_prep.strategies import Strategy, StrategyRegistry
 
 _SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
 _VALUE_KINDS = ("value", "file")
@@ -173,6 +173,26 @@ def _check_fields(
         if field not in mapping:
             problems.add(display_path, line, f"{owner} is missing '{field}'")
     return problems.count == count
+
+
+def check_strategy(
+    display_path: str,
+    body: Mapping[Any, Any],
+    line: int,
+    registry: StrategyRegistry,
+    problems: ProblemCollector,
+) -> bool:
+    """Add a problem if a data need names a compute strategy that does not exist.
+
+    `body` is the data need's mapping as loaded, and `line` is the line of the data need's
+    key. Return whether the strategy exists.
+    """
+    strategy_name = body["compute_strategy"]
+    if registry.has_strategy(strategy_name):
+        return True
+    strategy_line = reader.get_key_line(body, "compute_strategy", line)
+    problems.add(display_path, strategy_line, f"unknown compute strategy '{strategy_name}'")
+    return False
 
 
 def check_source(
