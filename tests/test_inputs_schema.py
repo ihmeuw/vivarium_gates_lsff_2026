@@ -7,12 +7,13 @@ wheat arm and the sample strategies, unless a test says that it uses the real on
 import datetime
 import functools
 import json
+import pathlib
 
 import pytest
 import yaml
 from jsonschema import Draft7Validator
 
-from lsff_utils import paths
+from lsff_utils import config_utils
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import Arm, schema, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
@@ -40,6 +41,21 @@ SCHEMA_FILES = {
     Scope.GLOBAL: "global.schema.json",
 }
 WRITE_COMMAND = "make schemas"
+
+# The committed files come from the location of this file. `paths.REPO_ROOT` and
+# `config_utils.CONFIG_DIR` come from the location of the installed package, which is
+# outside the repository when the package is not installed in editable mode, as in CI.
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+REAL_CONFIG_DIR = REPO_ROOT / "0050_config"
+COMMITTED_SCHEMA_DIR = REPO_ROOT / "0100_data_prep" / "schema"
+COMMITTED_INPUTS_DIR = REPO_ROOT / "0100_data_prep" / "inputs"
+
+
+@pytest.fixture
+def real_config(monkeypatch):
+    """Point the arm list at the config directory of this checkout, so `write_schemas`
+    reads the real arms when the package is not installed in editable mode."""
+    monkeypatch.setattr(config_utils, "CONFIG_DIR", REAL_CONFIG_DIR)
 
 
 @functools.cache
@@ -602,7 +618,7 @@ def test_schema_file_name_of_each_scope(scope):
 # The committed schemas and inputs files
 
 
-def test_write_schemas_writes_one_file_for_each_scope(tmp_path):
+def test_write_schemas_writes_one_file_for_each_scope(tmp_path, real_config):
     """write_schemas creates the directory, writes the three files and returns their
     paths. Each file is JSON that ends with a newline."""
     schema_dir = tmp_path / "schema"
@@ -619,7 +635,7 @@ def test_write_schemas_writes_one_file_for_each_scope(tmp_path):
         assert isinstance(json.loads(text), dict), path.name
 
 
-def test_write_schemas_gives_the_same_text_each_time(tmp_path):
+def test_write_schemas_gives_the_same_text_each_time(tmp_path, real_config):
     """Writing the schemas to two directories gives files with identical text."""
     first = schema.write_schemas(tmp_path / "first")
     second = schema.write_schemas(tmp_path / "second")
@@ -629,7 +645,7 @@ def test_write_schemas_gives_the_same_text_each_time(tmp_path):
         assert first_path.read_text() == second_path.read_text(), first_path.name
 
 
-def test_written_schemas_use_the_real_kinds_arms_and_strategies(tmp_path):
+def test_written_schemas_use_the_real_kinds_arms_and_strategies(tmp_path, real_config):
     """The written arm schema allows a data need of the real kinds for a real fortificant,
     and its compute strategies are the names of the real registry."""
     schema.write_schemas(tmp_path)
@@ -654,13 +670,13 @@ def test_written_schemas_use_the_real_kinds_arms_and_strategies(tmp_path):
     assert _get_errors(arm_schema, {"fortifiability": need})
 
 
-def test_committed_schemas_are_current(tmp_path):
-    """The text of each committed schema in SCHEMA_DIR equals what write_schemas writes.
+def test_committed_schemas_are_current(tmp_path, real_config):
+    """The text of each committed schema equals what write_schemas writes.
     The failure message gives the command that writes the schemas again."""
     written = schema.write_schemas(tmp_path)
     assert len(written) == len(Scope)
     for path in written:
-        committed = schema.SCHEMA_DIR / path.name
+        committed = COMMITTED_SCHEMA_DIR / path.name
         assert (
             committed.is_file()
         ), f"{committed} does not exist. Write the schemas with: {WRITE_COMMAND}"
@@ -672,20 +688,19 @@ def test_committed_schemas_are_current(tmp_path):
 def test_committed_inputs_files_name_and_pass_their_schema():
     """Each YAML file under 0100_data_prep/inputs/ starts with the schema line of its
     scope, and is valid against the committed schema of that scope."""
-    inputs_dir = paths.REPO_ROOT / "0100_data_prep" / "inputs"
-    files = sorted(inputs_dir.rglob("*.yaml"))
-    assert files, f"no YAML files under {inputs_dir}"
+    files = sorted(COMMITTED_INPUTS_DIR.rglob("*.yaml"))
+    assert files, f"no YAML files under {COMMITTED_INPUTS_DIR}"
     for path in files:
-        display_path = path.relative_to(inputs_dir).as_posix()
+        display_path = path.relative_to(COMMITTED_INPUTS_DIR).as_posix()
         scope = Scope.from_path(display_path)
         first_lines = path.read_text().splitlines()[:1]
         assert first_lines == [schema.get_schema_line(scope)], display_path
-        schema_file = schema.SCHEMA_DIR / schema.get_schema_file(scope)
+        schema_file = COMMITTED_SCHEMA_DIR / schema.get_schema_file(scope)
         json_schema = json.loads(schema_file.read_text())
         assert _get_errors(json_schema, _read_yaml(path)) == [], display_path
 
 
-def test_main_writes_to_schema_dir(tmp_path, monkeypatch, capsys):
+def test_main_writes_to_schema_dir(tmp_path, monkeypatch, capsys, real_config):
     """main writes the three files to SCHEMA_DIR, here set to a temporary directory, and
     prints the path of each."""
     schema_dir = tmp_path / "schema"
