@@ -12,6 +12,7 @@ import pathlib
 import pytest
 import yaml
 from jsonschema import Draft7Validator
+from loguru import logger
 
 from lsff_utils import config_utils
 from lsff_utils.data_prep import strategies
@@ -700,16 +701,21 @@ def test_committed_inputs_files_name_and_pass_their_schema():
         assert _get_errors(json_schema, _read_yaml(path)) == [], display_path
 
 
-def test_main_writes_to_schema_dir(tmp_path, monkeypatch, capsys, real_config):
+def test_main_writes_to_schema_dir(tmp_path, monkeypatch, real_config):
     """main writes the three files to SCHEMA_DIR, here set to a temporary directory, and
-    prints the path of each."""
+    logs the path of each."""
     schema_dir = tmp_path / "schema"
     monkeypatch.setattr(schema, "SCHEMA_DIR", schema_dir)
+    messages = []
+    sink = logger.add(messages.append, format="{message}", level="INFO")
 
-    schema.main()
+    try:
+        schema.main()
+    finally:
+        logger.remove(sink)
 
     expected = [schema_dir / SCHEMA_FILES[scope] for scope in Scope]
-    assert capsys.readouterr().out.splitlines() == [str(path) for path in expected]
+    assert [message.strip() for message in messages] == [f"Wrote {path}" for path in expected]
     assert sorted(schema_dir.iterdir()) == sorted(expected)
     for path in expected:
         assert isinstance(json.loads(path.read_text()), dict), path.name

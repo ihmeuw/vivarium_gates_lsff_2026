@@ -27,6 +27,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from loguru import logger
+
 from lsff_utils import paths
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import data_need, fields, layout, loader, parser
@@ -322,9 +324,9 @@ def write_schemas(schema_dir: Path) -> list[Path]:
 
 
 def main() -> None:
-    """Write the schemas to `SCHEMA_DIR` and print the path of each file written."""
+    """Write the schemas to `SCHEMA_DIR` and log the path of each file written."""
     for schema_path in write_schemas(SCHEMA_DIR):
-        print(schema_path)
+        logger.info(f"Wrote {schema_path}")
 
 
 if __name__ == "__main__":
