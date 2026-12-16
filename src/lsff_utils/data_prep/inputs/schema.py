@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 
 from lsff_utils import paths
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import data_need, layout, loader, parser, validation
+from lsff_utils.data_prep.inputs import data_need, fields, layout, loader, parser
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.arms import Arm
     from lsff_utils.data_prep.inputs.data_need import DataNeedKind
-    from lsff_utils.data_prep.inputs.validation import FieldType
+    from lsff_utils.data_prep.inputs.fields import FieldType
 
 _SCHEMA_DIR_NAME = "schema"
 
@@ -108,15 +108,15 @@ def build_schemas(
       `{fortificant}` and `{vehicle}` filled in from each arm, as
       `parser.get_names_for_arm` does. Each name has a description that gives the value
       names and units of its kind.
-    - A data need has exactly the fields of `validation.NEED_TYPES`, all required, with
+    - A data need has exactly the fields of `fields.NEED_TYPES`, all required, with
       their types. `compute_strategy` is one of `strategy_names`. `parameters` maps each
       parameter name to a string. `sources` maps each source name to a source.
-    - A source has the fields of `validation.SOURCE_TYPES`, with their types, and requires
+    - A source has the fields of `fields.SOURCE_TYPES`, with their types, and requires
       `citation`. It gives exactly one of `value`, `values` and `file`. The kinds in
-      `validation.UNSUPPORTED_KINDS` are not allowed. A source with `value` or `file`
+      `fields.UNSUPPORTED_KINDS` are not allowed. A source with `value` or `file`
       requires `units`, which is one of `strategies.KNOWN_UNITS`. A source with `values`
       has no `units` of its own, and `values` holds at least one named value.
-    - A named value has exactly the fields of `validation.NAMED_VALUE_TYPES`, with their
+    - A named value has exactly the fields of `fields.NAMED_VALUE_TYPES`, with their
       types. It requires `units`, which is one of `strategies.KNOWN_UNITS`, and gives
       exactly one of `value` and `file`.
 
@@ -185,27 +185,27 @@ def _get_reference(definition: str) -> str:
 
 def _build_need_schema(strategy_names: Sequence[str]) -> dict[str, Any]:
     """Return the schema of one data need: all fields required, and no other allowed."""
-    properties = _build_properties(validation.NEED_TYPES, _NEED_DESCRIPTIONS)
+    properties = _build_properties(fields.NEED_TYPES, _NEED_DESCRIPTIONS)
     properties["compute_strategy"]["enum"] = sorted(strategy_names)
     properties["sources"]["additionalProperties"] = {"$ref": _get_reference(_SOURCE)}
     return {
         "type": "object",
         "additionalProperties": False,
         "properties": properties,
-        "required": list(validation.NEED_TYPES),
+        "required": list(fields.NEED_TYPES),
     }
 
 
 def _build_source_schema() -> dict[str, Any]:
-    """Return the schema of one source, with the rules of `validation.check_source`."""
+    """Return the schema of one source, with the rules of `fields.check_source`."""
     supported_kinds = [
-        kind for kind in validation.SOURCE_KINDS if kind not in validation.UNSUPPORTED_KINDS
+        kind for kind in fields.SOURCE_KINDS if kind not in fields.UNSUPPORTED_KINDS
     ]
     # Leaving out the unsupported kinds makes them unknown fields, which are not allowed
     field_types = {
         field: field_type
-        for field, field_type in validation.SOURCE_TYPES.items()
-        if field not in validation.UNSUPPORTED_KINDS
+        for field, field_type in fields.SOURCE_TYPES.items()
+        if field not in fields.UNSUPPORTED_KINDS
     }
     properties = _build_properties(field_types, _SOURCE_DESCRIPTIONS)
     properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
@@ -220,7 +220,7 @@ def _build_source_schema() -> dict[str, Any]:
         forbidden = [other for other in supported_kinds if other != kind]
         # A number or a file must have a unit. The units of named values go under each
         # value, not on the source.
-        if kind in validation.VALUE_KINDS:
+        if kind in fields.VALUE_KINDS:
             required.append("units")
         else:
             forbidden.append("units")
@@ -241,7 +241,7 @@ def _build_source_schema() -> dict[str, Any]:
 
 def _build_named_value_schema() -> dict[str, Any]:
     """Return the schema of one entry under `values`, with the rules of the loader."""
-    properties = _build_properties(validation.NAMED_VALUE_TYPES, _NAMED_VALUE_DESCRIPTIONS)
+    properties = _build_properties(fields.NAMED_VALUE_TYPES, _NAMED_VALUE_DESCRIPTIONS)
     properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
     return {
         "type": "object",
@@ -249,7 +249,7 @@ def _build_named_value_schema() -> dict[str, Any]:
         "properties": properties,
         "required": ["units"],
         # `oneOf` of the two kinds means exactly one: both kinds together match twice
-        "oneOf": [{"required": [kind]} for kind in validation.VALUE_KINDS],
+        "oneOf": [{"required": [kind]} for kind in fields.VALUE_KINDS],
     }
 
 
