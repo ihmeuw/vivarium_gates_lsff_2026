@@ -13,10 +13,9 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, TypeAlias
+    from typing import Any, Callable
 
-JsonSchema: TypeAlias = "dict[str, Any]"
-"""A JSON Schema, or a part of one."""
+    from lsff_utils.data_prep.inputs.schema import JsonSchema
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
 VALUE_KINDS = ("value", "file")

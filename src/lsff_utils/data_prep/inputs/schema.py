@@ -37,11 +37,14 @@ from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Sequence
+    from typing import Any, Sequence, TypeAlias
 
     from lsff_utils.data_prep.inputs.arms import Arm
     from lsff_utils.data_prep.inputs.data_need import DataNeedKind
-    from lsff_utils.data_prep.inputs.fields import FieldType, JsonSchema
+    from lsff_utils.data_prep.inputs.fields import FieldType
+
+JsonSchema: TypeAlias = "dict[str, Any]"
+"""A JSON Schema, or a part of one."""
 
 _SCHEMA_DIR_NAME = "schema"
 
