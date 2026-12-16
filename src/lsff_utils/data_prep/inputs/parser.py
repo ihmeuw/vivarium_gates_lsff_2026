@@ -126,7 +126,7 @@ def _build_allowed_data_needs(
         for need_kind in kinds:
             path = arm.get_file(need_kind.scope)
             allowed_data_needs = allowed_data_needs_by_path[path]
-            for name in _get_names_for_arm(need_kind, arm):
+            for name in get_names_for_arm(need_kind, arm):
                 if name not in allowed_data_needs:
                     allowed_data_needs[name] = _AllowedDataNeed(name, need_kind)
                 if need_kind.required(arm):
@@ -134,7 +134,7 @@ def _build_allowed_data_needs(
     return allowed_data_needs_by_path
 
 
-def _get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
+def get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[str]:
     """The concrete data need names a kind gives for one arm."""
     fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
     vehicles = (arm.vehicle,) if "{vehicle}" in need_kind.name else ("",)

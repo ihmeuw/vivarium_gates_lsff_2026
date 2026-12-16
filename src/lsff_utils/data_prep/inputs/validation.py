@@ -25,9 +25,9 @@ if TYPE_CHECKING:
     from lsff_utils.data_prep.inputs.errors import ProblemCollector
     from lsff_utils.data_prep.strategies import Strategy, StrategyRegistry
 
-_SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
-_VALUE_KINDS = ("value", "file")
-_UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
+SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
+VALUE_KINDS = ("value", "file")
+UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
 
 
 def _is_number(value: Any) -> bool:
@@ -75,45 +75,64 @@ def _is_mapping_of_mappings(value: Any) -> bool:
 
 
 @dataclasses.dataclass(frozen=True)
-class _FieldType:
+class FieldType:
     """The type that a field must have."""
 
     matches: Callable[[Any], bool]
     """Whether a value has this type."""
     description: str
     """The type in words, for the problem message, such as `a string`."""
+    json_schema: dict[str, Any]
+    """The type as a JSON Schema, for the schemas that editors read. An editor reads a
+    date as a string. For a mapping of mappings, this gives the type of the outer mapping
+    only: the schema module adds the rules of its entries."""
 
 
-_ANY = _FieldType(_is_any_value, "any value")
-_STRING = _FieldType(_is_string, "a string")
-_DATE_OR_STRING = _FieldType(_is_date_or_string, "a date or a string")
-_NUMBER_OR_STRING = _FieldType(_is_number_or_string, "a number or a string")
-_VALUE = _FieldType(_is_finite_number, "a finite number; give a table in a CSV with 'file'")
+_STRING_SCHEMA = {"type": "string"}
+_MAPPING_SCHEMA = {"type": "object"}
 
-_NEED_TYPES: dict[str, _FieldType] = {
+_ANY = FieldType(_is_any_value, "any value", {})
+_STRING = FieldType(_is_string, "a string", _STRING_SCHEMA)
+_DATE_OR_STRING = FieldType(_is_date_or_string, "a date or a string", _STRING_SCHEMA)
+_NUMBER_OR_STRING = FieldType(
+    _is_number_or_string, "a number or a string", {"type": ["number", "string"]}
+)
+_VALUE = FieldType(
+    _is_finite_number,
+    "a finite number; give a table in a CSV with 'file'",
+    {"type": "number"},
+)
+
+NEED_TYPES: dict[str, FieldType] = {
     "reason": _STRING,
     "decider": _STRING,
     "date_of_decision": _DATE_OR_STRING,
     "compute_strategy": _STRING,
-    "parameters": _FieldType(
-        _is_string_mapping, "a mapping of parameter name to source name"
+    "parameters": FieldType(
+        _is_string_mapping,
+        "a mapping of parameter name to source name",
+        {"type": "object", "additionalProperties": _STRING_SCHEMA},
     ),
-    "sources": _FieldType(_is_mapping_of_mappings, "a mapping of source name to mapping"),
+    "sources": FieldType(
+        _is_mapping_of_mappings, "a mapping of source name to mapping", _MAPPING_SCHEMA
+    ),
 }
 
-_SOURCE_TYPES: dict[str, _FieldType] = {
+SOURCE_TYPES: dict[str, FieldType] = {
     "citation": _STRING,
     "year": _NUMBER_OR_STRING,
     "units": _STRING,
-    **{kind: _ANY for kind in _SOURCE_KINDS},
+    **{kind: _ANY for kind in SOURCE_KINDS},
     "value": _VALUE,
-    "values": _FieldType(
-        _is_mapping_of_mappings, "a mapping of value name to its value and units"
+    "values": FieldType(
+        _is_mapping_of_mappings,
+        "a mapping of value name to its value and units",
+        _MAPPING_SCHEMA,
     ),
     "file": _STRING,
 }
 
-_NAMED_VALUE_TYPES: dict[str, _FieldType] = {
+NAMED_VALUE_TYPES: dict[str, FieldType] = {
     "value": _VALUE,
     "file": _STRING,
     "units": _STRING,
@@ -137,8 +156,8 @@ def check_need_fields(
         mapping=body,
         line=line,
         owner=f"data need '{name}'",
-        field_types=_NEED_TYPES,
-        required=tuple(_NEED_TYPES),
+        field_types=NEED_TYPES,
+        required=tuple(NEED_TYPES),
         problems=problems,
     )
 
@@ -148,7 +167,7 @@ def _check_fields(
     mapping: Mapping[Any, Any],
     line: int,
     owner: str,
-    field_types: dict[str, _FieldType],
+    field_types: dict[str, FieldType],
     required: tuple[str, ...],
     problems: ProblemCollector,
 ) -> bool:
@@ -215,24 +234,24 @@ def check_source(
         mapping=body,
         line=line,
         owner=owner,
-        field_types=_SOURCE_TYPES,
+        field_types=SOURCE_TYPES,
         required=("citation",),
         problems=problems,
     )
     # A source must give its data in exactly one way
-    kinds = [kind for kind in _SOURCE_KINDS if kind in body]
+    kinds = [kind for kind in SOURCE_KINDS if kind in body]
     if len(kinds) != 1:
-        message = f"{owner} needs exactly one of {', '.join(_SOURCE_KINDS)}"
+        message = f"{owner} needs exactly one of {', '.join(SOURCE_KINDS)}"
         problems.add(display_path, line, message)
     # Only `value`, `values` and `file` are supported so far
-    elif kinds[0] in _UNSUPPORTED_KINDS:
+    elif kinds[0] in UNSUPPORTED_KINDS:
         message = f"'{kinds[0]}' sources are not supported yet"
         problems.add(display_path, line, message)
     # A number or a file must have a unit
-    elif kinds[0] in _VALUE_KINDS and "units" not in body:
+    elif kinds[0] in VALUE_KINDS and "units" not in body:
         problems.add(display_path, line, f"{owner} is missing 'units'")
     # The unit of a number or a file must be a known unit
-    elif kinds[0] in _VALUE_KINDS:
+    elif kinds[0] in VALUE_KINDS:
         _check_unit_is_known(
             fields=body,
             source_name=name,
@@ -304,14 +323,14 @@ def _check_named_values(
             mapping=entry,
             line=entry_line,
             owner=owner,
-            field_types=_NAMED_VALUE_TYPES,
+            field_types=NAMED_VALUE_TYPES,
             required=("units",),
             problems=problems,
         )
         # A value must be either a number or a file
-        kinds = [kind for kind in _VALUE_KINDS if kind in entry]
+        kinds = [kind for kind in VALUE_KINDS if kind in entry]
         if len(kinds) != 1:
-            message = f"{owner} needs exactly one of {', '.join(_VALUE_KINDS)}"
+            message = f"{owner} needs exactly one of {', '.join(VALUE_KINDS)}"
             problems.add(display_path, entry_line, message)
         # The unit of a value must be a known unit
         _check_unit_is_known(

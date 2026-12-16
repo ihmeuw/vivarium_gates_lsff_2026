@@ -24,7 +24,7 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
     Each stage checks everything it covers, and raises one InputError with all of its
     problems before the next stage starts.
     """
-    active_arms = [arm for arm in _get_configured_arms() if arm.is_active()]
+    active_arms = [arm for arm in get_configured_arms() if arm.is_active()]
 
     contents_by_path = reader.read_files(inputs_dir, active_arms)
     needs_by_path = parser.parse_files(contents_by_path, active_arms)
@@ -32,7 +32,7 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
     return _build_arm_inputs(active_arms, needs_by_path)
 
 
-def _get_configured_arms() -> list[Arm]:
+def get_configured_arms() -> list[Arm]:
     """One Arm per location and vehicle in the arm list, including `none` arms."""
     return arms.build_arms(
         config_utils.get_location_fortificant_vehicle_intervention_scenarios()
