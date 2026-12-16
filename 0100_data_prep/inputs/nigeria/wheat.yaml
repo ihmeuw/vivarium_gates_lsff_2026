@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/arm.schema.json
+# Sample values that show the form of an arm file. They are not agreed model inputs.
+fortifiability:
+  reason: All wheat flour in Nigeria is industrially milled
+  decider: research team
+  date_of_decision: 2026-10-01
+  compute_strategy: identity
+  parameters:
+    value: assumed_all
+  sources:
+    assumed_all:
+      citation: Research team assumption
+      value: 1.0
+      units: proportion
+
+iron_baseline_concentration:
+  reason: National survey measurement of flour iron
+  decider: research team
+  date_of_decision: 2026-10-01
+  compute_strategy: identity
+  parameters:
+    value: nfcms_2021
+  sources:
+    nfcms_2021:
+      citation: NFCMS 2021, Table 177
+      value: 40
+      units: mcg/g
+
+folate_baseline_concentration:
+  reason: National standard for folic acid in flour
+  decider: research team
+  date_of_decision: 2026-10-01
+  compute_strategy: identity
+  parameters:
+    value: national_standard
+  sources:
+    national_standard:
+      citation: Nigeria flour fortification standard
+      value: 2.6
+      units: mcg/g

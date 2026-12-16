@@ -6354,6 +6354,7 @@ data = [
 dev = [
     { name = "hypothesis" },
     { name = "jobmon-installer-ihme" },
+    { name = "jsonschema" },
     { name = "jupyterlab" },
     { name = "myst-parser" },
     { name = "openpyxl" },
@@ -6403,6 +6404,7 @@ simulation = [
 ]
 test = [
     { name = "hypothesis" },
+    { name = "jsonschema" },
     { name = "pytest-vivarium" },
     { name = "vivarium-dependencies", extra = ["pytest"] },
 ]
@@ -6428,6 +6430,7 @@ requires-dist = [
     { name = "hypothesis", marker = "extra == 'test'" },
     { name = "jinja2" },
     { name = "jobmon-installer-ihme", marker = "extra == 'cluster'", specifier = ">=10.12.2" },
+    { name = "jsonschema", marker = "extra == 'test'" },
     { name = "jupyterlab", marker = "extra == 'validation'" },
     { name = "myst-parser", marker = "extra == 'docs'" },
     { name = "openpyxl", marker = "extra == 'notebooks'" },

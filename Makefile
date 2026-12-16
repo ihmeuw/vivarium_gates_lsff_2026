@@ -163,3 +163,7 @@ upgrade-versions: # Upgrade locked versions (all, or package=<name>)
 	$(call validate_make_args,upgrade-versions,package)
 	$(call require_uv)
 	uv lock $(if $(package),--upgrade-package $(package),--upgrade)
+
+schemas: # Write the JSON Schemas for the YAML inputs again
+	$(call validate_make_args,schemas,)
+	python -m lsff_utils.data_prep.inputs.schema

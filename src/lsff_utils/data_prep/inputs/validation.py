@@ -7,117 +7,20 @@ of values and files are in the resolve stage.
 
 from __future__ import annotations
 
-import dataclasses
-import datetime
-import math
-from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import reader
+from lsff_utils.data_prep.inputs import fields, reader
 from lsff_utils.data_prep.inputs.data_need import ParameterReference
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
-    from typing import Any, Callable
+    from collections.abc import Collection, Mapping
+    from typing import Any
 
     from lsff_utils.data_prep.inputs.data_need import DataNeedKind, Source
     from lsff_utils.data_prep.inputs.errors import ProblemCollector
+    from lsff_utils.data_prep.inputs.fields import FieldType
     from lsff_utils.data_prep.strategies import Strategy, StrategyRegistry
-
-_SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
-_VALUE_KINDS = ("value", "file")
-_UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
-
-
-def _is_number(value: Any) -> bool:
-    """Whether a value is an int or a float, and not a bool."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
-def _is_finite_number(value: Any) -> bool:
-    """Whether a value is a number, and not infinity or NaN."""
-    return _is_number(value) and math.isfinite(value)
-
-
-def _is_any_value(value: Any) -> bool:
-    """Every value is accepted."""
-    return True
-
-
-def _is_string(value: Any) -> bool:
-    """Whether a value is a string."""
-    return isinstance(value, str)
-
-
-def _is_date_or_string(value: Any) -> bool:
-    """Whether a value is a date or a string."""
-    return isinstance(value, (str, datetime.date))
-
-
-def _is_number_or_string(value: Any) -> bool:
-    """Whether a value is a number or a string."""
-    return isinstance(value, str) or _is_number(value)
-
-
-def _is_string_mapping(value: Any) -> bool:
-    """Whether a value is a mapping whose values are all strings."""
-    return isinstance(value, Mapping) and all(
-        isinstance(entry, str) for entry in value.values()
-    )
-
-
-def _is_mapping_of_mappings(value: Any) -> bool:
-    """Whether a value is a mapping whose values are all mappings."""
-    return isinstance(value, Mapping) and all(
-        isinstance(entry, Mapping) for entry in value.values()
-    )
-
-
-@dataclasses.dataclass(frozen=True)
-class _FieldType:
-    """The type that a field must have."""
-
-    matches: Callable[[Any], bool]
-    """Whether a value has this type."""
-    description: str
-    """The type in words, for the problem message, such as `a string`."""
-
-
-_ANY = _FieldType(_is_any_value, "any value")
-_STRING = _FieldType(_is_string, "a string")
-_DATE_OR_STRING = _FieldType(_is_date_or_string, "a date or a string")
-_NUMBER_OR_STRING = _FieldType(_is_number_or_string, "a number or a string")
-_VALUE = _FieldType(_is_finite_number, "a finite number; give a table in a CSV with 'file'")
-
-_NEED_TYPES: dict[str, _FieldType] = {
-    "reason": _STRING,
-    "decider": _STRING,
-    "date_of_decision": _DATE_OR_STRING,
-    "compute_strategy": _STRING,
-    "parameters": _FieldType(
-        _is_string_mapping, "a mapping of parameter name to source name"
-    ),
-    "sources": _FieldType(_is_mapping_of_mappings, "a mapping of source name to mapping"),
-}
-
-_SOURCE_TYPES: dict[str, _FieldType] = {
-    "citation": _STRING,
-    "year": _NUMBER_OR_STRING,
-    "units": _STRING,
-    **{kind: _ANY for kind in _SOURCE_KINDS},
-    "value": _VALUE,
-    "values": _FieldType(
-        _is_mapping_of_mappings, "a mapping of value name to its value and units"
-    ),
-    "file": _STRING,
-}
-
-_NAMED_VALUE_TYPES: dict[str, _FieldType] = {
-    "value": _VALUE,
-    "file": _STRING,
-    "units": _STRING,
-}
 
 
 def check_need_fields(
@@ -137,8 +40,8 @@ def check_need_fields(
         mapping=body,
         line=line,
         owner=f"data need '{name}'",
-        field_types=_NEED_TYPES,
-        required=tuple(_NEED_TYPES),
+        field_types=fields.NEED_TYPES,
+        required=tuple(fields.NEED_TYPES),
         problems=problems,
     )
 
@@ -148,7 +51,7 @@ def _check_fields(
     mapping: Mapping[Any, Any],
     line: int,
     owner: str,
-    field_types: dict[str, _FieldType],
+    field_types: dict[str, FieldType],
     required: tuple[str, ...],
     problems: ProblemCollector,
 ) -> bool:
@@ -215,34 +118,33 @@ def check_source(
         mapping=body,
         line=line,
         owner=owner,
-        field_types=_SOURCE_TYPES,
+        field_types=fields.SOURCE_TYPES,
         required=("citation",),
         problems=problems,
     )
     # A source must give its data in exactly one way
-    kinds = [kind for kind in _SOURCE_KINDS if kind in body]
+    kinds = [kind for kind in fields.SOURCE_KINDS if kind in body]
     if len(kinds) != 1:
-        message = f"{owner} needs exactly one of {', '.join(_SOURCE_KINDS)}"
+        message = f"{owner} needs exactly one of {', '.join(fields.SOURCE_KINDS)}"
         problems.add(display_path, line, message)
     # Only `value`, `values` and `file` are supported so far
-    elif kinds[0] in _UNSUPPORTED_KINDS:
+    elif kinds[0] in fields.UNSUPPORTED_KINDS:
         message = f"'{kinds[0]}' sources are not supported yet"
         problems.add(display_path, line, message)
     # A number or a file must have a unit
-    elif kinds[0] in _VALUE_KINDS and "units" not in body:
+    elif kinds[0] in fields.VALUE_KINDS and "units" not in body:
         problems.add(display_path, line, f"{owner} is missing 'units'")
     # The unit of a number or a file must be a known unit
-    elif kinds[0] in _VALUE_KINDS:
+    elif kinds[0] in fields.VALUE_KINDS:
         _check_unit_is_known(
-            fields=body,
+            body=body,
             source_name=name,
             display_path=display_path,
             line=line,
             problems=problems,
         )
-    # Each entry under `values` must be a valid value. For `values` of another shape,
-    # _check_fields above reported the problem
-    elif kinds[0] == "values" and _is_mapping_of_mappings(body["values"]):
+    # Each entry under `values` must be a valid value
+    elif kinds[0] == "values":
         _check_named_values(
             source_name=name,
             body=body,
@@ -254,7 +156,7 @@ def check_source(
 
 
 def _check_unit_is_known(
-    fields: Mapping[Any, Any],
+    body: Mapping[Any, Any],
     source_name: str,
     display_path: str,
     line: int,
@@ -264,7 +166,7 @@ def _check_unit_is_known(
 
     Whether the unit fits the parameter that uses it is checked in _check_parameter_unit.
     """
-    unit = fields.get("units")
+    unit = body.get("units")
     # For `units` that is not a string, _check_fields reported the problem
     if isinstance(unit, str) and unit not in strategies.KNOWN_UNITS:
         problems.add(display_path, line, f"source '{source_name}': unknown unit '{unit}'")
@@ -280,8 +182,11 @@ def _check_named_values(
     """Add the problems of the entries under a source's `values`.
 
     `body` is the source's mapping as loaded, and `line` is the line of the source's key.
-    Each entry needs its own units. `values` must be a mapping whose entries are mappings.
+    Each entry needs its own units.
     """
+    # For `values` that is not a mapping of mappings, _check_fields reported the problem
+    if not fields.is_mapping_of_mappings(body["values"]):
+        return
     # The units go under each value, not on the source
     if "units" in body:
         units_line = reader.get_key_line(body, "units", line)
@@ -304,18 +209,18 @@ def _check_named_values(
             mapping=entry,
             line=entry_line,
             owner=owner,
-            field_types=_NAMED_VALUE_TYPES,
+            field_types=fields.NAMED_VALUE_TYPES,
             required=("units",),
             problems=problems,
         )
         # A value must be either a number or a file
-        kinds = [kind for kind in _VALUE_KINDS if kind in entry]
+        kinds = [kind for kind in fields.VALUE_KINDS if kind in entry]
         if len(kinds) != 1:
-            message = f"{owner} needs exactly one of {', '.join(_VALUE_KINDS)}"
+            message = f"{owner} needs exactly one of {', '.join(fields.VALUE_KINDS)}"
             problems.add(display_path, entry_line, message)
         # The unit of a value must be a known unit
         _check_unit_is_known(
-            fields=entry,
+            body=entry,
             source_name=source_name,
             display_path=display_path,
             line=entry_line,

@@ -1,0 +1,217 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "data_need": {
+      "additionalProperties": false,
+      "properties": {
+        "compute_strategy": {
+          "description": "The compute strategy that turns the sources into the values.",
+          "enum": [
+            "identity"
+          ],
+          "type": "string"
+        },
+        "date_of_decision": {
+          "description": "The date of the decision, such as 2026-10-01.",
+          "type": "string"
+        },
+        "decider": {
+          "description": "Who made the decision.",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The source that each parameter of the compute strategy takes its value from: a source name such as nfcms_2021, or a source name and a value name such as nfcms_2021.mean.",
+          "type": "object"
+        },
+        "reason": {
+          "description": "Why these sources and this compute strategy were chosen.",
+          "type": "string"
+        },
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/definitions/source"
+          },
+          "description": "The sources of the data need. Give each source a name of your choice.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "reason",
+        "decider",
+        "date_of_decision",
+        "compute_strategy",
+        "parameters",
+        "sources"
+      ],
+      "type": "object"
+    },
+    "named_value": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "file"
+          ]
+        }
+      ],
+      "properties": {
+        "file": {
+          "description": "A CSV file that holds a table, relative to the data directory. Give either value or file.",
+          "type": "string"
+        },
+        "units": {
+          "description": "The unit of the value or of the file.",
+          "enum": [
+            "%",
+            "g/(mg/person-day)",
+            "g/L",
+            "g/dL",
+            "g/day",
+            "mcg/g",
+            "ppm",
+            "proportion",
+            "ratio"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "One number. Give either value or file.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "units"
+      ],
+      "type": "object"
+    },
+    "source": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "values"
+                ]
+              },
+              {
+                "required": [
+                  "file"
+                ]
+              }
+            ]
+          },
+          "required": [
+            "value",
+            "units"
+          ]
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "file"
+                ]
+              },
+              {
+                "required": [
+                  "units"
+                ]
+              }
+            ]
+          },
+          "required": [
+            "values"
+          ]
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "values"
+                ]
+              }
+            ]
+          },
+          "required": [
+            "file",
+            "units"
+          ]
+        }
+      ],
+      "properties": {
+        "citation": {
+          "description": "Where the data come from.",
+          "type": "string"
+        },
+        "file": {
+          "description": "A CSV file that holds a table, relative to the data directory. Give exactly one of value, values and file.",
+          "type": "string"
+        },
+        "units": {
+          "description": "The unit of 'value' or of 'file'. Leave it out with 'values': each named value has its own units.",
+          "enum": [
+            "%",
+            "g/(mg/person-day)",
+            "g/L",
+            "g/dL",
+            "g/day",
+            "mcg/g",
+            "ppm",
+            "proportion",
+            "ratio"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "description": "One number. Give exactly one of value, values and file.",
+          "type": "number"
+        },
+        "values": {
+          "additionalProperties": {
+            "$ref": "#/definitions/named_value"
+          },
+          "description": "Named values, such as mean and sd. Each one has its own units, and a value or a file. Give exactly one of value, values and file.",
+          "minProperties": 1,
+          "type": "object"
+        },
+        "year": {
+          "description": "The year of the data.",
+          "type": [
+            "number",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "citation"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {},
+  "title": "LSFF inputs file of the location scope",
+  "type": "object"
+}
