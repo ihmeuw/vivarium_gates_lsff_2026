@@ -13,7 +13,10 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Any, Callable
+    from typing import Any, Callable, TypeAlias
+
+JsonSchema: TypeAlias = "dict[str, Any]"
+"""A JSON Schema, or a part of one."""
 
 SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
 VALUE_KINDS = ("value", "file")
@@ -72,7 +75,7 @@ class FieldType:
     """Whether a value has this type."""
     description: str
     """The type in words, for the problem message, such as `a string`."""
-    json_schema: dict[str, Any]
+    json_schema: JsonSchema
     """The type as a JSON Schema, for the schemas that editors read. An editor reads a
     date as a string. For a mapping of mappings, this gives the type of the outer mapping
     only: the schema module adds the rules of its entries."""

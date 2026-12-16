@@ -35,11 +35,11 @@ from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Any, Sequence
+    from typing import Sequence
 
     from lsff_utils.data_prep.inputs.arms import Arm
     from lsff_utils.data_prep.inputs.data_need import DataNeedKind
-    from lsff_utils.data_prep.inputs.fields import FieldType
+    from lsff_utils.data_prep.inputs.fields import FieldType, JsonSchema
 
 _SCHEMA_DIR_NAME = "schema"
 
@@ -97,7 +97,7 @@ _NAMED_VALUE_DESCRIPTIONS = {
 
 def build_schemas(
     kinds: Sequence[DataNeedKind], arms: Sequence[Arm], strategy_names: Sequence[str]
-) -> dict[Scope, dict[str, Any]]:
+) -> dict[Scope, JsonSchema]:
     """Return the JSON Schema of the inputs files of each scope.
 
     Each schema is a JSON Schema of draft-07 that describes one inputs file:
@@ -183,7 +183,7 @@ def _get_reference(definition: str) -> str:
     return f"#/definitions/{definition}"
 
 
-def _build_need_schema(strategy_names: Sequence[str]) -> dict[str, Any]:
+def _build_need_schema(strategy_names: Sequence[str]) -> JsonSchema:
     """Return the schema of one data need: all fields required, and no other allowed."""
     properties = _build_properties(fields.NEED_TYPES, _NEED_DESCRIPTIONS)
     properties["compute_strategy"]["enum"] = sorted(strategy_names)
@@ -196,7 +196,7 @@ def _build_need_schema(strategy_names: Sequence[str]) -> dict[str, Any]:
     }
 
 
-def _build_source_schema() -> dict[str, Any]:
+def _build_source_schema() -> JsonSchema:
     """Return the schema of one source, with the rules of `fields.check_source`."""
     supported_kinds = [
         kind for kind in fields.SOURCE_KINDS if kind not in fields.UNSUPPORTED_KINDS
@@ -239,7 +239,7 @@ def _build_source_schema() -> dict[str, Any]:
     }
 
 
-def _build_named_value_schema() -> dict[str, Any]:
+def _build_named_value_schema() -> JsonSchema:
     """Return the schema of one entry under `values`, with the rules of the loader."""
     properties = _build_properties(fields.NAMED_VALUE_TYPES, _NAMED_VALUE_DESCRIPTIONS)
     properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
@@ -255,7 +255,7 @@ def _build_named_value_schema() -> dict[str, Any]:
 
 def _build_properties(
     field_types: dict[str, FieldType], descriptions: dict[str, str]
-) -> dict[str, dict[str, Any]]:
+) -> dict[str, JsonSchema]:
     """Return the schema of each field: its type from the table, and its description.
 
     Each schema is a new dict, so the caller can add rules to it.
