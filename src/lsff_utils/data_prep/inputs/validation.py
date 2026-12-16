@@ -143,9 +143,8 @@ def check_source(
             line=line,
             problems=problems,
         )
-    # Each entry under `values` must be a valid value. For `values` of another shape,
-    # _check_fields above reported the problem
-    elif kinds[0] == "values" and fields.SOURCE_TYPES["values"].matches(body["values"]):
+    # Each entry under `values` must be a valid value
+    elif kinds[0] == "values":
         _check_named_values(
             source_name=name,
             body=body,
@@ -183,8 +182,11 @@ def _check_named_values(
     """Add the problems of the entries under a source's `values`.
 
     `body` is the source's mapping as loaded, and `line` is the line of the source's key.
-    Each entry needs its own units. `values` must be a mapping whose entries are mappings.
+    Each entry needs its own units.
     """
+    # For `values` that is not a mapping of mappings, _check_fields reported the problem
+    if not fields.is_mapping_of_mappings(body["values"]):
+        return
     # The units go under each value, not on the source
     if "units" in body:
         units_line = reader.get_key_line(body, "units", line)

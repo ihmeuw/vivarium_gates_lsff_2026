@@ -59,7 +59,7 @@ def _is_string_mapping(value: Any) -> bool:
     )
 
 
-def _is_mapping_of_mappings(value: Any) -> bool:
+def is_mapping_of_mappings(value: Any) -> bool:
     """Whether a value is a mapping whose values are all mappings."""
     return isinstance(value, Mapping) and all(
         isinstance(entry, Mapping) for entry in value.values()
@@ -106,7 +106,7 @@ NEED_TYPES: dict[str, FieldType] = {
         {"type": "object", "additionalProperties": _STRING_SCHEMA},
     ),
     "sources": FieldType(
-        _is_mapping_of_mappings, "a mapping of source name to mapping", _MAPPING_SCHEMA
+        is_mapping_of_mappings, "a mapping of source name to mapping", _MAPPING_SCHEMA
     ),
 }
 
@@ -117,7 +117,7 @@ SOURCE_TYPES: dict[str, FieldType] = {
     **{kind: _ANY for kind in SOURCE_KINDS},
     "value": _VALUE,
     "values": FieldType(
-        _is_mapping_of_mappings,
+        is_mapping_of_mappings,
         "a mapping of value name to its value and units",
         _MAPPING_SCHEMA,
     ),
