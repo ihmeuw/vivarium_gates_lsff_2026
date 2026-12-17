@@ -19,6 +19,7 @@ from lsff_utils.data_prep.strategies import Parameter
 from tests import sample_strategies
 
 SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
+SAMPLE_EXTRACTS = pathlib.Path(__file__).parent / "fixtures" / "extracts"
 NIGERIA_WHEAT = Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))
 
 
@@ -68,9 +69,11 @@ TEST_KINDS = [
 
 @pytest.fixture
 def inputs_dir(tmp_path):
-    """A copy of the valid sample inputs that a test may edit."""
+    """A copy of the valid sample inputs that a test may edit, next to a copy of the
+    sample extracts in `extracts`."""
     target = tmp_path / "inputs"
     shutil.copytree(SAMPLE_INPUTS, target)
+    shutil.copytree(SAMPLE_EXTRACTS, tmp_path / "extracts")
     return target
 
 
@@ -80,13 +83,16 @@ def use_sample_strategies():
 
 
 def load(inputs_dir, arms=(NIGERIA_WHEAT,)):
-    """Load inputs_dir with the test spec, the sample strategies and these arms."""
+    """Load inputs_dir with the test spec, the sample strategies and these arms.
+
+    The extracts are the ones next to inputs_dir.
+    """
     with (
         mock.patch.object(loader, "get_configured_arms", return_value=list(arms)),
         mock.patch.object(data_need, "DATA_NEED_KINDS", TEST_KINDS),
         use_sample_strategies(),
     ):
-        return load_inputs(inputs_dir)
+        return load_inputs(inputs_dir, inputs_dir.parent / "extracts")
 
 
 def load_error(inputs_dir, arms=(NIGERIA_WHEAT,)):
@@ -108,3 +114,21 @@ def line_of(path, text, occurrence=1):
         number for number, line in enumerate(path.read_text().splitlines(), 1) if text in line
     ]
     return lines[occurrence - 1]
+
+
+def use_lookup(inputs_dir, value_fields):
+    """Make the Nigeria wheat fortifiability use a gates_foundation lookup.
+
+    The lookup's one value, `value`, has these fields, such as `metric: coverage`.
+    Return the path of the arm file.
+    """
+    path = inputs_dir / "nigeria/wheat.yaml"
+    edit(path, "    value: assumed_all", "    value: gates_foundation.value")
+    edit(
+        path,
+        "    assumed_all:\n      citation: Research team assumption\n      value: 1.0\n"
+        "      units: proportion\n",
+        "    gates_foundation:\n      values:\n        value:\n"
+        + "".join(f"          {line}\n" for line in value_fields),
+    )
+    return path

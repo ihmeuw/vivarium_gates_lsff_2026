@@ -242,6 +242,17 @@ def test_data_need_of_another_scope_is_invalid():
     assert _get_errors(schemas[Scope.ARM], global_content)
 
 
+def test_lookup_source_in_global_file_is_invalid():
+    """A gates_foundation source is valid in an arm file and invalid in global.yaml."""
+    schemas = _build_test_schemas()
+    need = _make_need(
+        parameters={"value": "gates_foundation.share"},
+        sources={"gates_foundation": _make_lookup_source()},
+    )
+    assert _get_errors(schemas[Scope.ARM], {"fortifiability": need}) == []
+    assert _get_errors(schemas[Scope.GLOBAL], {"wheat_hb_effect": need})
+
+
 @pytest.mark.parametrize("scope", list(Scope))
 def test_no_data_need_is_required(scope):
     """An empty mapping is valid against the schema of each scope."""
@@ -585,6 +596,85 @@ def test_schema_and_loader_agree_on_a_source(body):
         problems=problems,
     )
     schema_errors = _get_source_errors(body)
+    schema_accepts = schema_errors == []
+    loader_problems = [str(problem) for problem in problems.problems]
+    assert schema_accepts == loader_accepts, (
+        f"the schema accepts: {schema_accepts}, with errors {schema_errors}. "
+        f"The loader accepts: {loader_accepts}, with problems {loader_problems}"
+    )
+
+
+def _make_lookup_source(**lookup_values):
+    """A valid gates_foundation lookup source, with the given values added or replaced."""
+    values = {"share": {"metric": "coverage", "units": "proportion"}}
+    return {"values": {**values, **lookup_values}}
+
+
+LOOKUP_BODIES = [
+    # Valid lookups
+    pytest.param(_make_lookup_source(), id="lookup"),
+    pytest.param({**_make_lookup_source(), "citation": "GF workbook"}, id="with_citation"),
+    pytest.param(
+        _make_lookup_source(
+            share={
+                "metric": "coverage",
+                "year": 2035,
+                "wealth_quintile": "total",
+                "units": "%",
+            }
+        ),
+        id="with_filters",
+    ),
+    # The fields of a lookup source
+    pytest.param({"citation": "GF workbook"}, id="missing_values"),
+    pytest.param({"values": {}}, id="empty_values"),
+    pytest.param({"values": "share"}, id="values_not_a_mapping"),
+    pytest.param({**_make_lookup_source(), "units": "%"}, id="units_on_source"),
+    pytest.param({**_make_lookup_source(), "value": 1.0}, id="value_on_source"),
+    pytest.param({**_make_lookup_source(), "year": 2035}, id="year_on_source"),
+    # The fields of a lookup value
+    pytest.param(_make_lookup_source(share={"units": "%"}), id="missing_metric"),
+    pytest.param(_make_lookup_source(share={"metric": "coverage"}), id="missing_units"),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "units": "furlongs"}),
+        id="unknown_unit",
+    ),
+    pytest.param(
+        _make_lookup_source(
+            share={"metric": "coverage", "stratum_type": "national", "units": "%"}
+        ),
+        id="unknown_filter",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "value": 1.0, "units": "%"}),
+        id="value_in_lookup_value",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": ["coverage"], "units": "%"}),
+        id="filter_a_list",
+    ),
+]
+"""gates_foundation source bodies, valid and invalid, that the schema and the loader must
+judge alike."""
+
+
+@pytest.mark.parametrize("body", LOOKUP_BODIES)
+def test_schema_and_loader_agree_on_a_lookup_source(body):
+    """The schema accepts a gates_foundation source exactly when the loader's check of the
+    source accepts it."""
+    problems = ProblemCollector()
+    loader_accepts = validation.check_source(
+        name="gates_foundation",
+        body=body,
+        line=1,
+        display_path="nigeria/wheat.yaml",
+        problems=problems,
+    )
+    need = _make_need(
+        parameters={"value": "gates_foundation.share"},
+        sources={"gates_foundation": body},
+    )
+    schema_errors = _get_need_errors(need)
     schema_accepts = schema_errors == []
     loader_problems = [str(problem) for problem in problems.problems]
     assert schema_accepts == loader_accepts, (

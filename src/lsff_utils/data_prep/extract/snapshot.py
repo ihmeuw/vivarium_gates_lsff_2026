@@ -75,6 +75,6 @@ def snapshot_gates_foundation(
     workbook: str | pathlib.Path, extracts: str | pathlib.Path, sources: str | pathlib.Path
 ) -> None:
     """Extract the workbook into its snapshot in extracts, then record it in sources.csv."""
-    df = gates_foundation.extract(pathlib.Path(workbook))
+    df = gates_foundation.to_snapshot(gates_foundation.extract(pathlib.Path(workbook)))
     df.to_csv(pathlib.Path(extracts) / SNAPSHOT, index=False, lineterminator="\n")
     record_source(sources, SNAPSHOT, workbook)

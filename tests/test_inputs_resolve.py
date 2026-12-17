@@ -3,9 +3,9 @@ import pytest
 
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
-from tests.conftest import load
+from tests.conftest import load, use_lookup
 
-QUINTILES = ["1", "2", "3", "4", "5", "total"]
+QUINTILES = ["1", "2", "3", "4", "5"]
 
 
 def as_dict(table, dimension):
@@ -18,7 +18,7 @@ def test_single_number_is_one_row_with_no_dimensions():
     assert table["value"].tolist() == [2.6]
 
 
-def test_file_labels_are_read_as_strings(tmp_path):
+def test_file_labels_are_read_as_strings_and_totals_are_dropped(tmp_path):
     (tmp_path / "data").mkdir()
     female_means = [16.1, 23.4, 38.2, 49.3, 62.4, 39.0]
     male_means = [17.0, 24.8, 40.1, 51.6, 65.0, 41.0]
@@ -50,7 +50,8 @@ def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
     survey_sd = as_dict(consumption.parameters["survey_sd"].table, "wealth_quintile")
     assert share["1"] == 19.1
     assert mean["1"] == 16.1
-    assert survey_sd["total"] == 32.44
+    assert survey_sd["1"] == 13.26
+    assert "total" not in survey_sd
 
 
 def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
@@ -88,3 +89,47 @@ def test_parameters_of_an_unresolved_data_need_raise():
     assert str(need.parameter_references["value"]) == "assumed_all"
     with pytest.raises(RuntimeError, match="'fortifiability' in nigeria/wheat.yaml is not"):
         need.parameters
+
+
+def _fortifiability(inputs_dir):
+    """The table of the Nigeria wheat fortifiability's one parameter."""
+    need = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    return need.parameters["value"].table
+
+
+def test_quintile_lookup_gives_quintiles_without_total(inputs_dir):
+    use_lookup(inputs_dir, ["metric: coverage", "units: proportion"])
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["wealth_quintile", "value"]
+    assert as_dict(table, "wealth_quintile") == {
+        "1": 0.4,
+        "2": 0.5,
+        "3": 0.5,
+        "4": 0.6,
+        "5": 0.7,
+    }
+
+
+def test_total_lookup_with_no_year_gives_the_current_national_value(inputs_dir):
+    use_lookup(
+        inputs_dir, ["metric: coverage", "wealth_quintile: total", "units: proportion"]
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["value"]
+    assert table.value.tolist() == [0.55]
+
+
+def test_lookup_year_filter_may_be_a_number(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        ["metric: compliance", "year: 2035", "wealth_quintile: total", "units: proportion"],
+    )
+    assert _fortifiability(inputs_dir).value.tolist() == [0.9]
+
+
+def test_lookup_finds_a_value_with_no_vehicle(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        ["metric: inadequate_intake:iron", "wealth_quintile: total", "units: proportion"],
+    )
+    assert _fortifiability(inputs_dir).value.tolist() == [0.569]

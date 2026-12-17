@@ -1,13 +1,19 @@
-"""GF background data workbook -> gates_foundation_long.csv (everything, no judgment calls).
+"""GF background data workbook -> gates_foundation_long.csv.
 
-One row per typed-in cell of the GF tabs that hold source data:
+`extract` reads one row per typed-in cell of the GF tabs that hold source data:
 
     'Burden x Vehicle Matrix'   national values per country (stratum_type = national)
     '<Country> (stratified)'    sub-national strata (region, zone, residence, wealth quintile)
     'Coverage Over Time'        typed-in 2031/2035 targets (and any typed 'Current' cells)
 
-Columns: source_sheet, source_cell, country, vehicle, stratum_type, stratum, metric, year,
-value (numeric or empty), raw (the cell as typed, e.g. '32.0% (2022)').
+Its columns are source_sheet, source_cell, country, vehicle, stratum_type, stratum, metric,
+year, value (numeric or empty) and raw (the cell as typed, e.g. '32.0% (2022)').
+
+`to_snapshot` puts those rows in the long format every extract shares
+(`utilities.KEY_COLUMNS`), so all extracts are read the same way. It keeps only the
+national and wealth quintile rows: a national value is wealth quintile 'total'. It then
+runs `_check_totals`, which warns about each series whose quintiles do not agree with its
+total.
 
 Formula cells are skipped and counted: they only link to other cells we already read,
 and their cached results may be stale. 'Reach over Time' and 'DFS Bouillon Standards'
@@ -25,11 +31,44 @@ import pathlib
 import re
 from typing import Any
 
+import numpy as np
 import openpyxl
 import pandas as pd
 from loguru import logger
 from openpyxl.workbook.workbook import Workbook
 from openpyxl.worksheet.worksheet import Worksheet
+
+SNAPSHOT_COLUMNS = [
+    "location",
+    "vehicle",
+    "metric",
+    "year",
+    "sex",
+    "age_start",
+    "age_end",
+    "pregnant",
+    "wealth_quintile",
+    "value",
+    "source_sheet",
+    "source_cell",
+    "raw",
+]
+"""The snapshot's columns: the extract columns, the year, and where each value came from."""
+
+SNAPSHOT_QUINTILES = {
+    "Lowest": "1",
+    "Second": "2",
+    "Middle": "3",
+    "Fourth": "4",
+    "Highest": "5",
+}
+"""Each wealth quintile label to the wealth quintile the snapshot gives it."""
+
+TOTAL = "total"
+"""The wealth quintile of a national value in the snapshot."""
+
+RELATIVE_TOLERANCE = 0.1
+"""How far the mean of a series' quintiles may be from its total, relative to the total."""
 
 ALL_SAME = "All (assumed same)"
 """The label for a value that applies to every quintile or sex."""
@@ -272,3 +311,55 @@ def extract(workbook: str | pathlib.Path) -> pd.DataFrame:
         f"skipped {len(skipped)} formula cells"
     )
     return df
+
+
+def to_snapshot(df: pd.DataFrame) -> pd.DataFrame:
+    """The national and wealth quintile rows of an extract, in the snapshot's columns,
+    with each series' quintiles checked against its total."""
+    # Drop the subnational rows (region, zone, residence): nothing uses them
+    df = df[df.stratum_type.isin(["national", "wealth_quintile"])]
+    quintile_rows = df.stratum_type == "wealth_quintile"
+    unknown = set(df.stratum[quintile_rows]) - set(SNAPSHOT_QUINTILES)
+    if unknown:
+        raise ValueError(f"GF wealth quintile labels with no snapshot quintile: {unknown}")
+    snapshot = pd.DataFrame(
+        {
+            "location": df.country.str.lower(),
+            "vehicle": df.vehicle.str.lower(),
+            "metric": df.metric,
+            "year": df.year,
+            "wealth_quintile": df.stratum.map(SNAPSHOT_QUINTILES).where(quintile_rows, TOTAL),
+            "value": df.value,
+            "source_sheet": df.source_sheet,
+            "source_cell": df.source_cell,
+            "raw": df.raw,
+        }
+    )
+    snapshot = snapshot.reindex(columns=SNAPSHOT_COLUMNS).reset_index(drop=True)
+    _check_totals(snapshot)
+    return snapshot
+
+
+def _check_totals(snapshot: pd.DataFrame) -> None:
+    """Warn if a series' quintile mean is not within RELATIVE_TOLERANCE of its total."""
+    failures = []
+    numeric = snapshot[snapshot.value.notna()]
+    series_columns = ["location", "vehicle", "metric", "year"]
+    for series, rows in numeric.groupby(series_columns, dropna=False):
+        quintiles = rows[rows.wealth_quintile != TOTAL]
+        # Compare only series that have a value for all five quintiles
+        if set(quintiles.wealth_quintile) != set(SNAPSHOT_QUINTILES.values()):
+            continue
+        mean = quintiles.value.mean()
+        name = " ".join(str(part) for part in series if pd.notna(part))
+        for _, total in rows[rows.wealth_quintile == TOTAL].iterrows():
+            if not np.isclose(mean, total.value, atol=0, rtol=RELATIVE_TOLERANCE):
+                failures.append(
+                    f"{name}: quintile mean {mean:.4g}, total {total.value:.4g} "
+                    f"({total.source_sheet}!{total.source_cell})"
+                )
+    if failures:
+        logger.warning(
+            f"The mean of the quintiles is more than {RELATIVE_TOLERANCE:.0%} from the"
+            " total:\n" + "\n".join(failures)
+        )

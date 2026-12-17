@@ -1,10 +1,12 @@
 """Tests for extracting the Gates Foundation workbook into its snapshot."""
 
 import pathlib
+from collections.abc import Iterator
 
 import openpyxl
 import pandas as pd
 import pytest
+from loguru import logger
 
 from lsff_utils.data_prep.extract import gates_foundation, snapshot
 
@@ -119,11 +121,118 @@ def test_gf_extract_rows(paths: dict) -> None:
     assert df.loc[3, "raw"] == "40% (2022)"
 
 
+def test_snapshot_rows(paths: dict) -> None:
+    df = gates_foundation.to_snapshot(gates_foundation.extract(paths["workbook"]))
+    assert list(df.columns) == gates_foundation.SNAPSHOT_COLUMNS
+    columns = ["location", "vehicle", "metric", "year", "wealth_quintile", "value", "raw"]
+    expected = pd.DataFrame(
+        [
+            ["nigeria", "wheat", "consolidation", "current", "total", 0.5, 0.5],
+            ["nigeria", None, "burden:iron", "current", "total", 1000, 1000],
+            ["nigeria", "wheat", "coverage", "current", "1", 0.2, 0.2],
+            ["nigeria", "wheat", "coverage", "current", "5", None, "40% (2022)"],
+            ["nigeria", "wheat", "compliance", "2035", "total", 0.9, 0.9],
+        ],
+        columns=columns,
+    )
+    pd.testing.assert_frame_equal(df[columns], expected, check_dtype=False)
+
+
+def _extracted(rows: list[tuple]) -> pd.DataFrame:
+    """Rows of an extract from (stratum_type, stratum, value) tuples for Nigeria wheat coverage."""
+    return pd.DataFrame(
+        [
+            dict(
+                source_sheet="sheet",
+                source_cell=f"A{i}",
+                country="Nigeria",
+                vehicle="Wheat",
+                stratum_type=stratum_type,
+                stratum=stratum,
+                metric="coverage",
+                year="current",
+                value=value,
+                raw=value,
+            )
+            for i, (stratum_type, stratum, value) in enumerate(rows)
+        ]
+    )
+
+
+QUINTILE_LABELS = ["Lowest", "Second", "Middle", "Fourth", "Highest"]
+"""The wealth quintile labels of an extract, in order."""
+
+
+def test_snapshot_leaves_out_other_strata() -> None:
+    df = gates_foundation.to_snapshot(
+        _extracted(
+            [
+                ("national", "National", 0.5),
+                ("zone", "North East", 0.4),
+                ("residence", "Urban", 0.6),
+                ("wealth_quintile", "Lowest", 0.3),
+            ]
+        )
+    )
+    assert list(df.wealth_quintile) == ["total", "1"]
+
+
+def test_snapshot_rejects_unknown_quintile_label() -> None:
+    with pytest.raises(ValueError, match="no snapshot quintile"):
+        gates_foundation.to_snapshot(
+            _extracted([("wealth_quintile", gates_foundation.ALL_SAME, 0.3)])
+        )
+
+
+def _series(total: float | None, quintiles: list[float | None]) -> pd.DataFrame:
+    """A snapshot of one series with a national total and the given quintile values."""
+    rows = [("national", "National", total)] + [
+        ("wealth_quintile", label, value) for label, value in zip(QUINTILE_LABELS, quintiles)
+    ]
+    return gates_foundation.to_snapshot(_extracted(rows))
+
+
+@pytest.fixture
+def warnings() -> Iterator[list[str]]:
+    """The warnings that loguru logs during the test."""
+    messages: list[str] = []
+    handler = logger.add(messages.append, level="WARNING", format="{message}")
+    yield messages
+    logger.remove(handler)
+
+
+def test_to_snapshot_passes_totals_within_tolerance(warnings: list[str]) -> None:
+    _series(0.55, [0.4, 0.5, 0.5, 0.6, 0.7])
+    assert warnings == []
+
+
+def test_to_snapshot_warns_about_totals_outside_tolerance(warnings: list[str]) -> None:
+    _series(0.9, [0.4, 0.5, 0.5, 0.6, 0.7])
+    assert len(warnings) == 1
+    assert "nigeria wheat coverage current: quintile mean 0.54, total 0.9" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    "total, quintiles",
+    [
+        (None, [0.1, 0.1, 0.1, 0.1, 0.1]),
+        (0.9, [0.1, 0.1, 0.1, 0.1, None]),
+        (0.9, [0.1, 0.1, 0.1]),
+    ],
+    ids=["no total value", "missing quintile value", "missing quintile row"],
+)
+def test_to_snapshot_skips_totals_check_without_both(
+    total: float | None, quintiles: list[float | None], warnings: list[str]
+) -> None:
+    _series(total, quintiles)
+    assert warnings == []
+
+
 def test_snapshot_matches_extract(paths: dict) -> None:
     snapshot.snapshot_gates_foundation(paths["workbook"], paths["extracts"], paths["sources"])
-    expected = gates_foundation.extract(paths["workbook"]).to_csv(
-        index=False, lineterminator="\n"
-    )
+    expected = gates_foundation.to_snapshot(
+        gates_foundation.extract(paths["workbook"])
+    ).to_csv(index=False, lineterminator="\n")
     assert (paths["extracts"] / snapshot.SNAPSHOT).read_text() == expected
     sources = pd.read_csv(paths["sources"], dtype=str)
     assert list(sources.columns) == snapshot.SOURCES_COLUMNS

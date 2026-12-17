@@ -1,4 +1,8 @@
-"""Resolve a data need's parameters into long tables, with their units, for `call`."""
+"""Resolve a data need's parameters into long tables, with their units, for `call`.
+
+A parameter's value is a number, a CSV in the data directory, or a lookup in an extract,
+such as `gates_foundation_long.csv` in the extracts directory.
+"""
 
 from __future__ import annotations
 
@@ -10,16 +14,49 @@ import pandas as pd
 
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import layout
+from lsff_utils.data_prep.inputs.data_need import GatesSourceValue
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
+from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Mapping
     from pathlib import Path
+    from typing import Any
 
     from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
 
 _DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
-_QUINTILES = ("1", "2", "3", "4", "5", "total")
+_QUINTILES = ("1", "2", "3", "4", "5")
+_TOTAL = "total"
+_EXTRACT_SUFFIX = "_long.csv"
+_PROVENANCE = ("source_sheet", "source_cell", "raw")
+_LOOKUP_DEFAULTS = {"year": "current"}
+
+
+class _ExtractedTables:
+    """The extracts in a directory, each read once when a lookup first needs it."""
+
+    def __init__(self, extracts_dir: Path) -> None:
+        """Start with no extract read."""
+        self.extracts_dir = extracts_dir
+        """The directory that holds the extracts."""
+        self._tables: dict[str, pd.DataFrame] = {}
+        """Each extract read so far, by source name, with every cell as text."""
+
+    def get(self, name: str) -> pd.DataFrame:
+        """Return the extract of a lookup source, such as `gates_foundation`.
+
+        Raise if the extract does not exist or cannot be read.
+        """
+        if name not in self._tables:
+            path = self.extracts_dir / f"{name}{_EXTRACT_SUFFIX}"
+            if not path.is_file():
+                raise ValueError(
+                    f"extract '{path.name}' does not exist in {self.extracts_dir}"
+                )
+            self._tables[name] = _read_csv(path)
+        return self._tables[name]
 
 
 class _BroadcastError(ValueError):
@@ -32,23 +69,25 @@ class _BroadcastError(ValueError):
 
 
 def resolve_data_needs(
-    needs_by_path: dict[str, dict[str, DataNeed]], inputs_dir: Path
+    needs_by_path: dict[str, dict[str, DataNeed]], inputs_dir: Path, extracts_dir: Path
 ) -> None:
     """Resolve each data need once, in its own file, and set its parameters.
 
-    Raise one InputError with every problem in the files and dimensions of the data
-    needs. The parse stage has already checked the sources, the references, the units
-    and the values that are written in the YAML.
+    Raise one InputError with every problem in the files, lookups and dimensions of the
+    data needs. The parse stage has already checked the sources, the references, the
+    units and the values that are written in the YAML.
     """
+    extracts = _ExtractedTables(extracts_dir)
     with ProblemCollector() as problems:
         for needs in needs_by_path.values():
             for need in needs.values():
-                _resolve_need(need, inputs_dir, problems)
+                _resolve_need(need, inputs_dir, extracts, problems)
 
 
 def _resolve_need(
     need: DataNeed,
     inputs_dir: Path,
+    extracts: _ExtractedTables,
     problems: ProblemCollector,
 ) -> None:
     """Resolve, check and broadcast a data need's parameters, keeping their units.
@@ -59,7 +98,7 @@ def _resolve_need(
     count = problems.count
     parameters = {}
     for name, reference in need.parameter_references.items():
-        parameter = _resolve_parameter(need, reference, inputs_dir, problems)
+        parameter = _resolve_parameter(need, reference, inputs_dir, extracts, problems)
         if parameter is not None:
             parameters[name] = parameter
     if problems.count != count:
@@ -81,6 +120,7 @@ def _resolve_parameter(
     need: DataNeed,
     reference: ParameterReference,
     inputs_dir: Path,
+    extracts: _ExtractedTables,
     problems: ProblemCollector,
 ) -> Parameter | None:
     """Follow a parameter's reference to its source, and return its table and unit.
@@ -88,15 +128,18 @@ def _resolve_parameter(
     If the parameter has a problem, add it and return None.
     """
     source_value = need.get_source_value(reference)
-    if source_value.file is None:
-        table = _resolve_value(source_value.value)
-    else:
-        try:
+    try:
+        if isinstance(source_value, GatesSourceValue):
+            extract = extracts.get(reference.source_name)
+            table = _resolve_lookup(extract, source_value.filters, need.path)
+        elif source_value.file is not None:
             table = _resolve_file(inputs_dir, source_value.file)
-        except ValueError as error:
-            message = f"source '{reference.source_name}': {error}"
-            problems.add(need.path, source_value.line, message)
-            return None
+        else:
+            table = _resolve_value(source_value.value)
+    except ValueError as error:
+        message = f"source '{reference.source_name}': {error}"
+        problems.add(need.path, source_value.line, message)
+        return None
 
     if "scenario" in _get_dimensions(table) and not need.kind.varies_by_scenario:
         problems.add(need.path, reference.line, f"'{need.name}' does not vary by scenario")
@@ -113,6 +156,7 @@ def _resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
     """A long CSV in the data directory as a table of dimension columns and `value`.
 
     `relative_path` is relative to the data directory, as `file` gives it in the YAML.
+    Rows whose wealth quintile is `total` are dropped without being checked.
 
     Raises
     ------
@@ -124,11 +168,118 @@ def _resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
         path = _find_data_file(inputs_dir, relative_path)
         table = _read_csv(path)
         _check_columns(table)
+        table = _drop_totals(table)
         table = _convert_values(table)
         _check_combinations(table)
     except ValueError as error:
         raise ValueError(f"file '{relative_path}' {error}") from error
     return table
+
+
+def _resolve_lookup(
+    extract: pd.DataFrame, filters: Mapping[str, Any], display_path: str
+) -> pd.DataFrame:
+    """The rows of an extract that a lookup selects, as a table of dimension columns and `value`.
+
+    The data need's file gives the location and vehicle: `nigeria/wheat.yaml` selects the
+    rows of Nigeria that are for wheat or for no vehicle. A lookup with no `year` selects
+    the `current` rows, if the extract has a `year` column. A `total` wealth quintile row is
+    selected only when the filters ask for it. The rows must be one per combination of the
+    dimensions that the filters leave open, and each must have a value.
+
+    Raises
+    ------
+    ValueError
+        If the extract lacks a column the lookup needs, no row matches, a row has no
+        value, or the rows are not one per combination of their dimensions. The message
+        lists the rows.
+    """
+    lookup_filters = _get_lookup_filters(extract.columns, filters, display_path)
+    described = ", ".join(f"{column} {value}" for column, value in lookup_filters.items())
+    rows = _select_rows(extract, lookup_filters, drop_totals="wealth_quintile" not in filters)
+    _check_rows(rows, described)
+    return _to_table(rows, filters, described)
+
+
+def _get_lookup_filters(
+    columns: Collection[str], filters: Mapping[str, Any], display_path: str
+) -> dict[str, Any]:
+    """Return the columns and values a lookup selects, given the extract's columns."""
+    defaults = {
+        column: value for column, value in _LOOKUP_DEFAULTS.items() if column in columns
+    }
+    return {**_get_arm_filters(display_path), **defaults, **filters}
+
+
+def _select_rows(
+    extract: pd.DataFrame, lookup_filters: Mapping[str, Any], drop_totals: bool
+) -> pd.DataFrame:
+    """Return the rows of an extract that match the lookup filters.
+
+    Raise if the extract lacks a column that the lookup filters need.
+    """
+    needed = {*lookup_filters, "wealth_quintile", strategies.VALUE}
+    missing = sorted(needed - set(extract.columns))
+    if missing:
+        raise ValueError(f"the extract has no columns {missing}")
+    rows = extract
+    for column, wanted in lookup_filters.items():
+        if column == "vehicle":
+            rows = rows[rows["vehicle"].isin([wanted, ""])]
+        else:
+            rows = rows[rows[column] == str(wanted)]
+    if drop_totals:
+        rows = _drop_totals(rows)
+    return rows
+
+
+def _check_rows(rows: pd.DataFrame, described: str) -> None:
+    """Raise if no row was selected or a selected row has no value."""
+    if rows.empty:
+        raise ValueError(f"no row of the extract has {described}")
+    blank = rows[rows[strategies.VALUE].str.strip() == ""]
+    if not blank.empty:
+        raise ValueError(f"{described} has no value in {_describe_rows(blank)}")
+
+
+def _to_table(rows: pd.DataFrame, filters: Mapping[str, Any], described: str) -> pd.DataFrame:
+    """Return the selected rows as a table of the open dimension columns and `value`."""
+    dimensions = [
+        column
+        for column in rows.columns
+        if column in _DIMENSIONS and column not in filters and (rows[column] != "").any()
+    ]
+    table = rows[[*dimensions, strategies.VALUE]].reset_index(drop=True)
+    table = _convert_values(table)
+    try:
+        _check_combinations(table)
+    except ValueError as error:
+        raise ValueError(f"{described} {error}: {_describe_rows(rows)}") from error
+    return table
+
+
+def _get_arm_filters(display_path: str) -> dict[str, str]:
+    """The location and vehicle that a data need's file gives its lookups.
+
+    An arm file such as `nigeria/wheat.yaml` gives both, a location file gives the
+    location, and the global file gives neither.
+    """
+    path = PurePosixPath(display_path)
+    scope = Scope.from_path(display_path)
+    if scope == Scope.ARM:
+        return {"location": path.parent.name, "vehicle": path.stem}
+    if scope == Scope.LOCATION:
+        return {"location": path.parent.name}
+    return {}
+
+
+def _describe_rows(rows: pd.DataFrame) -> str:
+    """The rows of an extract, by where they came from if the extract records it."""
+    if not set(_PROVENANCE) <= set(rows.columns):
+        return f"{len(rows)} rows"
+    return ", ".join(
+        f"{row.source_sheet}!{row.source_cell} ({row.raw!r})" for row in rows.itertuples()
+    )
 
 
 def _find_data_file(inputs_dir: Path, relative_path: str) -> Path:
@@ -163,6 +314,13 @@ def _check_columns(table: pd.DataFrame) -> None:
         raise ValueError(f"has unknown dimension columns {unknown}")
 
 
+def _drop_totals(table: pd.DataFrame) -> pd.DataFrame:
+    """Return the table without the rows whose wealth quintile is `total`."""
+    if "wealth_quintile" not in table.columns:
+        return table
+    return table[table["wealth_quintile"] != _TOTAL].reset_index(drop=True)
+
+
 def _get_dimensions(table: pd.DataFrame) -> list[str]:
     """The table's dimension columns, which are all columns but `value`."""
     return [column for column in table.columns if column != strategies.VALUE]
@@ -184,8 +342,8 @@ def _convert_values(table: pd.DataFrame) -> pd.DataFrame:
 def _check_combinations(table: pd.DataFrame) -> None:
     """Raise if the table's rows are not every combination of its dimensions, once each.
 
-    A `wealth_quintile` column must hold every wealth quintile. A table with no dimension
-    columns must have one row.
+    A `wealth_quintile` column must hold every wealth quintile from 1 to 5. A table with no
+    dimension columns must have one row.
     """
     dimensions = _get_dimensions(table)
     if "wealth_quintile" in dimensions:

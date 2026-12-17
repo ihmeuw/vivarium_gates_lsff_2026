@@ -17,8 +17,10 @@ if TYPE_CHECKING:
 ArmInputs = dict[tuple[str, str], dict[str, DataNeed]]
 
 
-def load_inputs(inputs_dir: Path) -> ArmInputs:
+def load_inputs(inputs_dir: Path, extracts_dir: Path) -> ArmInputs:
     """Each active arm's resolved data needs.
+
+    `extracts_dir` holds the extracts that lookup sources such as `gates_foundation` read.
 
     Loading runs in three stages: read the files, parse them, then resolve the data needs.
     Each stage checks everything it covers, and raises one InputError with all of its
@@ -28,7 +30,7 @@ def load_inputs(inputs_dir: Path) -> ArmInputs:
 
     contents_by_path = reader.read_files(inputs_dir, active_arms)
     needs_by_path = parser.parse_files(contents_by_path, active_arms)
-    resolve.resolve_data_needs(needs_by_path, inputs_dir)
+    resolve.resolve_data_needs(needs_by_path, inputs_dir, extracts_dir)
     return _build_arm_inputs(active_arms, needs_by_path)
 
 

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import fields, reader
 from lsff_utils.data_prep.inputs.data_need import ParameterReference
+from lsff_utils.data_prep.inputs.layout import GLOBAL_FILE, Scope
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
@@ -112,16 +113,27 @@ def check_source(
     """
     count = problems.count
     owner = f"source '{name}'"
-    # The fields of a source must be known and of the right type, with a citation
+    # A source with a reserved name looks its values up in an extract
+    is_lookup = name in fields.LOOKUP_SOURCES
+    # A lookup takes its location from its file, and the global file has none
+    if is_lookup and Scope.from_path(display_path) == Scope.GLOBAL:
+        message = f"{owner} looks its values up by location, so it cannot be in {GLOBAL_FILE}"
+        problems.add(display_path, line, message)
+    # The fields must be known and typed, with `values` for a lookup or else a citation
     _check_fields(
         display_path=display_path,
         mapping=body,
         line=line,
         owner=owner,
-        field_types=fields.SOURCE_TYPES,
-        required=("citation",),
+        field_types=fields.LOOKUP_SOURCE_TYPES if is_lookup else fields.SOURCE_TYPES,
+        required=("values",) if is_lookup else ("citation",),
         problems=problems,
     )
+    if is_lookup:
+        _check_lookup_source(
+            name=name, body=body, line=line, display_path=display_path, problems=problems
+        )
+        return problems.count == count
     # A source must give its data in exactly one way
     kinds = [kind for kind in fields.SOURCE_KINDS if kind in body]
     if len(kinds) != 1:
@@ -131,28 +143,87 @@ def check_source(
     elif kinds[0] in fields.UNSUPPORTED_KINDS:
         message = f"'{kinds[0]}' sources are not supported yet"
         problems.add(display_path, line, message)
-    # A number or a file must have a unit
-    elif kinds[0] in fields.VALUE_KINDS and "units" not in body:
-        problems.add(display_path, line, f"{owner} is missing 'units'")
-    # The unit of a number or a file must be a known unit
     elif kinds[0] in fields.VALUE_KINDS:
-        _check_unit_is_known(
-            body=body,
-            source_name=name,
-            display_path=display_path,
-            line=line,
-            problems=problems,
+        _check_source_unit(
+            name=name, body=body, line=line, display_path=display_path, problems=problems
         )
-    # Each entry under `values` must be a valid value
-    elif kinds[0] == "values":
-        _check_named_values(
-            source_name=name,
-            body=body,
-            line=line,
-            display_path=display_path,
-            problems=problems,
+    else:
+        _check_values_source(
+            name=name, body=body, line=line, display_path=display_path, problems=problems
         )
     return problems.count == count
+
+
+def _check_lookup_source(
+    name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    display_path: str,
+    problems: ProblemCollector,
+) -> None:
+    """Add the problems of a lookup source's values, which give its filters and units."""
+    # For `values` that is not a mapping of mappings, _check_fields reported the problem
+    if not fields.is_mapping_of_mappings(body.get("values")):
+        return
+    _check_named_values(
+        source_name=name,
+        body=body,
+        line=line,
+        display_path=display_path,
+        value_types=fields.LOOKUP_VALUE_TYPES,
+        required=("metric", "units"),
+        kinds=(),
+        problems=problems,
+    )
+
+
+def _check_source_unit(
+    name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    display_path: str,
+    problems: ProblemCollector,
+) -> None:
+    """Add a problem if a `value` or `file` source has no unit or an unknown unit."""
+    if "units" not in body:
+        problems.add(display_path, line, f"source '{name}' is missing 'units'")
+        return
+    _check_unit_is_known(
+        body=body,
+        source_name=name,
+        display_path=display_path,
+        line=line,
+        problems=problems,
+    )
+
+
+def _check_values_source(
+    name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    display_path: str,
+    problems: ProblemCollector,
+) -> None:
+    """Add the problems of a source with named values, each of which has its own units."""
+    # The units of named values go under each value, not on the source
+    if "units" in body:
+        units_line = reader.get_key_line(body, "units", line)
+        message = f"'units' of source '{name}' goes under each of its values"
+        problems.add(display_path, units_line, message)
+        return
+    # For `values` that is not a mapping of mappings, _check_fields reported the problem
+    if not fields.is_mapping_of_mappings(body["values"]):
+        return
+    _check_named_values(
+        source_name=name,
+        body=body,
+        line=line,
+        display_path=display_path,
+        value_types=fields.NAMED_VALUE_TYPES,
+        required=("units",),
+        kinds=fields.VALUE_KINDS,
+        problems=problems,
+    )
 
 
 def _check_unit_is_known(
@@ -177,22 +248,18 @@ def _check_named_values(
     body: Mapping[Any, Any],
     line: int,
     display_path: str,
+    value_types: dict[str, FieldType],
+    required: tuple[str, ...],
+    kinds: tuple[str, ...],
     problems: ProblemCollector,
 ) -> None:
     """Add the problems of the entries under a source's `values`.
 
     `body` is the source's mapping as loaded, and `line` is the line of the source's key.
-    Each entry needs its own units.
+    `values` must be a mapping whose entries are mappings. Each entry must have the
+    fields of `value_types`, with those in `required`, and exactly one of `kinds` if
+    `kinds` is not empty.
     """
-    # For `values` that is not a mapping of mappings, _check_fields reported the problem
-    if not fields.is_mapping_of_mappings(body["values"]):
-        return
-    # The units go under each value, not on the source
-    if "units" in body:
-        units_line = reader.get_key_line(body, "units", line)
-        message = f"'units' of source '{source_name}' goes under each of its values"
-        problems.add(display_path, units_line, message)
-        return
     # A source with named values must have at least one value
     values = body["values"]
     if not values:
@@ -203,20 +270,19 @@ def _check_named_values(
     for value_name, entry in values.items():
         entry_line = reader.get_key_line(values, value_name, line)
         owner = f"value '{value_name}' of source '{source_name}'"
-        # The fields of a value must be known and of the right type, with units
+        # The fields of a value must be known and of the right type
         _check_fields(
             display_path=display_path,
             mapping=entry,
             line=entry_line,
             owner=owner,
-            field_types=fields.NAMED_VALUE_TYPES,
-            required=("units",),
+            field_types=value_types,
+            required=required,
             problems=problems,
         )
-        # A value must be either a number or a file
-        kinds = [kind for kind in fields.VALUE_KINDS if kind in entry]
-        if len(kinds) != 1:
-            message = f"{owner} needs exactly one of {', '.join(fields.VALUE_KINDS)}"
+        # A value must give its data in exactly one way, such as a number or a file
+        if kinds and len([kind for kind in kinds if kind in entry]) != 1:
+            message = f"{owner} needs exactly one of {', '.join(kinds)}"
             problems.add(display_path, entry_line, message)
         # The unit of a value must be a known unit
         _check_unit_is_known(

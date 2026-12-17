@@ -1,0 +1,15 @@
+location,vehicle,metric,year,sex,age_start,age_end,pregnant,wealth_quintile,value,source_sheet,source_cell,raw
+nigeria,wheat,coverage,current,,,,,total,0.55,Burden x Vehicle Matrix,T9,0.55
+nigeria,wheat,coverage,current,,,,,1,0.4,Nigeria (stratified),C20,0.4
+nigeria,wheat,coverage,current,,,,,2,0.5,Nigeria (stratified),D20,0.5
+nigeria,wheat,coverage,current,,,,,3,0.5,Nigeria (stratified),E20,0.5
+nigeria,wheat,coverage,current,,,,,4,0.6,Nigeria (stratified),F20,0.6
+nigeria,wheat,coverage,current,,,,,5,0.7,Nigeria (stratified),G20,0.7
+nigeria,wheat,coverage,2035,,,,,total,0.8,Coverage Over Time,F11,0.8
+nigeria,wheat,compliance,current,,,,,total,0.05,Burden x Vehicle Matrix,X9,0.05
+nigeria,wheat,compliance,current,,,,,total,0.5,Nigeria (stratified),X30,50%
+nigeria,wheat,compliance,2035,,,,,total,0.9,Coverage Over Time,F12,0.9
+nigeria,wheat,fortifiable,current,,,,,total,,Burden x Vehicle Matrix,Z9,40% (2022)
+nigeria,,inadequate_intake:iron,current,,,,,total,0.569,Burden x Vehicle Matrix,H9,0.569
+nigeria,rice,coverage,current,,,,,total,0.2,Burden x Vehicle Matrix,X10,0.2
+india,wheat,coverage,current,,,,,total,0.3,Burden x Vehicle Matrix,T5,0.3

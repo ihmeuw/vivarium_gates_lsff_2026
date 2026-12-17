@@ -11,6 +11,7 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep.inputs import reader
+from lsff_utils.data_prep.inputs.fields import LOOKUP_SOURCES
 from lsff_utils.data_prep.inputs.layout import Scope
 
 if TYPE_CHECKING:
@@ -112,7 +113,7 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 
 @dataclasses.dataclass(frozen=True)
 class SourceValue:
-    """One value of a source: a number or a file that holds a table, and its unit.
+    """One value of a source: a number, a file that holds a table, or a lookup, and its unit.
 
     The parse stage builds it from fields that it has checked.
     """
@@ -143,6 +144,50 @@ class SourceValue:
 
 
 @dataclasses.dataclass(frozen=True)
+class GatesSourceValue(SourceValue):
+    """One value of a `gates_foundation` source, looked up in the GF snapshot by its filters.
+
+    It gives no `value` or `file`: both are None.
+    """
+
+    metric: str
+    """What `metric` gives: the GF metric to select, such as `compliance`."""
+    year: int | float | str | None
+    """What `year` gives: the year to select, such as 2035. None selects `current`."""
+    wealth_quintile: int | float | str | None
+    """What `wealth_quintile` gives: the wealth quintile to select, such as `total`. None
+    selects quintiles 1 to 5."""
+
+    @property
+    def filters(self) -> dict[str, Any]:
+        """The value of each snapshot column that the lookup selects rows by, leaving out
+        the filters that are not given."""
+        given = {
+            "metric": self.metric,
+            "year": self.year,
+            "wealth_quintile": self.wealth_quintile,
+        }
+        return {column: value for column, value in given.items() if value is not None}
+
+    @classmethod
+    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> GatesSourceValue:
+        """Build one value of a `gates_foundation` source from its filters and units.
+
+        `fields` is the mapping of a named value, as loaded. The parse stage must have
+        checked it.
+        """
+        return cls(
+            value=None,
+            file=None,
+            unit=fields["units"],
+            line=line,
+            metric=fields["metric"],
+            year=fields.get("year"),
+            wealth_quintile=fields.get("wealth_quintile"),
+        )
+
+
+@dataclasses.dataclass(frozen=True)
 class Source:
     """One source of a data need: where its values come from, and the values.
 
@@ -152,8 +197,9 @@ class Source:
 
     name: str
     """The source's key under `sources`, such as `nfcms_2021`."""
-    citation: str
-    """What `citation` gives: where the values come from."""
+    citation: str | None
+    """What `citation` gives: where the values come from. None for a lookup with no
+    `citation`."""
     year: int | float | str | None
     """What `year` gives, or None if the source has no `year`."""
     line: int
@@ -171,15 +217,16 @@ class Source:
         value: SourceValue | dict[str, SourceValue]
         if "values" in fields:
             named_fields = fields["values"]
+            value_class = GatesSourceValue if name in LOOKUP_SOURCES else SourceValue
             value = {}
             for value_name, value_fields in named_fields.items():
                 value_line = reader.get_key_line(named_fields, value_name, line)
-                value[str(value_name)] = SourceValue.from_fields(value_fields, value_line)
+                value[str(value_name)] = value_class.from_fields(value_fields, value_line)
         else:
             value = SourceValue.from_fields(fields, line)
         return cls(
             name=name,
-            citation=fields["citation"],
+            citation=fields.get("citation"),
             year=fields.get("year"),
             line=line,
             _value=value,

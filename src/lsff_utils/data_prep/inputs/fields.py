@@ -17,9 +17,16 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.schema import JsonSchema
 
-SOURCE_KINDS = ("value", "values", "file", "gates_foundation", "lit", "hces", "dhs")
+SOURCE_KINDS = ("value", "values", "file", "hces", "dhs")
 VALUE_KINDS = ("value", "file")
-UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
+UNSUPPORTED_KINDS = ("hces", "dhs")
+
+LOOKUP_SOURCES = ("gates_foundation",)
+"""The source names that look their values up in an extract instead of giving them."""
+
+GATES_FOUNDATION_FILTERS = ("metric", "year", "wealth_quintile")
+"""The columns of the GF snapshot that a `gates_foundation` lookup may select rows by. The
+arm gives the location and vehicle."""
 
 
 def _is_number(value: Any) -> bool:
@@ -128,4 +135,18 @@ NAMED_VALUE_TYPES: dict[str, FieldType] = {
     "value": _VALUE,
     "file": _STRING,
     "units": _STRING,
+}
+
+LOOKUP_SOURCE_TYPES: dict[str, FieldType] = {
+    "citation": _STRING,
+    "values": FieldType(
+        is_mapping_of_mappings,
+        "a mapping of value name to its filters and units",
+        _MAPPING_SCHEMA,
+    ),
+}
+
+LOOKUP_VALUE_TYPES: dict[str, FieldType] = {
+    "units": _STRING,
+    **{column: _NUMBER_OR_STRING for column in GATES_FOUNDATION_FILTERS},
 }
