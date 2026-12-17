@@ -67,7 +67,7 @@ SNAPSHOT_QUINTILES = {
 TOTAL = "total"
 """The wealth quintile of a national value in the snapshot."""
 
-TOTAL_TOLERANCE = 0.1
+RELATIVE_TOLERANCE = 0.1
 """How far the mean of a series' quintiles may be from its total, relative to the total."""
 
 ALL_SAME = "All (assumed same)"
@@ -341,24 +341,25 @@ def to_snapshot(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _check_totals(snapshot: pd.DataFrame) -> None:
-    """Warn if the mean of a series' five quintiles is not within TOTAL_TOLERANCE of its total."""
+    """Warn if a series' quintile mean is not within RELATIVE_TOLERANCE of its total."""
     failures = []
     numeric = snapshot[snapshot.value.notna()]
     series_columns = ["location", "vehicle", "metric", "year"]
     for series, rows in numeric.groupby(series_columns, dropna=False):
         quintiles = rows[rows.wealth_quintile != TOTAL]
+        # Compare only series that have a value for all five quintiles
         if set(quintiles.wealth_quintile) != set(SNAPSHOT_QUINTILES.values()):
             continue
         mean = quintiles.value.mean()
         name = " ".join(str(part) for part in series if pd.notna(part))
         for _, total in rows[rows.wealth_quintile == TOTAL].iterrows():
-            if not np.isclose(mean, total.value, atol=0, rtol=TOTAL_TOLERANCE):
+            if not np.isclose(mean, total.value, atol=0, rtol=RELATIVE_TOLERANCE):
                 failures.append(
                     f"{name}: quintile mean {mean:.4g}, total {total.value:.4g} "
                     f"({total.source_sheet}!{total.source_cell})"
                 )
     if failures:
         logger.warning(
-            f"The mean of the quintiles is more than {TOTAL_TOLERANCE:.0%} from the total:\n"
-            + "\n".join(failures)
+            f"The mean of the quintiles is more than {RELATIVE_TOLERANCE:.0%} from the"
+            " total:\n" + "\n".join(failures)
         )
