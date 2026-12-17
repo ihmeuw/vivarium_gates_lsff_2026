@@ -6,9 +6,7 @@ import pytest
 from tests.conftest import edit, line_of, load_error, use_lookup
 
 WHEAT = "nigeria/wheat.yaml"
-NEEDS_ONE_KIND = (
-    "source 'assumed_all' needs exactly one of value, values, file, lit, hces, dhs"
-)
+NEEDS_ONE_KIND = "source 'assumed_all' needs exactly one of value, values, file, hces, dhs"
 CASES = []
 
 
@@ -161,8 +159,8 @@ def source_with_two_kinds(inputs):
 @case
 def lookup_source_not_supported_yet(inputs):
     path = inputs / WHEAT
-    edit(path, "      value: 1.0", "      lit:\n        data_source: NFCMS, Table 12")
-    return WHEAT, line_of(path, "assumed_all:"), "'lit' sources are not supported yet"
+    edit(path, "      value: 1.0", "      hces:\n        data_source: NFCMS, Table 12")
+    return WHEAT, line_of(path, "assumed_all:"), "'hces' sources are not supported yet"
 
 
 @case

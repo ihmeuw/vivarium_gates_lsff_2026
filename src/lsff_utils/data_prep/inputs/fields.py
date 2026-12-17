@@ -19,9 +19,9 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.schema import JsonSchema
 
-SOURCE_KINDS = ("value", "values", "file", "lit", "hces", "dhs")
+SOURCE_KINDS = ("value", "values", "file", "hces", "dhs")
 VALUE_KINDS = ("value", "file")
-UNSUPPORTED_KINDS = ("lit", "hces", "dhs")
+UNSUPPORTED_KINDS = ("hces", "dhs")
 
 LOOKUP_SOURCES = ("gates_foundation",)
 """The source names that look their values up in an extract instead of giving them."""
