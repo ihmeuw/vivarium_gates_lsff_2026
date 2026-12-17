@@ -164,6 +164,53 @@ def lookup_source_not_supported_yet(inputs):
 
 
 @case
+def lookup_with_no_matching_row(inputs):
+    path = use_lookup(inputs, ["metric: reach", "units: proportion"])
+    return (
+        WHEAT,
+        line_of(path, "        value:"),
+        "source 'gates_foundation': no row of the extract has location nigeria, "
+        "vehicle wheat, year current, metric reach",
+    )
+
+
+@case
+def lookup_with_empty_value(inputs):
+    path = use_lookup(
+        inputs, ["metric: fortifiable", "wealth_quintile: total", "units: proportion"]
+    )
+    return (
+        WHEAT,
+        line_of(path, "        value:"),
+        "has no value in Burden x Vehicle Matrix!Z9 ('40% (2022)')",
+    )
+
+
+@case
+def lookup_with_two_rows_for_one_value(inputs):
+    path = use_lookup(
+        inputs, ["metric: compliance", "wealth_quintile: total", "units: proportion"]
+    )
+    return (
+        WHEAT,
+        line_of(path, "        value:"),
+        "metric compliance, wealth_quintile total has no dimension columns but 2 rows: "
+        "Burden x Vehicle Matrix!X9 ('0.05'), Nigeria (stratified)!X30 ('50%')",
+    )
+
+
+@case
+def lookup_with_no_extract(inputs):
+    (inputs.parent / "extracts" / "gates_foundation_long.csv").unlink()
+    path = use_lookup(inputs, ["metric: coverage", "units: proportion"])
+    return (
+        WHEAT,
+        line_of(path, "        value:"),
+        "extract 'gates_foundation_long.csv' does not exist",
+    )
+
+
+@case
 def lookup_with_unknown_filter(inputs):
     path = use_lookup(
         inputs, ["metric: coverage", "stratum_type: national", "units: proportion"]

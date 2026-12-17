@@ -3,7 +3,7 @@ import pytest
 
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
-from tests.conftest import load
+from tests.conftest import load, use_lookup
 
 QUINTILES = ["1", "2", "3", "4", "5"]
 
@@ -89,3 +89,47 @@ def test_parameters_of_an_unresolved_data_need_raise():
     assert str(need.parameter_references["value"]) == "assumed_all"
     with pytest.raises(RuntimeError, match="'fortifiability' in nigeria/wheat.yaml is not"):
         need.parameters
+
+
+def _fortifiability(inputs_dir):
+    """The table of the Nigeria wheat fortifiability's one parameter."""
+    need = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    return need.parameters["value"].table
+
+
+def test_quintile_lookup_gives_quintiles_without_total(inputs_dir):
+    use_lookup(inputs_dir, ["metric: coverage", "units: proportion"])
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["wealth_quintile", "value"]
+    assert as_dict(table, "wealth_quintile") == {
+        "1": 0.4,
+        "2": 0.5,
+        "3": 0.5,
+        "4": 0.6,
+        "5": 0.7,
+    }
+
+
+def test_total_lookup_with_no_year_gives_the_current_national_value(inputs_dir):
+    use_lookup(
+        inputs_dir, ["metric: coverage", "wealth_quintile: total", "units: proportion"]
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["value"]
+    assert table.value.tolist() == [0.55]
+
+
+def test_lookup_year_filter_may_be_a_number(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        ["metric: compliance", "year: 2035", "wealth_quintile: total", "units: proportion"],
+    )
+    assert _fortifiability(inputs_dir).value.tolist() == [0.9]
+
+
+def test_lookup_finds_a_value_with_no_vehicle(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        ["metric: inadequate_intake:iron", "wealth_quintile: total", "units: proportion"],
+    )
+    assert _fortifiability(inputs_dir).value.tolist() == [0.569]
