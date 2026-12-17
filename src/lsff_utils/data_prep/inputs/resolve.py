@@ -34,7 +34,7 @@ _PROVENANCE = ("source_sheet", "source_cell", "raw")
 _LOOKUP_DEFAULTS = {"year": "current"}
 
 
-class _Extracts:
+class _ExtractTables:
     """The extracts in a directory, each read once when a lookup first needs it."""
 
     def __init__(self, extracts_dir: Path) -> None:
@@ -77,7 +77,7 @@ def resolve_data_needs(
     data needs. The parse stage has already checked the sources, the references, the
     units and the values that are written in the YAML.
     """
-    extracts = _Extracts(extracts_dir)
+    extracts = _ExtractTables(extracts_dir)
     with ProblemCollector() as problems:
         for needs in needs_by_path.values():
             for need in needs.values():
@@ -87,7 +87,7 @@ def resolve_data_needs(
 def _resolve_need(
     need: DataNeed,
     inputs_dir: Path,
-    extracts: _Extracts,
+    extracts: _ExtractTables,
     problems: ProblemCollector,
 ) -> None:
     """Resolve, check and broadcast a data need's parameters, keeping their units.
@@ -120,7 +120,7 @@ def _resolve_parameter(
     need: DataNeed,
     reference: ParameterReference,
     inputs_dir: Path,
-    extracts: _Extracts,
+    extracts: _ExtractTables,
     problems: ProblemCollector,
 ) -> Parameter | None:
     """Follow a parameter's reference to its source, and return its table and unit.
