@@ -11,8 +11,9 @@ year, value (numeric or empty) and raw (the cell as typed, e.g. '32.0% (2022)').
 
 `to_snapshot` puts those rows in the long format every extract shares
 (`utilities.KEY_COLUMNS`), so all extracts are read the same way. It keeps only the
-national and wealth quintile rows: a national value is wealth quintile 'total'.
-`check_totals` then warns about each series whose quintiles do not agree with its total.
+national and wealth quintile rows: a national value is wealth quintile 'total'. It then
+runs `_check_totals`, which warns about each series whose quintiles do not agree with its
+total.
 
 Formula cells are skipped and counted: they only link to other cells we already read,
 and their cached results may be stale. 'Reach over Time' and 'DFS Bouillon Standards'
@@ -313,7 +314,9 @@ def extract(workbook: str | pathlib.Path) -> pd.DataFrame:
 
 
 def to_snapshot(df: pd.DataFrame) -> pd.DataFrame:
-    """The national and wealth quintile rows of an extract, in the snapshot's columns."""
+    """The national and wealth quintile rows of an extract, in the snapshot's columns,
+    with each series' quintiles checked against its total."""
+    # Drop the subnational rows (region, zone, residence): nothing uses them
     df = df[df.stratum_type.isin(["national", "wealth_quintile"])]
     quintile_rows = df.stratum_type == "wealth_quintile"
     unknown = set(df.stratum[quintile_rows]) - set(SNAPSHOT_QUINTILES)
@@ -332,10 +335,12 @@ def to_snapshot(df: pd.DataFrame) -> pd.DataFrame:
             "raw": df.raw,
         }
     )
-    return snapshot.reindex(columns=SNAPSHOT_COLUMNS).reset_index(drop=True)
+    snapshot = snapshot.reindex(columns=SNAPSHOT_COLUMNS).reset_index(drop=True)
+    _check_totals(snapshot)
+    return snapshot
 
 
-def check_totals(snapshot: pd.DataFrame) -> None:
+def _check_totals(snapshot: pd.DataFrame) -> None:
     """Warn if the mean of a series' five quintiles is not within TOTAL_TOLERANCE of its total."""
     failures = []
     numeric = snapshot[snapshot.value.notna()]

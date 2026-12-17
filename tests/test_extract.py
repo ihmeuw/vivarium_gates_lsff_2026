@@ -201,13 +201,13 @@ def warnings() -> Iterator[list[str]]:
     logger.remove(handler)
 
 
-def test_check_totals_passes_within_tolerance(warnings: list[str]) -> None:
-    gates_foundation.check_totals(_series(0.55, [0.4, 0.5, 0.5, 0.6, 0.7]))
+def test_to_snapshot_passes_totals_within_tolerance(warnings: list[str]) -> None:
+    _series(0.55, [0.4, 0.5, 0.5, 0.6, 0.7])
     assert warnings == []
 
 
-def test_check_totals_warns_outside_tolerance(warnings: list[str]) -> None:
-    gates_foundation.check_totals(_series(0.9, [0.4, 0.5, 0.5, 0.6, 0.7]))
+def test_to_snapshot_warns_about_totals_outside_tolerance(warnings: list[str]) -> None:
+    _series(0.9, [0.4, 0.5, 0.5, 0.6, 0.7])
     assert len(warnings) == 1
     assert "nigeria wheat coverage current: quintile mean 0.54, total 0.9" in warnings[0]
 
@@ -221,10 +221,10 @@ def test_check_totals_warns_outside_tolerance(warnings: list[str]) -> None:
     ],
     ids=["no total value", "missing quintile value", "missing quintile row"],
 )
-def test_check_totals_skips_series_without_both(
+def test_to_snapshot_skips_totals_check_without_both(
     total: float | None, quintiles: list[float | None], warnings: list[str]
 ) -> None:
-    gates_foundation.check_totals(_series(total, quintiles))
+    _series(total, quintiles)
     assert warnings == []
 
 
