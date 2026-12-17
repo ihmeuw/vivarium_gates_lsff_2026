@@ -48,7 +48,7 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
     strategy = SAMPLE_STRATEGIES.get_strategy(consumption.compute_strategy)
     result = strategy.call(consumption.parameters)
     assert set(result.value_name) == {"share", "mean", "sd"}
-    assert len(result) == 18
+    assert len(result) == 15
 
     concentration = arm["iron_baseline_concentration"]
     strategy = SAMPLE_STRATEGIES.get_strategy(concentration.compute_strategy)

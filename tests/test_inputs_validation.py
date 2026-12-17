@@ -605,7 +605,7 @@ def file_missing_wealth_quintiles(inputs):
     return (
         WHEAT,
         line,
-        "file 'x.csv' is missing wealth quintiles ['3', '4', '5', 'total']",
+        "file 'x.csv' is missing wealth quintiles ['3', '4', '5']",
     )
 
 

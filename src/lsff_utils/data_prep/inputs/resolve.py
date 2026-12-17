@@ -19,7 +19,8 @@ if TYPE_CHECKING:
     from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
 
 _DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
-_QUINTILES = ("1", "2", "3", "4", "5", "total")
+_QUINTILES = ("1", "2", "3", "4", "5")
+_TOTAL = "total"
 
 
 class _BroadcastError(ValueError):
@@ -113,6 +114,7 @@ def _resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
     """A long CSV in the data directory as a table of dimension columns and `value`.
 
     `relative_path` is relative to the data directory, as `file` gives it in the YAML.
+    Rows whose wealth quintile is `total` are dropped without being checked.
 
     Raises
     ------
@@ -124,6 +126,7 @@ def _resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
         path = _find_data_file(inputs_dir, relative_path)
         table = _read_csv(path)
         _check_columns(table)
+        table = _drop_totals(table)
         table = _convert_values(table)
         _check_combinations(table)
     except ValueError as error:
@@ -163,6 +166,13 @@ def _check_columns(table: pd.DataFrame) -> None:
         raise ValueError(f"has unknown dimension columns {unknown}")
 
 
+def _drop_totals(table: pd.DataFrame) -> pd.DataFrame:
+    """Return the table without the rows whose wealth quintile is `total`."""
+    if "wealth_quintile" not in table.columns:
+        return table
+    return table[table["wealth_quintile"] != _TOTAL].reset_index(drop=True)
+
+
 def _get_dimensions(table: pd.DataFrame) -> list[str]:
     """The table's dimension columns, which are all columns but `value`."""
     return [column for column in table.columns if column != strategies.VALUE]
@@ -184,8 +194,8 @@ def _convert_values(table: pd.DataFrame) -> pd.DataFrame:
 def _check_combinations(table: pd.DataFrame) -> None:
     """Raise if the table's rows are not every combination of its dimensions, once each.
 
-    A `wealth_quintile` column must hold every wealth quintile. A table with no dimension
-    columns must have one row.
+    A `wealth_quintile` column must hold every wealth quintile from 1 to 5. A table with no
+    dimension columns must have one row.
     """
     dimensions = _get_dimensions(table)
     if "wealth_quintile" in dimensions:
