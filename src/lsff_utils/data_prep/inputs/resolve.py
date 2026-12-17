@@ -194,6 +194,17 @@ def _resolve_lookup(
         value, or the rows are not one per combination of their dimensions. The message
         lists the rows.
     """
+    selection = _get_selection(extract, filters, display_path)
+    described = ", ".join(f"{column} {value}" for column, value in selection.items())
+    rows = _select_rows(extract, selection, keep_totals="wealth_quintile" in filters)
+    _check_rows(rows, described)
+    return _to_table(rows, filters, described)
+
+
+def _get_selection(
+    extract: pd.DataFrame, filters: Mapping[str, Any], display_path: str
+) -> dict[str, Any]:
+    """Return the columns and values a lookup selects. Raise if the extract lacks one."""
     defaults = {
         column: value for column, value in _LOOKUP_DEFAULTS.items() if column in extract
     }
@@ -201,21 +212,35 @@ def _resolve_lookup(
     missing = sorted({*selection, "wealth_quintile", strategies.VALUE} - set(extract.columns))
     if missing:
         raise ValueError(f"the extract has no columns {missing}")
+    return selection
+
+
+def _select_rows(
+    extract: pd.DataFrame, selection: Mapping[str, Any], keep_totals: bool
+) -> pd.DataFrame:
+    """Return the rows of an extract that match a selection."""
     rows = extract
     for column, wanted in selection.items():
         if column == "vehicle":
             rows = rows[rows["vehicle"].isin([wanted, ""])]
         else:
             rows = rows[rows[column] == str(wanted)]
-    if "wealth_quintile" not in filters:
+    if not keep_totals:
         rows = rows[rows["wealth_quintile"] != _TOTAL]
+    return rows
 
-    described = ", ".join(f"{column} {value}" for column, value in selection.items())
+
+def _check_rows(rows: pd.DataFrame, described: str) -> None:
+    """Raise if no row was selected or a selected row has no value."""
     if rows.empty:
         raise ValueError(f"no row of the extract has {described}")
     blank = rows[rows[strategies.VALUE].str.strip() == ""]
     if not blank.empty:
         raise ValueError(f"{described} has no value in {_describe_rows(blank)}")
+
+
+def _to_table(rows: pd.DataFrame, filters: Mapping[str, Any], described: str) -> pd.DataFrame:
+    """Return the selected rows as a table of the open dimension columns and `value`."""
     dimensions = [
         column
         for column in rows.columns
