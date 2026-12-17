@@ -14,6 +14,7 @@ import pandas as pd
 
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import layout
+from lsff_utils.data_prep.inputs.data_need import GatesSourceValue
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
@@ -128,7 +129,7 @@ def _resolve_parameter(
     """
     source_value = need.get_source_value(reference)
     try:
-        if source_value.filters is not None:
+        if isinstance(source_value, GatesSourceValue):
             extract = extracts.get(reference.source_name)
             table = _resolve_lookup(extract, source_value.filters, need.path)
         elif source_value.file is not None:

@@ -127,28 +127,63 @@ class SourceValue:
     """What `units` gives: the unit of the value."""
     line: int
     """The 1-based line of the source's key or, for a named value, of the value's key."""
-    filters: dict[str, Any] | None = None
-    """The value of each extract column that a lookup selects rows by. None if the value
-    is not a lookup."""
 
     @classmethod
-    def from_fields(
-        cls, fields: Mapping[Any, Any], line: int, is_lookup: bool = False
-    ) -> SourceValue:
-        """Build one value of a source from fields that give `value`, `file` or filters.
+    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> SourceValue:
+        """Build one value of a source from fields that give `value` or `file`.
 
         `fields` is the mapping of a source or of a named value, as loaded. The parse
         stage must have checked it.
         """
-        filters = None
-        if is_lookup:
-            filters = {str(key): value for key, value in fields.items() if key != "units"}
         return cls(
             value=fields.get("value"),
             file=fields.get("file"),
             unit=fields["units"],
             line=line,
-            filters=filters,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class GatesSourceValue(SourceValue):
+    """One value of a `gates_foundation` source, looked up in the GF snapshot by its filters.
+
+    It gives no `value` or `file`: both are None.
+    """
+
+    metric: str
+    """What `metric` gives: the GF metric to select, such as `compliance`."""
+    year: int | float | str | None
+    """What `year` gives: the year to select, such as 2035. None selects `current`."""
+    wealth_quintile: int | float | str | None
+    """What `wealth_quintile` gives: the wealth quintile to select, such as `total`. None
+    selects quintiles 1 to 5."""
+
+    @property
+    def filters(self) -> dict[str, Any]:
+        """The value of each snapshot column that the lookup selects rows by, leaving out
+        the filters that are not given."""
+        given = {
+            "metric": self.metric,
+            "year": self.year,
+            "wealth_quintile": self.wealth_quintile,
+        }
+        return {column: value for column, value in given.items() if value is not None}
+
+    @classmethod
+    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> GatesSourceValue:
+        """Build one value of a `gates_foundation` source from its filters and units.
+
+        `fields` is the mapping of a named value, as loaded. The parse stage must have
+        checked it.
+        """
+        return cls(
+            value=None,
+            file=None,
+            unit=fields["units"],
+            line=line,
+            metric=fields["metric"],
+            year=fields.get("year"),
+            wealth_quintile=fields.get("wealth_quintile"),
         )
 
 
@@ -182,12 +217,11 @@ class Source:
         value: SourceValue | dict[str, SourceValue]
         if "values" in fields:
             named_fields = fields["values"]
+            value_class = GatesSourceValue if name in LOOKUP_SOURCES else SourceValue
             value = {}
             for value_name, value_fields in named_fields.items():
                 value_line = reader.get_key_line(named_fields, value_name, line)
-                value[str(value_name)] = SourceValue.from_fields(
-                    value_fields, value_line, is_lookup=name in LOOKUP_SOURCES
-                )
+                value[str(value_name)] = value_class.from_fields(value_fields, value_line)
         else:
             value = SourceValue.from_fields(fields, line)
         return cls(

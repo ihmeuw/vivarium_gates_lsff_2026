@@ -114,10 +114,6 @@ _LOOKUP_VALUE_DESCRIPTIONS = {
     "units": "The unit of the values in the extract.",
     "metric": "The metric to select, such as coverage or g_per_capita.",
     "year": "The year to select, such as 2035. Leave it out for current.",
-    "sex": "The sex to select. Leave it out to keep each sex as a dimension.",
-    "age_start": "The start of the age group to select.",
-    "age_end": "The end of the age group to select.",
-    "pregnant": "Whether to select the values for pregnant women.",
     "wealth_quintile": (
         "The wealth quintile to select, such as total for the national value. Leave it out "
         "to get quintiles 1 to 5."

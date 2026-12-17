@@ -12,8 +12,6 @@ import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep.extract.utilities import EXTRACT_COLUMNS
-
 if TYPE_CHECKING:
     from typing import Any, Callable
 
@@ -26,11 +24,9 @@ UNSUPPORTED_KINDS = ("hces", "dhs")
 LOOKUP_SOURCES = ("gates_foundation",)
 """The source names that look their values up in an extract instead of giving them."""
 
-LOOKUP_FILTERS = (
-    *[column for column in EXTRACT_COLUMNS if column not in ("location", "vehicle", "value")],
-    "year",
-)
-"""The extract columns a lookup may select rows by. The arm gives the location and vehicle."""
+GATES_FOUNDATION_FILTERS = ("metric", "year", "wealth_quintile")
+"""The columns of the GF snapshot that a `gates_foundation` lookup may select rows by. The
+arm gives the location and vehicle."""
 
 
 def _is_number(value: Any) -> bool:
@@ -152,5 +148,5 @@ LOOKUP_SOURCE_TYPES: dict[str, FieldType] = {
 
 LOOKUP_VALUE_TYPES: dict[str, FieldType] = {
     "units": _STRING,
-    **{column: _NUMBER_OR_STRING for column in LOOKUP_FILTERS},
+    **{column: _NUMBER_OR_STRING for column in GATES_FOUNDATION_FILTERS},
 }

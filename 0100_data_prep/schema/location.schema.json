@@ -78,36 +78,8 @@
     "lookup_value": {
       "additionalProperties": false,
       "properties": {
-        "age_end": {
-          "description": "The end of the age group to select.",
-          "type": [
-            "number",
-            "string"
-          ]
-        },
-        "age_start": {
-          "description": "The start of the age group to select.",
-          "type": [
-            "number",
-            "string"
-          ]
-        },
         "metric": {
           "description": "The metric to select, such as coverage or g_per_capita.",
-          "type": [
-            "number",
-            "string"
-          ]
-        },
-        "pregnant": {
-          "description": "Whether to select the values for pregnant women.",
-          "type": [
-            "number",
-            "string"
-          ]
-        },
-        "sex": {
-          "description": "The sex to select. Leave it out to keep each sex as a dimension.",
           "type": [
             "number",
             "string"
