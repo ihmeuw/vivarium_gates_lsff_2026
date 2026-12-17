@@ -20,7 +20,7 @@ from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from pathlib import Path
     from typing import Any
 
@@ -34,7 +34,7 @@ _PROVENANCE = ("source_sheet", "source_cell", "raw")
 _LOOKUP_DEFAULTS = {"year": "current"}
 
 
-class _ExtractTables:
+class _ExtractedTables:
     """The extracts in a directory, each read once when a lookup first needs it."""
 
     def __init__(self, extracts_dir: Path) -> None:
@@ -77,7 +77,7 @@ def resolve_data_needs(
     data needs. The parse stage has already checked the sources, the references, the
     units and the values that are written in the YAML.
     """
-    extracts = _ExtractTables(extracts_dir)
+    extracts = _ExtractedTables(extracts_dir)
     with ProblemCollector() as problems:
         for needs in needs_by_path.values():
             for need in needs.values():
@@ -87,7 +87,7 @@ def resolve_data_needs(
 def _resolve_need(
     need: DataNeed,
     inputs_dir: Path,
-    extracts: _ExtractTables,
+    extracts: _ExtractedTables,
     problems: ProblemCollector,
 ) -> None:
     """Resolve, check and broadcast a data need's parameters, keeping their units.
@@ -120,7 +120,7 @@ def _resolve_parameter(
     need: DataNeed,
     reference: ParameterReference,
     inputs_dir: Path,
-    extracts: _ExtractTables,
+    extracts: _ExtractedTables,
     problems: ProblemCollector,
 ) -> Parameter | None:
     """Follow a parameter's reference to its source, and return its table and unit.
@@ -194,39 +194,42 @@ def _resolve_lookup(
         value, or the rows are not one per combination of their dimensions. The message
         lists the rows.
     """
-    selection = _get_selection(extract, filters, display_path)
-    described = ", ".join(f"{column} {value}" for column, value in selection.items())
-    rows = _select_rows(extract, selection, keep_totals="wealth_quintile" in filters)
+    lookup_filters = _get_lookup_filters(extract.columns, filters, display_path)
+    described = ", ".join(f"{column} {value}" for column, value in lookup_filters.items())
+    rows = _select_rows(extract, lookup_filters, drop_totals="wealth_quintile" not in filters)
     _check_rows(rows, described)
     return _to_table(rows, filters, described)
 
 
-def _get_selection(
-    extract: pd.DataFrame, filters: Mapping[str, Any], display_path: str
+def _get_lookup_filters(
+    columns: Collection[str], filters: Mapping[str, Any], display_path: str
 ) -> dict[str, Any]:
-    """Return the columns and values a lookup selects. Raise if the extract lacks one."""
+    """Return the columns and values a lookup selects, given the extract's columns."""
     defaults = {
-        column: value for column, value in _LOOKUP_DEFAULTS.items() if column in extract
+        column: value for column, value in _LOOKUP_DEFAULTS.items() if column in columns
     }
-    selection = {**_get_arm_filters(display_path), **defaults, **filters}
-    missing = sorted({*selection, "wealth_quintile", strategies.VALUE} - set(extract.columns))
-    if missing:
-        raise ValueError(f"the extract has no columns {missing}")
-    return selection
+    return {**_get_arm_filters(display_path), **defaults, **filters}
 
 
 def _select_rows(
-    extract: pd.DataFrame, selection: Mapping[str, Any], keep_totals: bool
+    extract: pd.DataFrame, lookup_filters: Mapping[str, Any], drop_totals: bool
 ) -> pd.DataFrame:
-    """Return the rows of an extract that match a selection."""
+    """Return the rows of an extract that match the lookup filters.
+
+    Raise if the extract lacks a column that the lookup filters need.
+    """
+    needed = {*lookup_filters, "wealth_quintile", strategies.VALUE}
+    missing = sorted(needed - set(extract.columns))
+    if missing:
+        raise ValueError(f"the extract has no columns {missing}")
     rows = extract
-    for column, wanted in selection.items():
+    for column, wanted in lookup_filters.items():
         if column == "vehicle":
             rows = rows[rows["vehicle"].isin([wanted, ""])]
         else:
             rows = rows[rows[column] == str(wanted)]
-    if not keep_totals:
-        rows = rows[rows["wealth_quintile"] != _TOTAL]
+    if drop_totals:
+        rows = _drop_totals(rows)
     return rows
 
 
