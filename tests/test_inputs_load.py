@@ -6,6 +6,7 @@ import pytest
 from lsff_utils import config_utils
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError, parser
 from lsff_utils.data_prep.inputs.arms import build_arms
+from lsff_utils.data_prep.inputs.data_need import Source
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
@@ -240,6 +241,19 @@ def test_sources_are_typed(inputs_dir):
     u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption"]
     mean = u5.sources["nfcms_u5_mean"].get_value()
     assert (mean.file, mean.value, mean.unit) == ("nigeria_u5_mean.csv", None, "g/day")
+
+
+def test_lookup_source_gives_its_filters():
+    fields = {
+        "values": {
+            "share": {"metric": "coverage", "wealth_quintile": "total", "units": "proportion"}
+        }
+    }
+    source = Source.from_fields("gates_foundation", fields, line=3)
+    assert source.citation is None
+    share = source.get_value("share")
+    assert share.filters == {"metric": "coverage", "wealth_quintile": "total"}
+    assert (share.unit, share.value, share.file) == ("proportion", None, None)
 
 
 def test_data_needs_are_typed(inputs_dir):

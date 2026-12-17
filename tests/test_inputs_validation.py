@@ -3,12 +3,11 @@ point: the file, the line (None when it is not checked) and a fragment of the me
 
 import pytest
 
-from tests.conftest import edit, line_of, load_error
+from tests.conftest import edit, line_of, load_error, use_lookup
 
 WHEAT = "nigeria/wheat.yaml"
 NEEDS_ONE_KIND = (
-    "source 'assumed_all' needs exactly one of value, values, file, gates_foundation, lit, "
-    "hces, dhs"
+    "source 'assumed_all' needs exactly one of value, values, file, lit, hces, dhs"
 )
 CASES = []
 
@@ -164,6 +163,82 @@ def lookup_source_not_supported_yet(inputs):
     path = inputs / WHEAT
     edit(path, "      value: 1.0", "      lit:\n        data_source: NFCMS, Table 12")
     return WHEAT, line_of(path, "assumed_all:"), "'lit' sources are not supported yet"
+
+
+@case
+def lookup_with_unknown_filter(inputs):
+    path = use_lookup(
+        inputs, ["metric: coverage", "stratum_type: national", "units: proportion"]
+    )
+    return (
+        WHEAT,
+        line_of(path, "stratum_type:"),
+        "unknown field 'stratum_type' in value 'value' of source 'gates_foundation'",
+    )
+
+
+@case
+def lookup_with_no_metric(inputs):
+    path = use_lookup(inputs, ["year: current", "units: proportion"])
+    return (
+        WHEAT,
+        line_of(path, "        value:"),
+        "value 'value' of source 'gates_foundation' is missing 'metric'",
+    )
+
+
+@case
+def lookup_with_no_units(inputs):
+    path = use_lookup(inputs, ["metric: coverage"])
+    return (
+        WHEAT,
+        line_of(path, "        value:"),
+        "value 'value' of source 'gates_foundation' is missing 'units'",
+    )
+
+
+@case
+def lookup_with_unknown_unit(inputs):
+    path = use_lookup(inputs, ["metric: coverage", "units: percentish"])
+    return WHEAT, line_of(path, "        value:"), "unknown unit 'percentish'"
+
+
+@case
+def lookup_with_a_value_on_the_source(inputs):
+    path = use_lookup(inputs, ["metric: coverage", "units: proportion"])
+    edit(path, "    gates_foundation:\n", "    gates_foundation:\n      value: 1.0\n")
+    return (
+        WHEAT,
+        line_of(path, "      value: 1.0"),
+        "unknown field 'value' in source 'gates_foundation'",
+    )
+
+
+@case
+def lookup_in_global_file(inputs):
+    path = inputs / "global.yaml"
+    edit(path, "    value: meta_analysis", "    value: gates_foundation.value")
+    edit(
+        path,
+        "    meta_analysis:\n      citation: Fortification effect meta-analysis, Table 2\n"
+        "      value: 2.08\n      units: g/L\n",
+        "    gates_foundation:\n      values:\n        value:\n"
+        "          metric: coverage\n          units: proportion\n",
+    )
+    return (
+        "global.yaml",
+        line_of(path, "gates_foundation:"),
+        "source 'gates_foundation' looks its values up by location, "
+        "so it cannot be in global.yaml",
+    )
+
+
+@case
+def lookup_with_no_values(inputs):
+    path = inputs / WHEAT
+    edit(path, "    value: assumed_all", "    value: gates_foundation.value")
+    edit(path, "    assumed_all:", "    gates_foundation:")
+    return WHEAT, line_of(path, "gates_foundation:"), "is missing 'values'"
 
 
 # Parameters

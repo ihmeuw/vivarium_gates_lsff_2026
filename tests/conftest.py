@@ -108,3 +108,21 @@ def line_of(path, text, occurrence=1):
         number for number, line in enumerate(path.read_text().splitlines(), 1) if text in line
     ]
     return lines[occurrence - 1]
+
+
+def use_lookup(inputs_dir, value_fields):
+    """Make the Nigeria wheat fortifiability use a gates_foundation lookup.
+
+    The lookup's one value, `value`, has these fields, such as `metric: coverage`.
+    Return the path of the arm file.
+    """
+    path = inputs_dir / "nigeria/wheat.yaml"
+    edit(path, "    value: assumed_all", "    value: gates_foundation.value")
+    edit(
+        path,
+        "    assumed_all:\n      citation: Research team assumption\n      value: 1.0\n"
+        "      units: proportion\n",
+        "    gates_foundation:\n      values:\n        value:\n"
+        + "".join(f"          {line}\n" for line in value_fields),
+    )
+    return path

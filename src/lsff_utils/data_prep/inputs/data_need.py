@@ -11,6 +11,7 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep.inputs import reader
+from lsff_utils.data_prep.inputs.fields import LOOKUP_SOURCES
 from lsff_utils.data_prep.inputs.layout import Scope
 
 if TYPE_CHECKING:
@@ -112,7 +113,7 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 
 @dataclasses.dataclass(frozen=True)
 class SourceValue:
-    """One value of a source: a number or a file that holds a table, and its unit.
+    """One value of a source: a number, a file that holds a table, or a lookup, and its unit.
 
     The parse stage builds it from fields that it has checked.
     """
@@ -126,19 +127,28 @@ class SourceValue:
     """What `units` gives: the unit of the value."""
     line: int
     """The 1-based line of the source's key or, for a named value, of the value's key."""
+    filters: dict[str, Any] | None = None
+    """The value of each extract column that a lookup selects rows by. None if the value
+    is not a lookup."""
 
     @classmethod
-    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> SourceValue:
-        """Build one value of a source from fields that give `value` or `file`.
+    def from_fields(
+        cls, fields: Mapping[Any, Any], line: int, is_lookup: bool = False
+    ) -> SourceValue:
+        """Build one value of a source from fields that give `value`, `file` or filters.
 
         `fields` is the mapping of a source or of a named value, as loaded. The parse
         stage must have checked it.
         """
+        filters = None
+        if is_lookup:
+            filters = {str(key): value for key, value in fields.items() if key != "units"}
         return cls(
             value=fields.get("value"),
             file=fields.get("file"),
             unit=fields["units"],
             line=line,
+            filters=filters,
         )
 
 
@@ -152,8 +162,9 @@ class Source:
 
     name: str
     """The source's key under `sources`, such as `nfcms_2021`."""
-    citation: str
-    """What `citation` gives: where the values come from."""
+    citation: str | None
+    """What `citation` gives: where the values come from. None for a lookup with no
+    `citation`."""
     year: int | float | str | None
     """What `year` gives, or None if the source has no `year`."""
     line: int
@@ -174,12 +185,14 @@ class Source:
             value = {}
             for value_name, value_fields in named_fields.items():
                 value_line = reader.get_key_line(named_fields, value_name, line)
-                value[str(value_name)] = SourceValue.from_fields(value_fields, value_line)
+                value[str(value_name)] = SourceValue.from_fields(
+                    value_fields, value_line, is_lookup=name in LOOKUP_SOURCES
+                )
         else:
             value = SourceValue.from_fields(fields, line)
         return cls(
             name=name,
-            citation=fields["citation"],
+            citation=fields.get("citation"),
             year=fields.get("year"),
             line=line,
             _value=value,
