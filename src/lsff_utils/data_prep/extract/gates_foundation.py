@@ -9,10 +9,10 @@
 Its columns are source_sheet, source_cell, country, vehicle, stratum_type, stratum, metric,
 year, value (numeric or empty) and raw (the cell as typed, e.g. '32.0% (2022)').
 
-`to_snapshot` puts those rows in the schema of the microdata extracts, so every extract is
-read the same way. It keeps only the national and wealth quintile rows: a national value is
-wealth quintile 'total'. `check_totals` then warns about each series whose quintiles do not
-agree with its total.
+`to_snapshot` puts those rows in the long format every extract shares
+(`utilities.KEY_COLUMNS`), so all extracts are read the same way. It keeps only the
+national and wealth quintile rows: a national value is wealth quintile 'total'.
+`check_totals` then warns about each series whose quintiles do not agree with its total.
 
 Formula cells are skipped and counted: they only link to other cells we already read,
 and their cached results may be stale. 'Reach over Time' and 'DFS Bouillon Standards'
@@ -37,12 +37,17 @@ from loguru import logger
 from openpyxl.workbook.workbook import Workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
-from lsff_utils.data_prep.extract.utilities import EXTRACT_COLUMNS
-
 SNAPSHOT_COLUMNS = [
-    *EXTRACT_COLUMNS[:3],
+    "location",
+    "vehicle",
+    "metric",
     "year",
-    *EXTRACT_COLUMNS[3:],
+    "sex",
+    "age_start",
+    "age_end",
+    "pregnant",
+    "wealth_quintile",
+    "value",
     "source_sheet",
     "source_cell",
     "raw",
