@@ -55,6 +55,8 @@ _DRAFT = "http://json-schema.org/draft-07/schema#"
 _DATA_NEED = "data_need"
 _SOURCE = "source"
 _NAMED_VALUE = "named_value"
+_LOOKUP_SOURCE = "lookup_source"
+_LOOKUP_VALUE = "lookup_value"
 
 _NEED_DESCRIPTIONS = {
     "reason": "Why these sources and this compute strategy were chosen.",
@@ -99,6 +101,30 @@ _NAMED_VALUE_DESCRIPTIONS = {
 }
 """The description of each field of a named value that the editor shows."""
 
+_LOOKUP_SOURCE_DESCRIPTIONS = {
+    "citation": "Where the data come from. Optional: the extract records each value's cell.",
+    "values": (
+        "Named values, such as share and mean. Each one has its own units and the extract "
+        "columns that select its rows."
+    ),
+}
+"""The description of each field of a lookup source that the editor shows."""
+
+_LOOKUP_VALUE_DESCRIPTIONS = {
+    "units": "The unit of the values in the extract.",
+    "metric": "The metric to select, such as coverage or g_per_capita.",
+    "year": "The year to select, such as 2035. Leave it out for current.",
+    "sex": "The sex to select. Leave it out to keep each sex as a dimension.",
+    "age_start": "The start of the age group to select.",
+    "age_end": "The end of the age group to select.",
+    "pregnant": "Whether to select the values for pregnant women.",
+    "wealth_quintile": (
+        "The wealth quintile to select, such as total for the national value. Leave it out "
+        "to get quintiles 1 to 5."
+    ),
+}
+"""The description of each filter and field of a lookup value that the editor shows."""
+
 
 def build_schemas(
     kinds: Sequence[DataNeedKind], arms: Sequence[Arm], strategy_names: Sequence[str]
@@ -124,6 +150,11 @@ def build_schemas(
     - A named value has exactly the fields of `fields.NAMED_VALUE_TYPES`, with their
       types. It requires `units`, which is one of `strategies.KNOWN_UNITS`, and gives
       exactly one of `value` and `file`.
+    - A source named in `fields.LOOKUP_SOURCES` is a lookup source instead. It has the
+      fields of `fields.LOOKUP_SOURCE_TYPES` and requires `values`, which holds at least
+      one lookup value. Its `citation` is optional. A lookup value has the fields of
+      `fields.LOOKUP_VALUE_TYPES`, and requires `metric` and `units`, which is one of
+      `strategies.KNOWN_UNITS`. The global file allows no lookup source.
 
     The result does not depend on the order of `arms` or of `strategy_names`.
 
@@ -169,9 +200,11 @@ def build_schemas(
                 for name in sorted(kind_by_name)
             },
             "definitions": {
-                _DATA_NEED: _build_need_schema(strategy_names),
+                _DATA_NEED: _build_need_schema(strategy_names, scope),
                 _SOURCE: _build_source_schema(),
                 _NAMED_VALUE: _build_named_value_schema(),
+                _LOOKUP_SOURCE: _build_lookup_source_schema(),
+                _LOOKUP_VALUE: _build_lookup_value_schema(),
             },
         }
     return schemas
@@ -188,10 +221,19 @@ def _get_reference(definition: str) -> str:
     return f"#/definitions/{definition}"
 
 
-def _build_need_schema(strategy_names: Sequence[str]) -> JsonSchema:
-    """Return the schema of one data need: all fields required, and no other allowed."""
+def _build_need_schema(strategy_names: Sequence[str], scope: Scope) -> JsonSchema:
+    """Return the schema of one data need: all fields required, and no other allowed.
+
+    A lookup source takes its location from its file, so the global file allows none.
+    """
     properties = _build_properties(fields.NEED_TYPES, _NEED_DESCRIPTIONS)
     properties["compute_strategy"]["enum"] = sorted(strategy_names)
+    lookup_source = (
+        {"$ref": _get_reference(_LOOKUP_SOURCE)} if scope != Scope.GLOBAL else False
+    )
+    properties["sources"]["properties"] = {
+        name: lookup_source for name in fields.LOOKUP_SOURCES
+    }
     properties["sources"]["additionalProperties"] = {"$ref": _get_reference(_SOURCE)}
     return {
         "type": "object",
@@ -255,6 +297,31 @@ def _build_named_value_schema() -> JsonSchema:
         "required": ["units"],
         # `oneOf` of the two kinds means exactly one: both kinds together match twice
         "oneOf": [{"required": [kind]} for kind in fields.VALUE_KINDS],
+    }
+
+
+def _build_lookup_source_schema() -> JsonSchema:
+    """Return the schema of a source that looks its values up in an extract."""
+    properties = _build_properties(fields.LOOKUP_SOURCE_TYPES, _LOOKUP_SOURCE_DESCRIPTIONS)
+    properties["values"]["minProperties"] = 1
+    properties["values"]["additionalProperties"] = {"$ref": _get_reference(_LOOKUP_VALUE)}
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": properties,
+        "required": ["values"],
+    }
+
+
+def _build_lookup_value_schema() -> JsonSchema:
+    """Return the schema of one entry under the `values` of a lookup source."""
+    properties = _build_properties(fields.LOOKUP_VALUE_TYPES, _LOOKUP_VALUE_DESCRIPTIONS)
+    properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": properties,
+        "required": ["metric", "units"],
     }
 
 
