@@ -39,7 +39,7 @@ hces_consumption:
 # Survey microdata that the etl rule extracts to 0100_data_prep/extracts/<survey>_long.csv.
 # A survey is extracted again only when its settings here differ from the ones recorded in
 # 0100_data_prep/extracts/microdata_sources.csv.
-# TODO: MIC-7924, move each location's settings to its location.yaml.
+# TODO: MIC-7949, decide whether to move each location's settings to its location.yaml.
 microdata:
   dhs:
     india:
