@@ -8,6 +8,7 @@ from lsff_utils import data_prep
 from lsff_utils.data_prep import compute_strategies  # noqa: F401 (the patch replaces it)
 from lsff_utils.data_prep.inputs import (
     Arm,
+    DataNeedGroupKind,
     DataNeedKind,
     InputError,
     data_need,
@@ -40,28 +41,37 @@ def _is_iron_arm(arm):
     return "iron" in arm.fortificants
 
 
+CONSUMPTION = DataNeedGroupKind(name="consumption")
+U5_CONSUMPTION = DataNeedGroupKind(name="u5_consumption")
+
 TEST_KINDS = [
+    DataNeedKind(short_name="share", group_kind=CONSUMPTION, unit="proportion"),
+    DataNeedKind(short_name="mean", group_kind=CONSUMPTION, unit="g/day"),
+    DataNeedKind(short_name="sd", group_kind=CONSUMPTION, unit="g/day"),
     DataNeedKind(
-        name="consumption",
-        units={"share": "proportion", "mean": "g/day", "sd": "g/day"},
-    ),
-    DataNeedKind(
-        name="u5_consumption",
-        units={"mean": "g/day", "sd": "g/day"},
+        short_name="mean",
+        group_kind=U5_CONSUMPTION,
+        unit="g/day",
         required=_is_nigeria_arm,
     ),
-    DataNeedKind(name="fortifiability", units={"value": "proportion"}),
-    DataNeedKind(name="{fortificant}_baseline_concentration", units={"value": "mcg/g"}),
     DataNeedKind(
-        name="{fortificant}_intervention_coverage",
-        units={"value": "proportion"},
+        short_name="sd",
+        group_kind=U5_CONSUMPTION,
+        unit="g/day",
+        required=_is_nigeria_arm,
+    ),
+    DataNeedKind(short_name="fortifiability", unit="proportion"),
+    DataNeedKind(short_name="{fortificant}_baseline_concentration", unit="mcg/g"),
+    DataNeedKind(
+        short_name="{fortificant}_intervention_coverage",
+        unit="proportion",
         varies_by_scenario=True,
         required=_is_no_arm,
     ),
     DataNeedKind(
-        name="{vehicle}_hb_effect",
-        scope=Scope.GLOBAL,
-        units={"value": "g/L"},
+        short_name="{vehicle}_hb_effect",
+        _scope=Scope.GLOBAL,
+        unit="g/L",
         required=_is_iron_arm,
     ),
 ]

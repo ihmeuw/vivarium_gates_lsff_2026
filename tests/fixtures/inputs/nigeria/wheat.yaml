@@ -2,11 +2,6 @@ consumption:
   reason: NFCMS share and mean; NFCMS SD applied to consumers
   decider: research team
   date_of_decision: 2026-10-02
-  compute_strategy: consumer_cv
-  parameters:
-    share: nfcms_2021.share
-    mean: nfcms_2021.mean
-    survey_sd: nfcms_2021.sd
   sources:
     nfcms_2021:
       citation: NFCMS 2021, Tables 146 and 147
@@ -24,15 +19,27 @@ consumption:
       citation: Example survey, Table 4
       value: 30.1
       units: g/day
+  data_needs:
+    share:
+      compute_strategy: consumer_share
+      parameters:
+        share: nfcms_2021.share
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: nfcms_2021.mean
+    sd:
+      reason: Survey SD rescaled to consumers with a constant CV
+      compute_strategy: consumer_sd
+      parameters:
+        share: nfcms_2021.share
+        mean: nfcms_2021.mean
+        survey_sd: nfcms_2021.sd
 
 u5_consumption:
   reason: NFCMS under-5 means by age group; one SD per sex
   decider: research team
   date_of_decision: 2026-10-02
-  compute_strategy: identity
-  parameters:
-    mean: nfcms_u5_mean
-    sd: nfcms_u5_sd
   sources:
     nfcms_u5_mean:
       citation: NFCMS 2021, Table 150
@@ -42,6 +49,16 @@ u5_consumption:
       citation: NFCMS 2021, Table 151
       file: nigeria_u5_sd.csv
       units: g/day
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: nfcms_u5_mean
+    sd:
+      compute_strategy: u5_sd
+      parameters:
+        mean: nfcms_u5_mean
+        sd: nfcms_u5_sd
 
 fortifiability:
   reason: All wheat flour in Nigeria is industrially milled
