@@ -14,13 +14,13 @@ import pandas as pd
 
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import layout
-from lsff_utils.data_prep.inputs.data_need import GatesSourceValue
+from lsff_utils.data_prep.inputs.data_need import LookupSourceValue
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Mapping
     from pathlib import Path
     from typing import Any
 
@@ -31,7 +31,6 @@ _QUINTILES = ("1", "2", "3", "4", "5")
 _TOTAL = "total"
 _EXTRACT_SUFFIX = "_long.csv"
 _PROVENANCE = ("source_sheet", "source_cell", "raw")
-_LOOKUP_DEFAULTS = {"year": "current"}
 
 
 class _ExtractedTables:
@@ -129,7 +128,7 @@ def _resolve_parameter(
     """
     source_value = need.get_source_value(reference)
     try:
-        if isinstance(source_value, GatesSourceValue):
+        if isinstance(source_value, LookupSourceValue):
             extract = extracts.get(reference.source_name)
             table = _resolve_lookup(extract, source_value.filters, need.path)
         elif source_value.file is not None:
@@ -182,8 +181,7 @@ def _resolve_lookup(
     """The rows of an extract that a lookup selects, as a table of dimension columns and `value`.
 
     The data need's file gives the location and vehicle: `nigeria/wheat.yaml` selects the
-    rows of Nigeria that are for wheat or for no vehicle. A lookup with no `year` selects
-    the `current` rows, if the extract has a `year` column. A `total` wealth quintile row is
+    rows of Nigeria that are for wheat or for no vehicle. A `total` wealth quintile row is
     selected only when the filters ask for it. The rows must be one per combination of the
     dimensions that the filters leave open, and each must have a value.
 
@@ -194,21 +192,11 @@ def _resolve_lookup(
         value, or the rows are not one per combination of their dimensions. The message
         lists the rows.
     """
-    lookup_filters = _get_lookup_filters(extract.columns, filters, display_path)
+    lookup_filters = {**_get_arm_filters(display_path), **filters}
     described = ", ".join(f"{column} {value}" for column, value in lookup_filters.items())
     rows = _select_rows(extract, lookup_filters, drop_totals="wealth_quintile" not in filters)
     _check_rows(rows, described)
     return _to_table(rows, filters, described)
-
-
-def _get_lookup_filters(
-    columns: Collection[str], filters: Mapping[str, Any], display_path: str
-) -> dict[str, Any]:
-    """Return the columns and values a lookup selects, given the extract's columns."""
-    defaults = {
-        column: value for column, value in _LOOKUP_DEFAULTS.items() if column in columns
-    }
-    return {**_get_arm_filters(display_path), **defaults, **filters}
 
 
 def _select_rows(

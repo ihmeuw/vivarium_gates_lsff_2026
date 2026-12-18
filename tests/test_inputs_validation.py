@@ -6,7 +6,7 @@ import pytest
 from tests.conftest import edit, line_of, load_error, use_lookup
 
 WHEAT = "nigeria/wheat.yaml"
-NEEDS_ONE_KIND = "source 'assumed_all' needs exactly one of value, values, file, hces, dhs"
+NEEDS_ONE_KIND = "source 'assumed_all' needs exactly one of value, values, file"
 CASES = []
 
 
@@ -157,17 +157,17 @@ def source_with_two_kinds(inputs):
 
 
 @case
-def lookup_source_not_supported_yet(inputs):
+def lookup_name_as_a_source_field(inputs):
     path = inputs / WHEAT
-    edit(path, "      value: 1.0", "      hces:\n        data_source: NFCMS, Table 12")
-    return WHEAT, line_of(path, "assumed_all:"), "'hces' sources are not supported yet"
+    edit(path, "      value: 1.0", "      value: 1.0\n      hces:\n        metric: share")
+    return WHEAT, line_of(path, "hces:"), "unknown field 'hces' in source 'assumed_all'"
 
 
-def _get_lookup_value_line(path):
+def _get_lookup_value_line(path, source="gates_foundation"):
     """The line of the key of the one value of the lookup source that `use_lookup` writes."""
     # The value's key is two lines below the source's key, after `values:`. Other lines
     # of the file also hold `value:` with the same indent
-    return line_of(path, "    gates_foundation:") + 2
+    return line_of(path, f"    {source}:") + 2
 
 
 @case
@@ -236,6 +236,28 @@ def lookup_with_no_metric(inputs):
         WHEAT,
         _get_lookup_value_line(path),
         "value 'value' of source 'gates_foundation' is missing 'metric'",
+    )
+
+
+@case
+def gates_lookup_with_a_microdata_filter(inputs):
+    path = use_lookup(inputs, ["metric: coverage", "sex: female", "units: proportion"])
+    return (
+        WHEAT,
+        line_of(path, "sex: female"),
+        "unknown field 'sex' in value 'value' of source 'gates_foundation'",
+    )
+
+
+@case
+def microdata_lookup_with_a_gates_filter(inputs):
+    path = use_lookup(
+        inputs, ["metric: vehicle_consumption_any", "year: 2035", "units: proportion"], "hces"
+    )
+    return (
+        WHEAT,
+        line_of(path, "year: 2035"),
+        "unknown field 'year' in value 'value' of source 'hces'",
     )
 
 

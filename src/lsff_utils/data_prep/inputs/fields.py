@@ -21,16 +21,8 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.schema import JsonSchema
 
-SOURCE_KINDS = ("value", "values", "file", "hces", "dhs")
+SOURCE_KINDS = ("value", "values", "file")
 VALUE_KINDS = ("value", "file")
-UNSUPPORTED_KINDS = ("hces", "dhs")
-
-LOOKUP_SOURCES = ("gates_foundation",)
-"""The source names that look their values up in an extract instead of giving them."""
-
-GATES_FOUNDATION_FILTERS = ("metric", "year", "wealth_quintile")
-"""The columns of the GF snapshot that a `gates_foundation` lookup may select rows by. The
-arm gives the location and vehicle."""
 
 
 def _is_number(value: Any) -> bool:
@@ -239,11 +231,32 @@ LOOKUP_SOURCE_FIELDS: dict[str, Field] = {
 }
 """The fields of a lookup source: a source whose name is one of `LOOKUP_SOURCES`."""
 
-LOOKUP_VALUE_FIELDS: dict[str, Field] = {
+GATES_FOUNDATION_VALUE_FIELDS: dict[str, Field] = {
     "units": Field(_STRING),
     "metric": Field(_NUMBER_OR_STRING),
     "year": Field(_NUMBER_OR_STRING, required=False),
     "wealth_quintile": Field(_NUMBER_OR_STRING, required=False),
 }
-"""The fields of a value of a lookup source: its units, and each of
-`GATES_FOUNDATION_FILTERS`."""
+"""The fields of a value of a `gates_foundation` source: its units, and the columns of the
+GF snapshot that it may select rows by. The file gives the location and vehicle."""
+
+MICRODATA_VALUE_FIELDS: dict[str, Field] = {
+    "units": Field(_STRING),
+    "metric": Field(_STRING),
+    "sex": Field(_STRING, required=False),
+    "age_group": Field(_STRING, required=False),
+    "pregnant": Field(_STRING, required=False),
+    "wealth_quintile": Field(_NUMBER_OR_STRING, required=False),
+}
+"""The fields of a value of a `dhs` or `hces` source: its units, and the columns of the
+microdata extract that it may select rows by. The file gives the location and vehicle."""
+
+LOOKUP_VALUE_FIELDS: dict[str, dict[str, Field]] = {
+    "gates_foundation": GATES_FOUNDATION_VALUE_FIELDS,
+    "dhs": MICRODATA_VALUE_FIELDS,
+    "hces": MICRODATA_VALUE_FIELDS,
+}
+"""The fields of a value of each lookup source, by source name."""
+
+LOOKUP_SOURCES = tuple(LOOKUP_VALUE_FIELDS)
+"""The source names that look their values up in an extract instead of giving them."""

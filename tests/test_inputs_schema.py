@@ -35,7 +35,7 @@ NEED_FIELDS = (
     "parameters",
     "sources",
 )
-UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
+NON_SOURCE_KINDS = ("gates_foundation", "lit", "hces", "dhs")
 SCHEMA_FILES = {
     Scope.ARM: "arm.schema.json",
     Scope.LOCATION: "location.schema.json",
@@ -405,9 +405,10 @@ def test_source_with_two_value_kinds_is_invalid():
     assert _get_source_errors(_make_value_source(file="nigeria_u5_mean.csv"))
 
 
-@pytest.mark.parametrize("kind", UNSUPPORTED_KINDS)
-def test_source_of_an_unsupported_kind_is_invalid(kind):
-    """A source that gives gates_foundation, lit, hces or dhs is invalid."""
+@pytest.mark.parametrize("kind", NON_SOURCE_KINDS)
+def test_source_of_an_unknown_kind_is_invalid(kind):
+    """A source that gives gates_foundation, lit, hces or dhs as a field is invalid. A
+    lookup is a source with one of these names, not a field of a source."""
     lookup = {"data_source": "NFCMS, Table 12"}
     assert _get_source_errors(_make_value_source()) == []
     # In place of the value
@@ -542,7 +543,7 @@ SOURCE_BODIES = [
     ),
     *[
         pytest.param({"citation": "NFCMS 2021", kind: LOOKUP}, id=f"{kind}_alone")
-        for kind in UNSUPPORTED_KINDS
+        for kind in NON_SOURCE_KINDS
     ],
     # The units of a source
     pytest.param({"citation": "NFCMS 2021", "value": 1.0}, id="value_without_units"),
@@ -605,12 +606,12 @@ def test_schema_and_loader_agree_on_a_source(body):
 
 
 def _make_lookup_source(**lookup_values):
-    """A valid gates_foundation lookup source, with the given values added or replaced."""
+    """A valid lookup source, with the given values added or replaced."""
     values = {"share": {"metric": "coverage", "units": "proportion"}}
     return {"values": {**values, **lookup_values}}
 
 
-LOOKUP_BODIES = [
+GATES_FOUNDATION_BODIES = [
     # Valid lookups
     pytest.param(_make_lookup_source(), id="lookup"),
     pytest.param({**_make_lookup_source(), "citation": "GF workbook"}, id="with_citation"),
@@ -653,26 +654,74 @@ LOOKUP_BODIES = [
         _make_lookup_source(share={"metric": ["coverage"], "units": "%"}),
         id="filter_a_list",
     ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "sex": "female", "units": "%"}),
+        id="microdata_filter",
+    ),
 ]
 """gates_foundation source bodies, valid and invalid, that the schema and the loader must
 judge alike."""
 
+MICRODATA_BODIES = [
+    pytest.param(_make_lookup_source(), id="lookup"),
+    pytest.param(
+        _make_lookup_source(
+            share={
+                "metric": "hemoglobin_mean_disparities",
+                "sex": "female",
+                "age_group": "15_to_125",
+                "pregnant": "pregnant",
+                "wealth_quintile": 3,
+                "units": "g/L",
+            }
+        ),
+        id="with_filters",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "year": 2035, "units": "%"}),
+        id="gates_foundation_filter",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "age_start": 15, "units": "%"}),
+        id="extract_column_that_is_not_a_filter",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "sex": 1, "units": "%"}),
+        id="sex_a_number",
+    ),
+    pytest.param(_make_lookup_source(share={"units": "%"}), id="missing_metric"),
+]
+"""dhs and hces source bodies, valid and invalid, that the schema and the loader must
+judge alike."""
 
-@pytest.mark.parametrize("body", LOOKUP_BODIES)
-def test_schema_and_loader_agree_on_a_lookup_source(body):
-    """The schema accepts a gates_foundation source exactly when the loader's check of the
-    source accepts it."""
+LOOKUP_CASES = [
+    *[
+        pytest.param("gates_foundation", *case.values, id=case.id)
+        for case in GATES_FOUNDATION_BODIES
+    ],
+    *[
+        pytest.param(name, *case.values, id=f"{name}-{case.id}")
+        for name in ("dhs", "hces")
+        for case in MICRODATA_BODIES
+    ],
+]
+
+
+@pytest.mark.parametrize("name, body", LOOKUP_CASES)
+def test_schema_and_loader_agree_on_a_lookup_source(name, body):
+    """The schema accepts a lookup source exactly when the loader's check of the source
+    accepts it."""
     problems = ProblemCollector()
     loader_accepts = validation.check_source(
-        name="gates_foundation",
+        name=name,
         body=body,
         line=1,
         display_path="nigeria/wheat.yaml",
         problems=problems,
     )
     need = _make_need(
-        parameters={"value": "gates_foundation.share"},
-        sources={"gates_foundation": body},
+        parameters={"value": f"{name}.share"},
+        sources={name: body},
     )
     schema_errors = _get_need_errors(need)
     schema_accepts = schema_errors == []

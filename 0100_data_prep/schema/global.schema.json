@@ -46,7 +46,9 @@
           },
           "description": "The sources of the data need. Give each source a name of your choice.",
           "properties": {
-            "gates_foundation": false
+            "dhs": false,
+            "gates_foundation": false,
+            "hces": false
           },
           "type": "object"
         }
@@ -58,6 +60,142 @@
         "compute_strategy",
         "parameters",
         "sources"
+      ],
+      "type": "object"
+    },
+    "dhs_source": {
+      "additionalProperties": false,
+      "properties": {
+        "citation": {
+          "description": "Where the data come from. Optional: the extract records each value's cell.",
+          "type": "string"
+        },
+        "values": {
+          "additionalProperties": {
+            "$ref": "#/definitions/dhs_value"
+          },
+          "description": "Named values, such as share and mean. Each one has its own units and the extract columns that select its rows.",
+          "minProperties": 1,
+          "type": "object"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "type": "object"
+    },
+    "dhs_value": {
+      "additionalProperties": false,
+      "properties": {
+        "age_group": {
+          "description": "The age group to select, such as 15_to_125. Leave it out to keep age group as a dimension.",
+          "type": "string"
+        },
+        "metric": {
+          "description": "The metric to select, such as hemoglobin_mean_disparities.",
+          "type": "string"
+        },
+        "pregnant": {
+          "description": "The pregnancy status to select: pregnant or not_pregnant. Give it when the rows have both.",
+          "type": "string"
+        },
+        "sex": {
+          "description": "The sex to select: female or male. Leave it out to keep sex as a dimension.",
+          "type": "string"
+        },
+        "units": {
+          "description": "The unit of the values in the extract.",
+          "enum": [
+            "%",
+            "g/(mg/person-day)",
+            "g/L",
+            "g/dL",
+            "g/day",
+            "mcg/g",
+            "ppm",
+            "proportion",
+            "ratio"
+          ],
+          "type": "string"
+        },
+        "wealth_quintile": {
+          "description": "The wealth quintile to select, such as 3. Leave it out to get quintiles 1 to 5.",
+          "type": [
+            "number",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "units",
+        "metric"
+      ],
+      "type": "object"
+    },
+    "gates_foundation_source": {
+      "additionalProperties": false,
+      "properties": {
+        "citation": {
+          "description": "Where the data come from. Optional: the extract records each value's cell.",
+          "type": "string"
+        },
+        "values": {
+          "additionalProperties": {
+            "$ref": "#/definitions/gates_foundation_value"
+          },
+          "description": "Named values, such as share and mean. Each one has its own units and the extract columns that select its rows.",
+          "minProperties": 1,
+          "type": "object"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "type": "object"
+    },
+    "gates_foundation_value": {
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "description": "The metric to select, such as coverage or g_per_capita.",
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "units": {
+          "description": "The unit of the values in the extract.",
+          "enum": [
+            "%",
+            "g/(mg/person-day)",
+            "g/L",
+            "g/dL",
+            "g/day",
+            "mcg/g",
+            "ppm",
+            "proportion",
+            "ratio"
+          ],
+          "type": "string"
+        },
+        "wealth_quintile": {
+          "description": "The wealth quintile to select, such as total for the national value. Leave it out to get quintiles 1 to 5.",
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "year": {
+          "description": "The year to select, such as 2035. Leave it out for current.",
+          "type": [
+            "number",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "units",
+        "metric"
       ],
       "type": "object"
     },
@@ -106,7 +244,7 @@
       ],
       "type": "object"
     },
-    "lookup_source": {
+    "hces_source": {
       "additionalProperties": false,
       "properties": {
         "citation": {
@@ -115,7 +253,7 @@
         },
         "values": {
           "additionalProperties": {
-            "$ref": "#/definitions/lookup_value"
+            "$ref": "#/definitions/hces_value"
           },
           "description": "Named values, such as share and mean. Each one has its own units and the extract columns that select its rows.",
           "minProperties": 1,
@@ -127,15 +265,24 @@
       ],
       "type": "object"
     },
-    "lookup_value": {
+    "hces_value": {
       "additionalProperties": false,
       "properties": {
+        "age_group": {
+          "description": "The age group to select, such as 15_to_125. Leave it out to keep age group as a dimension.",
+          "type": "string"
+        },
         "metric": {
-          "description": "The metric to select, such as coverage or g_per_capita.",
-          "type": [
-            "number",
-            "string"
-          ]
+          "description": "The metric to select, such as hemoglobin_mean_disparities.",
+          "type": "string"
+        },
+        "pregnant": {
+          "description": "The pregnancy status to select: pregnant or not_pregnant. Give it when the rows have both.",
+          "type": "string"
+        },
+        "sex": {
+          "description": "The sex to select: female or male. Leave it out to keep sex as a dimension.",
+          "type": "string"
         },
         "units": {
           "description": "The unit of the values in the extract.",
@@ -153,14 +300,7 @@
           "type": "string"
         },
         "wealth_quintile": {
-          "description": "The wealth quintile to select, such as total for the national value. Leave it out to get quintiles 1 to 5.",
-          "type": [
-            "number",
-            "string"
-          ]
-        },
-        "year": {
-          "description": "The year to select, such as 2035. Leave it out for current.",
+          "description": "The wealth quintile to select, such as 3. Leave it out to get quintiles 1 to 5.",
           "type": [
             "number",
             "string"

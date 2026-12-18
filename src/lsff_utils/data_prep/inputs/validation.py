@@ -200,10 +200,6 @@ def check_source(
     if len(kinds) != 1:
         message = f"{owner} needs exactly one of {', '.join(fields.SOURCE_KINDS)}"
         problems.add(display_path, line, message)
-    # Only `value`, `values` and `file` are supported so far
-    elif kinds[0] in fields.UNSUPPORTED_KINDS:
-        message = f"'{kinds[0]}' sources are not supported yet"
-        problems.add(display_path, line, message)
     elif kinds[0] in fields.VALUE_KINDS:
         _check_source_unit(
             name=name, body=body, line=line, display_path=display_path, problems=problems
@@ -222,7 +218,10 @@ def _check_lookup_source(
     display_path: str,
     problems: ProblemCollector,
 ) -> None:
-    """Add the problems of a lookup source's values, which give its filters and units."""
+    """Add the problems of a lookup source's values, which give its filters and units.
+
+    Each lookup source has its own filters, so a filter of another source is unknown.
+    """
     # For `values` that is not a mapping of mappings, _check_fields reported the problem
     if not fields.is_mapping_of_mappings(body.get("values")):
         return
@@ -231,7 +230,7 @@ def _check_lookup_source(
         body=body,
         line=line,
         display_path=display_path,
-        value_fields=fields.LOOKUP_VALUE_FIELDS,
+        value_fields=fields.LOOKUP_VALUE_FIELDS[name],
         kinds=(),
         problems=problems,
     )

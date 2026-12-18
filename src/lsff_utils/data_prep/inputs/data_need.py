@@ -20,11 +20,11 @@ standard deviation of one survey, are separate data needs of one group.
 
 from __future__ import annotations
 
+import abc
 import dataclasses
 from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep.inputs import reader
-from lsff_utils.data_prep.inputs.fields import LOOKUP_SOURCES
 from lsff_utils.data_prep.inputs.layout import Scope
 
 if TYPE_CHECKING:
@@ -34,6 +34,10 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.arms import Arm
     from lsff_utils.data_prep.strategies import Parameter
+
+
+_CURRENT_YEAR = "current"
+"""The `year` that a `gates_foundation` lookup selects when it gives none."""
 
 
 def _is_any_arm(arm: Arm) -> bool:
@@ -269,11 +273,22 @@ class SourceValue:
 
 
 @dataclasses.dataclass(frozen=True)
-class GatesSourceValue(SourceValue):
-    """One value of a `gates_foundation` source, looked up in the GF snapshot by its filters.
+class LookupSourceValue(SourceValue, abc.ABC):
+    """One value of a lookup source, looked up in an extract by its filters.
 
-    It gives no `value` or `file`: both are None.
+    It gives no `value` or `file`: both are None. A column that no filter selects stays a
+    dimension of the value's table.
     """
+
+    @property
+    @abc.abstractmethod
+    def filters(self) -> dict[str, Any]:
+        """The value of each extract column that the lookup selects rows by."""
+
+
+@dataclasses.dataclass(frozen=True)
+class GatesSourceValue(LookupSourceValue):
+    """One value of a `gates_foundation` source, looked up in the GF snapshot."""
 
     metric: str
     """What `metric` gives: the GF metric to select, such as `compliance`."""
@@ -285,14 +300,15 @@ class GatesSourceValue(SourceValue):
 
     @property
     def filters(self) -> dict[str, Any]:
-        """The value of each snapshot column that the lookup selects rows by, leaving out
-        the filters that are not given."""
-        given = {
+        """The value of each snapshot column that the lookup selects rows by: `year` is
+        `current` if not given, and `wealth_quintile` is left out if not given."""
+        filters = {
+            "year": _CURRENT_YEAR if self.year is None else self.year,
             "metric": self.metric,
-            "year": self.year,
-            "wealth_quintile": self.wealth_quintile,
         }
-        return {column: value for column, value in given.items() if value is not None}
+        if self.wealth_quintile is not None:
+            filters["wealth_quintile"] = self.wealth_quintile
+        return filters
 
     @classmethod
     def from_fields(cls, fields: Mapping[Any, Any], line: int) -> GatesSourceValue:
@@ -310,6 +326,62 @@ class GatesSourceValue(SourceValue):
             year=fields.get("year"),
             wealth_quintile=fields.get("wealth_quintile"),
         )
+
+
+@dataclasses.dataclass(frozen=True)
+class MicrodataSourceValue(LookupSourceValue):
+    """One value of a `dhs` or `hces` source, looked up in the survey's microdata extract."""
+
+    metric: str
+    """What `metric` gives: the metric to select, such as `hemoglobin_mean_disparities`."""
+    sex: str | None
+    """What `sex` gives: `female` or `male`. None keeps sex as a dimension."""
+    age_group: str | None
+    """What `age_group` gives, such as `15_to_125`. None keeps age group as a dimension."""
+    pregnant: str | None
+    """What `pregnant` gives: `pregnant` or `not_pregnant`. None selects every row."""
+    wealth_quintile: int | float | str | None
+    """What `wealth_quintile` gives, such as 3. None keeps quintiles 1 to 5 as a dimension."""
+
+    @property
+    def filters(self) -> dict[str, Any]:
+        """The value of each extract column that the lookup selects rows by, leaving out
+        the filters that are not given."""
+        given = {
+            "metric": self.metric,
+            "sex": self.sex,
+            "age_group": self.age_group,
+            "pregnant": self.pregnant,
+            "wealth_quintile": self.wealth_quintile,
+        }
+        return {column: value for column, value in given.items() if value is not None}
+
+    @classmethod
+    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> MicrodataSourceValue:
+        """Build one value of a `dhs` or `hces` source from its filters and units.
+
+        `fields` is the mapping of a named value, as loaded. The parse stage must have
+        checked it.
+        """
+        return cls(
+            value=None,
+            file=None,
+            unit=fields["units"],
+            line=line,
+            metric=fields["metric"],
+            sex=fields.get("sex"),
+            age_group=fields.get("age_group"),
+            pregnant=fields.get("pregnant"),
+            wealth_quintile=fields.get("wealth_quintile"),
+        )
+
+
+_LOOKUP_VALUE_CLASSES: dict[str, type[LookupSourceValue]] = {
+    "gates_foundation": GatesSourceValue,
+    "dhs": MicrodataSourceValue,
+    "hces": MicrodataSourceValue,
+}
+"""The class of a value of each lookup source, by source name."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -342,7 +414,7 @@ class Source:
         value: SourceValue | dict[str, SourceValue]
         if "values" in fields:
             named_fields = fields["values"]
-            value_class = GatesSourceValue if name in LOOKUP_SOURCES else SourceValue
+            value_class = _LOOKUP_VALUE_CLASSES.get(name, SourceValue)
             value = {}
             for value_name, value_fields in named_fields.items():
                 value_line = reader.get_key_line(named_fields, value_name, line)

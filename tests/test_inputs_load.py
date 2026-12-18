@@ -6,7 +6,11 @@ import pytest
 from lsff_utils import config_utils
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError, parser
 from lsff_utils.data_prep.inputs.arms import build_arms
-from lsff_utils.data_prep.inputs.data_need import GatesSourceValue, Source
+from lsff_utils.data_prep.inputs.data_need import (
+    GatesSourceValue,
+    MicrodataSourceValue,
+    Source,
+)
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
@@ -273,8 +277,34 @@ def test_lookup_source_gives_its_filters():
     share = source.get_value("share")
     assert isinstance(share, GatesSourceValue)
     assert (share.metric, share.year, share.wealth_quintile) == ("coverage", None, "total")
-    assert share.filters == {"metric": "coverage", "wealth_quintile": "total"}
+    assert share.filters == {
+        "year": "current",
+        "metric": "coverage",
+        "wealth_quintile": "total",
+    }
     assert (share.unit, share.value, share.file) == ("proportion", None, None)
+
+
+@pytest.mark.parametrize("name", ["dhs", "hces"])
+def test_microdata_source_gives_only_the_filters_it_is_given(name):
+    fields = {
+        "values": {
+            "mean": {
+                "metric": "hemoglobin_mean_disparities",
+                "sex": "female",
+                "pregnant": "pregnant",
+                "units": "g/L",
+            }
+        }
+    }
+    mean = Source.from_fields(name, fields, line=3).get_value("mean")
+    assert isinstance(mean, MicrodataSourceValue)
+    assert mean.filters == {
+        "metric": "hemoglobin_mean_disparities",
+        "sex": "female",
+        "pregnant": "pregnant",
+    }
+    assert (mean.unit, mean.value, mean.file) == ("g/L", None, None)
 
 
 def test_data_needs_are_typed(inputs_dir):
