@@ -41,6 +41,10 @@ if TYPE_CHECKING:
     from lsff_utils.data_prep.strategies import Parameter
 
 
+NAME_PLACEHOLDERS = ("fortificant", "vehicle")
+"""The placeholders that the name of a kind can have, without braces."""
+
+
 def _is_any_arm(arm: Arm) -> bool:
     """Every arm requires the data need."""
     return True
@@ -114,7 +118,7 @@ class DataNeedKind:
         kind's name."""
         return frozenset(
             placeholder
-            for placeholder in ("fortificant", "vehicle")
+            for placeholder in NAME_PLACEHOLDERS
             if f"{{{placeholder}}}" in self.name
         )
 
@@ -533,7 +537,7 @@ class DataNeed:
             builds such a data need.
         """
         placeholders = self.kind.placeholders
-        for placeholder in ("fortificant", "vehicle"):
+        for placeholder in NAME_PLACEHOLDERS:
             value = getattr(self, placeholder)
             if placeholder in placeholders and value is None:
                 raise ValueError(
@@ -618,17 +622,9 @@ class DataNeed:
         filled in, such as `fortifiability` or `iron_baseline_coverage`. For a data need
         in a group, it is the full name, such as `consumption.share`. It equals the key
         that the parse stage returns the data need under."""
-        # `__post_init__` has checked that each placeholder of the kind's name has a
-        # value. A value that is None is left out, so that it never fills a name
-        values = {
-            placeholder: value
-            for placeholder, value in (
-                ("fortificant", self.fortificant),
-                ("vehicle", self.vehicle),
-            )
-            if value is not None
-        }
-        return self.kind.name.format(**values)
+        # `format` ignores a value that the name has no placeholder for, and
+        # `__post_init__` has checked that each placeholder of the name has a value
+        return self.kind.name.format(fortificant=self.fortificant, vehicle=self.vehicle)
 
     @property
     def reason(self) -> str:
