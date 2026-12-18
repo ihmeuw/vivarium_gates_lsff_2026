@@ -54,6 +54,42 @@
       ],
       "type": "object"
     },
+    "group_data_need": {
+      "additionalProperties": false,
+      "properties": {
+        "compute_strategy": {
+          "description": "The compute strategy that turns the sources into the values.",
+          "enum": [
+            "identity"
+          ],
+          "type": "string"
+        },
+        "date_of_decision": {
+          "description": "The date of the decision, such as 2026-10-01. Leave it out to use the date of the group.",
+          "type": "string"
+        },
+        "decider": {
+          "description": "Who made the decision. Leave it out to use the decider of the group.",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The source of the group that each parameter of the compute strategy takes its value from: a source name such as nfcms_2021, or a source name and a value name such as nfcms_2021.mean.",
+          "type": "object"
+        },
+        "reason": {
+          "description": "Why these sources and this compute strategy were chosen. Leave it out to use the reason of the group.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "compute_strategy",
+        "parameters"
+      ],
+      "type": "object"
+    },
     "lookup_source": {
       "additionalProperties": false,
       "properties": {
@@ -116,8 +152,8 @@
         }
       },
       "required": [
-        "metric",
-        "units"
+        "units",
+        "metric"
       ],
       "type": "object"
     },
@@ -285,12 +321,71 @@
   },
   "properties": {
     "consumption": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/data_need"
+      "additionalProperties": false,
+      "description": "A group of data needs that share one set of sources: consumption.mean, consumption.sd, consumption.share.",
+      "properties": {
+        "data_needs": {
+          "additionalProperties": false,
+          "description": "The data needs of the group. Each one has its own compute strategy and parameters.",
+          "minProperties": 1,
+          "properties": {
+            "mean": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in g/day."
+            },
+            "sd": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in g/day."
+            },
+            "share": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in proportion."
+            }
+          },
+          "type": "object"
+        },
+        "date_of_decision": {
+          "description": "The default date of decision of the data needs of the group.",
+          "type": "string"
+        },
+        "decider": {
+          "description": "The default decider of the data needs of the group.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "The default reason of the data needs of the group.",
+          "type": "string"
+        },
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/definitions/source"
+          },
+          "description": "The sources that every data need of the group can use. Give each source a name of your choice.",
+          "properties": {
+            "gates_foundation": {
+              "$ref": "#/definitions/lookup_source"
+            }
+          },
+          "type": "object"
         }
+      },
+      "required": [
+        "sources",
+        "data_needs"
       ],
-      "description": "Values: share in proportion, mean in g/day, sd in g/day."
+      "type": "object"
     },
     "folate_baseline_concentration": {
       "allOf": [
@@ -298,7 +393,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in mcg/g."
+      "description": "Value in mcg/g."
     },
     "folate_baseline_coverage": {
       "allOf": [
@@ -306,7 +401,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "folate_baseline_effectiveness": {
       "allOf": [
@@ -314,7 +409,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "folate_intervention_concentration": {
       "allOf": [
@@ -322,7 +417,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in mcg/g."
+      "description": "Value in mcg/g."
     },
     "folate_intervention_coverage": {
       "allOf": [
@@ -330,7 +425,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "folate_intervention_effectiveness": {
       "allOf": [
@@ -338,7 +433,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "fortifiability": {
       "allOf": [
@@ -346,7 +441,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "iron_baseline_concentration": {
       "allOf": [
@@ -354,7 +449,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in mcg/g."
+      "description": "Value in mcg/g."
     },
     "iron_baseline_coverage": {
       "allOf": [
@@ -362,7 +457,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "iron_baseline_effectiveness": {
       "allOf": [
@@ -370,7 +465,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "iron_intervention_concentration": {
       "allOf": [
@@ -378,7 +473,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in mcg/g."
+      "description": "Value in mcg/g."
     },
     "iron_intervention_coverage": {
       "allOf": [
@@ -386,7 +481,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "iron_intervention_effectiveness": {
       "allOf": [
@@ -394,15 +489,66 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in proportion."
+      "description": "Value in proportion."
     },
     "u5_consumption": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/data_need"
+      "additionalProperties": false,
+      "description": "A group of data needs that share one set of sources: u5_consumption.mean, u5_consumption.sd.",
+      "properties": {
+        "data_needs": {
+          "additionalProperties": false,
+          "description": "The data needs of the group. Each one has its own compute strategy and parameters.",
+          "minProperties": 1,
+          "properties": {
+            "mean": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in g/day."
+            },
+            "sd": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in g/day."
+            }
+          },
+          "type": "object"
+        },
+        "date_of_decision": {
+          "description": "The default date of decision of the data needs of the group.",
+          "type": "string"
+        },
+        "decider": {
+          "description": "The default decider of the data needs of the group.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "The default reason of the data needs of the group.",
+          "type": "string"
+        },
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/definitions/source"
+          },
+          "description": "The sources that every data need of the group can use. Give each source a name of your choice.",
+          "properties": {
+            "gates_foundation": {
+              "$ref": "#/definitions/lookup_source"
+            }
+          },
+          "type": "object"
         }
+      },
+      "required": [
+        "sources",
+        "data_needs"
       ],
-      "description": "Values: mean in g/day, sd in g/day."
+      "type": "object"
     }
   },
   "title": "LSFF inputs file of the arm scope",

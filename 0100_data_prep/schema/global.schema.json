@@ -52,6 +52,42 @@
       ],
       "type": "object"
     },
+    "group_data_need": {
+      "additionalProperties": false,
+      "properties": {
+        "compute_strategy": {
+          "description": "The compute strategy that turns the sources into the values.",
+          "enum": [
+            "identity"
+          ],
+          "type": "string"
+        },
+        "date_of_decision": {
+          "description": "The date of the decision, such as 2026-10-01. Leave it out to use the date of the group.",
+          "type": "string"
+        },
+        "decider": {
+          "description": "Who made the decision. Leave it out to use the decider of the group.",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The source of the group that each parameter of the compute strategy takes its value from: a source name such as nfcms_2021, or a source name and a value name such as nfcms_2021.mean.",
+          "type": "object"
+        },
+        "reason": {
+          "description": "Why these sources and this compute strategy were chosen. Leave it out to use the reason of the group.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "compute_strategy",
+        "parameters"
+      ],
+      "type": "object"
+    },
     "lookup_source": {
       "additionalProperties": false,
       "properties": {
@@ -114,8 +150,8 @@
         }
       },
       "required": [
-        "metric",
-        "units"
+        "units",
+        "metric"
       ],
       "type": "object"
     },
@@ -288,7 +324,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in g/L."
+      "description": "Value in g/L."
     },
     "bw_effect": {
       "allOf": [
@@ -296,7 +332,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in g/(mg/person-day)."
+      "description": "Value in g/(mg/person-day)."
     },
     "rice_hb_effect": {
       "allOf": [
@@ -304,7 +340,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in g/L."
+      "description": "Value in g/L."
     },
     "salt_hb_effect": {
       "allOf": [
@@ -312,7 +348,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in g/L."
+      "description": "Value in g/L."
     },
     "wheat_hb_effect": {
       "allOf": [
@@ -320,7 +356,7 @@
           "$ref": "#/definitions/data_need"
         }
       ],
-      "description": "Values: value in g/L."
+      "description": "Value in g/L."
     }
   },
   "title": "LSFF inputs file of the global scope",
