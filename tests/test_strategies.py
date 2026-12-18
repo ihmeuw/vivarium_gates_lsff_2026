@@ -73,16 +73,16 @@ def missing_unit(share: float, mean: float) -> dict[str, float]:
     return {"value": share * mean}
 
 
+_CONSUMER_FUNCTIONS: list[StrategyFunction] = [
+    identity,
+    consumer_mean,
+    share_of_total,
+    halved,
+    share_series,
+    missing_unit,
+]
 CONSUMER_STRATEGIES: dict[str, StrategyFunction] = {
-    function.__name__: function
-    for function in [
-        identity,
-        consumer_mean,
-        share_of_total,
-        halved,
-        share_series,
-        missing_unit,
-    ]
+    function.__name__: function for function in _CONSUMER_FUNCTIONS
 }
 REGISTRY = StrategyRegistry()
 
@@ -142,7 +142,14 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
     )
     with mock.patch("lsff_utils.data_prep.compute_strategies", module):
         assert StrategyRegistry().get_strategy_names() == ["doubled"]
-    assert REGISTRY.get_strategy_names() == ["identity"]
+    assert REGISTRY.get_strategy_names() == [
+        "assumed_cv_consumer_sd",
+        "consumer_sd",
+        "gf_baseline_share",
+        "identity",
+        "scale_to_gf_total",
+        "sqrt_compliance",
+    ]
 
 
 # Calling. Looping over any dimensions and identity are covered in
