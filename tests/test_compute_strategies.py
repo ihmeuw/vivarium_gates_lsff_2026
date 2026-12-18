@@ -39,7 +39,7 @@ def scalar(value: float) -> pd.DataFrame:
 
 
 def hces(name: str) -> pd.DataFrame:
-    """A table copied from today's `hces/` files."""
+    """A table from the frozen fixture copy of `0100_data_prep/hces/`."""
     return pd.read_csv(INDIA_HCES / f"india_{name}.csv")
 
 
@@ -51,7 +51,7 @@ def hces_constant(value: float) -> pd.DataFrame:
 def assert_matches_india_results(
     tables: dict[str, pd.DataFrame], name: str, expected: str
 ) -> None:
-    """The strategy's values equal a results file copied from today's `results/`."""
+    """The strategy's values equal a fixture copy of an old `0100_data_prep/results/` file."""
     units = {parameter: PROPORTIONS[parameter] for parameter in tables}
     result = REGISTRY.get_strategy(name).call(make_parameters(tables, units))
     actual = result.set_index(HCES_DIMENSIONS)["value"].sort_index()
@@ -144,7 +144,7 @@ def test_ported_strategies_are_registered() -> None:
 def test_consumer_sd_matches_nigeria_results(
     share: list[float], mean: list[float], survey_sd: list[float], expected: list[float]
 ) -> None:
-    """consumer_sd gives today's Nigeria WRA SDs when the survey mean is the mean."""
+    """consumer_sd gives the old build's Nigeria WRA SDs when the survey mean is the mean."""
     values = call(
         "consumer_sd",
         {
@@ -204,7 +204,7 @@ def test_consumer_sd_takes_the_cv_from_the_survey_mean() -> None:
 
 
 def test_assumed_cv_consumer_sd_matches_ethiopia_results() -> None:
-    """assumed_cv_consumer_sd gives today's Ethiopia wheat SDs with CV 0.72 (D037)."""
+    """assumed_cv_consumer_sd gives the old build's Ethiopia wheat SDs with CV 0.72 (D037)."""
     values = call(
         "assumed_cv_consumer_sd",
         {
@@ -243,8 +243,8 @@ def test_sqrt_compliance(compliance: float, expected: float) -> None:
     "consolidation, compliance, expected",
     [
         (1.0, 0.63, 0.79),  # Nigeria wheat iron
-        (0.6, 0.4, 0.6 * 0.63),  # Ethiopia wheat folate, 0.378 in today's tables
-        (0.035, 0.33, 0.035 * 0.57),  # India salt iron, 0.01995 in today's tables
+        (0.6, 0.4, 0.6 * 0.63),  # Ethiopia wheat folate, 0.378 in the old extraction tables
+        (0.035, 0.33, 0.035 * 0.57),  # India salt iron, 0.01995 in the old extraction tables
     ],
 )  # fmt: skip
 def test_gf_baseline_share(consolidation: float, compliance: float, expected: float) -> None:
