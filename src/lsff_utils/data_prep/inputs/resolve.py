@@ -20,7 +20,7 @@ from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Hashable, Mapping
     from pathlib import Path
     from typing import Any
 
@@ -346,7 +346,7 @@ def _describe_rows(rows: pd.DataFrame) -> str:
     return "; ".join(described)
 
 
-def _describe_row(row: Mapping[str, str]) -> str:
+def _describe_row(row: Mapping[Hashable, Any]) -> str:
     """One row of an extract by its columns that are not blank, as `column value` pairs."""
     return ", ".join(
         f"{column} {value}"
