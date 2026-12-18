@@ -81,7 +81,7 @@ def _convert_extract(extract: pd.DataFrame) -> pd.DataFrame:
     age_groups = [
         _get_age_group(start, end) for start, end in zip(extract.age_start, extract.age_end)
     ]
-    position = extract.columns.get_loc("age_start")
+    position = list(extract.columns).index("age_start")
     extract = extract.drop(columns=list(_AGE_COLUMNS))
     extract.insert(position, "age_group", age_groups)
     return extract
