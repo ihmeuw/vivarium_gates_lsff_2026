@@ -89,7 +89,12 @@ def test_values_written_as_yaml_resolve_to_themselves(value):
     assert resolved.parameters["value"].table["value"].tolist() == [value]
 
 
-NEEDS = ["consumption", "u5_consumption", "fortifiability", "iron_baseline_concentration"]
+# Data needs that are not in a group. The group `consumption` has its own test below.
+NEEDS = [
+    "fortifiability",
+    "iron_baseline_concentration",
+    "folate_baseline_concentration",
+]
 FIELDS = [
     "reason",
     "decider",
@@ -131,6 +136,65 @@ def test_broken_yaml_always_gives_our_error_with_file_and_line(drawn):
     kind, need, field = drawn
     with SampleCopy() as inputs:
         _break(inputs / "nigeria" / "wheat.yaml", kind, need, field)
+        with pytest.raises(InputError) as error:
+            load(inputs)
+
+    problems = str(error.value).splitlines()
+    assert problems
+    assert all(LOCATION.match(problem) for problem in problems), problems
+
+
+GROUP = "consumption"
+GROUP_FIELDS = ["reason", "decider", "date_of_decision", "sources", "data_needs"]
+SHORT_NAMES = ["share", "mean", "sd"]
+# A data need in a group can leave out a decision field, so dropping one is not a breakage
+GROUP_NEED_FIELDS = ["compute_strategy", "parameters"]
+
+
+@gen.composite
+def group_breakages(draw):
+    """A breakage of the group itself, or of one data need under its `data_needs`."""
+    kinds = ["drop", "misspell_name", "misspell_field", "retype"]
+    if draw(gen.booleans()):
+        kind = draw(gen.sampled_from([*kinds, "duplicate"]))
+        return kind, None, draw(gen.sampled_from(GROUP_FIELDS))
+    kind = draw(gen.sampled_from(kinds))
+    return (
+        kind,
+        draw(gen.sampled_from(SHORT_NAMES)),
+        draw(gen.sampled_from(GROUP_NEED_FIELDS)),
+    )
+
+
+def _break_group(path, kind, short_name, field):
+    """Break the group if `short_name` is None, and that data need of the group if not."""
+    if kind == "duplicate":
+        path.write_text(path.read_text() + f"\n{GROUP}:\n  reason: again\n")
+        return
+    document = yaml.safe_load(path.read_text())
+    # The mapping that holds the name to misspell, its key there, and the broken mapping
+    if short_name is None:
+        parent, name = document, GROUP
+    else:
+        parent, name = document[GROUP]["data_needs"], short_name
+    target = parent[name]
+    if kind == "drop":
+        del target[field]
+    elif kind == "misspell_name":
+        parent[name + "x"] = parent.pop(name)
+    elif kind == "misspell_field":
+        target[field + "x"] = target.pop(field)
+    elif kind == "retype":
+        target[field] = [1, 2]
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+
+
+@given(group_breakages())
+@settings(deadline=None, max_examples=40)
+def test_broken_group_always_gives_our_error_with_file_and_line(drawn):
+    kind, short_name, field = drawn
+    with SampleCopy() as inputs:
+        _break_group(inputs / "nigeria" / "wheat.yaml", kind, short_name, field)
         with pytest.raises(InputError) as error:
             load(inputs)
 

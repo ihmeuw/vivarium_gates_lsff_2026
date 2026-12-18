@@ -1,7 +1,11 @@
-"""The fields of a data need, of a source and of a named value, and their types.
+"""The fields of a data need, of a group, of a source and of a named value.
+
+Each `*_FIELDS` mapping gives the fields that one owner can have in the YAML, by field name.
+A `Field` gives the kind of a field, which says which values it can have, and whether the
+field is required.
 
 The checks in the validation module and the JSON Schemas in the schema module both read
-these tables, so the loader and the editor apply the same rules.
+these mappings, so the loader and the editor apply the same rules.
 """
 
 from __future__ import annotations
@@ -74,79 +78,172 @@ def is_mapping_of_mappings(value: Any) -> bool:
 
 
 @dataclasses.dataclass(frozen=True)
-class FieldType:
-    """The type that a field must have."""
+class _FieldKind:
+    """A kind of field, such as a string. Many fields can have one kind.
+
+    It says which values a field of this kind can have.
+    """
 
     matches: Callable[[Any], bool]
-    """Whether a value has this type."""
+    """Whether a field of this kind can have a value."""
     description: str
-    """The type in words, for the problem message, such as `a string`."""
+    """The kind in words, for the problem message, such as `a string`."""
     json_schema: JsonSchema
-    """The type as a JSON Schema, for the schemas that editors read. An editor reads a
-    date as a string. For a mapping of mappings, this gives the type of the outer mapping
-    only: the schema module adds the rules of its entries."""
+    """The kind as a JSON Schema, for the schemas that editors read."""
 
 
 _STRING_SCHEMA = {"type": "string"}
 _MAPPING_SCHEMA = {"type": "object"}
 
-_ANY = FieldType(_is_any_value, "any value", {})
-_STRING = FieldType(_is_string, "a string", _STRING_SCHEMA)
-_DATE_OR_STRING = FieldType(_is_date_or_string, "a date or a string", _STRING_SCHEMA)
-_NUMBER_OR_STRING = FieldType(
+_ANY = _FieldKind(_is_any_value, "any value", {})
+_STRING = _FieldKind(_is_string, "a string", _STRING_SCHEMA)
+_DATE_OR_STRING = _FieldKind(_is_date_or_string, "a date or a string", _STRING_SCHEMA)
+_NUMBER_OR_STRING = _FieldKind(
     _is_number_or_string, "a number or a string", {"type": ["number", "string"]}
 )
-_VALUE = FieldType(
+_VALUE = _FieldKind(
     _is_finite_number,
     "a finite number; give a table in a CSV with 'file'",
     {"type": "number"},
 )
 
-NEED_TYPES: dict[str, FieldType] = {
-    "reason": _STRING,
-    "decider": _STRING,
-    "date_of_decision": _DATE_OR_STRING,
-    "compute_strategy": _STRING,
-    "parameters": FieldType(
-        _is_string_mapping,
-        "a mapping of parameter name to source name",
-        {"type": "object", "additionalProperties": _STRING_SCHEMA},
-    ),
-    "sources": FieldType(
-        is_mapping_of_mappings, "a mapping of source name to mapping", _MAPPING_SCHEMA
-    ),
-}
 
-SOURCE_TYPES: dict[str, FieldType] = {
-    "citation": _STRING,
-    "year": _NUMBER_OR_STRING,
-    "units": _STRING,
-    **{kind: _ANY for kind in SOURCE_KINDS},
-    "value": _VALUE,
-    "values": FieldType(
-        is_mapping_of_mappings,
-        "a mapping of value name to its value and units",
-        _MAPPING_SCHEMA,
+@dataclasses.dataclass(frozen=True)
+class Field:
+    """One field of a data need, a group, a source or a named value, such as the `reason`
+    of a group."""
+
+    _kind: _FieldKind
+    """The kind of field this is an example of. It says which values the field can have."""
+    required: bool = True
+    """Whether the owner of the field must have it."""
+
+    def matches(self, value: Any) -> bool:
+        """Return whether the field can have a value."""
+        return self._kind.matches(value)
+
+    @property
+    def description(self) -> str:
+        """The values that the field can have, in words, for the problem message, such as
+        `a string`."""
+        return self._kind.description
+
+    @property
+    def json_schema(self) -> JsonSchema:
+        """The values that the field can have, as a JSON Schema, for the schemas that
+        editors read. An editor reads a date as a string. For a mapping of mappings, this
+        gives the type of the outer mapping only: the schema module adds the rules of its
+        entries."""
+        return self._kind.json_schema
+
+
+def list_required_fields(allowed_fields: Mapping[str, Field]) -> list[str]:
+    """Return the names of the fields that an owner must have in the YAML.
+
+    `allowed_fields` is the fields that the owner can have, such as `GROUP_FIELDS`. The
+    names are in its order.
+    """
+    return [name for name, field in allowed_fields.items() if field.required]
+
+
+DECISION_FIELDS = ("reason", "decider", "date_of_decision")
+"""The fields that record the decision behind a data need. Every data need must have each
+one. A data need in a group can take each one from the group."""
+
+_OPTIONAL_DECISION_FIELDS: dict[str, Field] = {
+    "reason": Field(_STRING, required=False),
+    "decider": Field(_STRING, required=False),
+    "date_of_decision": Field(_DATE_OR_STRING, required=False),
+}
+"""The decision fields of a group and of a data need in a group, where each is optional."""
+
+NON_GROUP_NEED_FIELDS: dict[str, Field] = {
+    "reason": Field(_STRING),
+    "decider": Field(_STRING),
+    "date_of_decision": Field(_DATE_OR_STRING),
+    "compute_strategy": Field(_STRING),
+    "parameters": Field(
+        _FieldKind(
+            _is_string_mapping,
+            "a mapping of parameter name to source name",
+            {"type": "object", "additionalProperties": _STRING_SCHEMA},
+        )
     ),
-    "file": _STRING,
-}
-
-NAMED_VALUE_TYPES: dict[str, FieldType] = {
-    "value": _VALUE,
-    "file": _STRING,
-    "units": _STRING,
-}
-
-LOOKUP_SOURCE_TYPES: dict[str, FieldType] = {
-    "citation": _STRING,
-    "values": FieldType(
-        is_mapping_of_mappings,
-        "a mapping of value name to its filters and units",
-        _MAPPING_SCHEMA,
+    "sources": Field(
+        _FieldKind(
+            is_mapping_of_mappings, "a mapping of source name to mapping", _MAPPING_SCHEMA
+        )
     ),
 }
+"""The fields of a data need that is not in a group. Every field is required."""
 
-LOOKUP_VALUE_TYPES: dict[str, FieldType] = {
-    "units": _STRING,
-    **{column: _NUMBER_OR_STRING for column in GATES_FOUNDATION_FILTERS},
+GROUP_NEED_FIELDS: dict[str, Field] = {
+    **_OPTIONAL_DECISION_FIELDS,
+    "compute_strategy": NON_GROUP_NEED_FIELDS["compute_strategy"],
+    "parameters": NON_GROUP_NEED_FIELDS["parameters"],
 }
+"""The fields of a data need in a group. It has no `sources`: it uses the sources of the
+group. A decision field is optional here, but the data need or the group must give it.
+The validation module checks that rule."""
+
+GROUP_FIELDS: dict[str, Field] = {
+    **_OPTIONAL_DECISION_FIELDS,
+    "sources": NON_GROUP_NEED_FIELDS["sources"],
+    "data_needs": Field(
+        _FieldKind(
+            is_mapping_of_mappings,
+            "a mapping of data need name to mapping",
+            _MAPPING_SCHEMA,
+        )
+    ),
+}
+"""The fields of a group. The decision fields are optional: they are the defaults of the
+group's data needs."""
+
+SOURCE_FIELDS: dict[str, Field] = {
+    "citation": Field(_STRING),
+    "year": Field(_NUMBER_OR_STRING, required=False),
+    "units": Field(_STRING, required=False),
+    **{kind: Field(_ANY, required=False) for kind in SOURCE_KINDS},
+    "value": Field(_VALUE, required=False),
+    "values": Field(
+        _FieldKind(
+            is_mapping_of_mappings,
+            "a mapping of value name to its value and units",
+            _MAPPING_SCHEMA,
+        ),
+        required=False,
+    ),
+    "file": Field(_STRING, required=False),
+}
+"""The fields of a source. A source must also have exactly one of `SOURCE_KINDS`. The
+validation module checks that rule."""
+
+NAMED_VALUE_FIELDS: dict[str, Field] = {
+    "value": Field(_VALUE, required=False),
+    "file": Field(_STRING, required=False),
+    "units": Field(_STRING),
+}
+"""The fields of a named value. A named value must also have exactly one of `VALUE_KINDS`.
+The validation module checks that rule."""
+
+LOOKUP_SOURCE_FIELDS: dict[str, Field] = {
+    "citation": Field(_STRING, required=False),
+    "values": Field(
+        _FieldKind(
+            is_mapping_of_mappings,
+            "a mapping of value name to its filters and units",
+            _MAPPING_SCHEMA,
+        )
+    ),
+}
+"""The fields of a lookup source: a source whose name is one of `LOOKUP_SOURCES`."""
+
+LOOKUP_VALUE_FIELDS: dict[str, Field] = {
+    "units": Field(_STRING),
+    "metric": Field(_NUMBER_OR_STRING),
+    "year": Field(_NUMBER_OR_STRING, required=False),
+    "wealth_quintile": Field(_NUMBER_OR_STRING, required=False),
+}
+"""The fields of a value of a lookup source: its units, and each of
+`GATES_FOUNDATION_FILTERS`."""

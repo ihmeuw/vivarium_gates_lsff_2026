@@ -809,3 +809,205 @@ def test_main_writes_to_schema_dir(tmp_path, monkeypatch, real_config):
     assert sorted(schema_dir.iterdir()) == sorted(expected)
     for path in expected:
         assert isinstance(json.loads(path.read_text()), dict), path.name
+
+
+# Groups
+
+DECISION_FIELDS = ("reason", "decider", "date_of_decision")
+SHORT_NAMES = ("share", "mean", "sd")
+
+
+def _make_group_need(**fields):
+    """A valid data need in a group, with the given fields added or replaced.
+
+    It has no decision fields: it takes them from the group.
+    """
+    need = {"compute_strategy": "identity", "parameters": {"value": "survey"}}
+    return {**need, **fields}
+
+
+def _make_decision():
+    """Valid decision fields, for a group or for a data need in a group."""
+    return {
+        "reason": "NFCMS share and mean",
+        "decider": "research team",
+        "date_of_decision": "2026-10-02",
+    }
+
+
+def _make_group(**fields):
+    """A valid group with every data need, with the given fields added or replaced."""
+    group = {
+        **_make_decision(),
+        "sources": {"survey": _make_value_source()},
+        "data_needs": {short_name: _make_group_need() for short_name in SHORT_NAMES},
+    }
+    return {**group, **fields}
+
+
+def _get_group_errors(group):
+    """The problems of an arm file that holds this group as `consumption`."""
+    return _get_errors(_build_test_schemas()[Scope.ARM], {"consumption": group})
+
+
+def _get_group_need_errors(need):
+    """The problems of an arm file whose group `consumption` holds this data need as
+    `share`."""
+    return _get_group_errors(_make_group(data_needs={"share": need}))
+
+
+def test_fixture_arm_file_with_a_group_is_valid():
+    """The sample arm file, which holds the group `consumption`, passes the arm schema."""
+    content = _read_yaml(SAMPLE_INPUTS / "nigeria" / "wheat.yaml")
+    # The file holds a group, and a data need that is not in a group
+    assert set(content["consumption"]["data_needs"]) == set(SHORT_NAMES)
+    assert "sources" in content["consumption"]
+    assert "fortifiability" in content
+    assert _get_errors(_build_test_schemas()[Scope.ARM], content) == []
+
+
+def test_group_name_is_a_property_and_full_names_are_not():
+    """The arm schema allows the key `consumption`, and not `consumption.share`."""
+    arm_schema = _build_test_schemas()[Scope.ARM]
+    assert "consumption" in arm_schema["properties"]
+    for short_name in SHORT_NAMES:
+        full_name = f"consumption.{short_name}"
+        assert full_name not in arm_schema["properties"], full_name
+        # A short name is not a top-level name either
+        assert short_name not in arm_schema["properties"], short_name
+
+    assert _get_errors(arm_schema, {"consumption": _make_group()}) == []
+    # The full name is invalid with each body that is valid in another place
+    assert _get_errors(arm_schema, {"consumption.share": _make_group_need()})
+    assert _get_errors(arm_schema, {"consumption.share": _make_need()})
+    assert _get_errors(arm_schema, {"consumption.share": _make_group()})
+
+
+@pytest.mark.parametrize("name", ["median", "consumption.share", "fortifiability"])
+def test_group_allows_only_the_short_names_of_its_data_needs(name):
+    """An unknown name under `data_needs` of a group is invalid."""
+    data_needs = {"share": _make_group_need()}
+    assert _get_group_errors(_make_group(data_needs=data_needs)) == []
+    # The body is valid, so only the name can make the group invalid
+    data_needs[name] = _make_group_need()
+    assert _get_group_errors(_make_group(data_needs=data_needs))
+
+
+@pytest.mark.parametrize("short_name", SHORT_NAMES)
+def test_no_data_need_of_a_group_is_required(short_name):
+    """A group with one of its data needs is valid."""
+    group = _make_group(data_needs={short_name: _make_group_need()})
+    assert _get_group_errors(group) == []
+
+
+@pytest.mark.parametrize("field", ["sources", "data_needs"])
+def test_group_missing_a_required_field_is_invalid(field):
+    """A group without `sources` or without `data_needs` is invalid."""
+    group = _make_group()
+    assert _get_group_errors(group) == []
+    del group[field]
+    assert _get_group_errors(group)
+
+
+def test_group_with_empty_data_needs_is_invalid():
+    """A group whose `data_needs` is empty is invalid."""
+    assert _get_group_errors(_make_group()) == []
+    assert _get_group_errors(_make_group(data_needs={}))
+
+
+def test_group_without_decision_fields_is_valid():
+    """A group can leave out `reason`, `decider` and `date_of_decision`."""
+    # Each one alone
+    for field in DECISION_FIELDS:
+        group = _make_group()
+        del group[field]
+        assert _get_group_errors(group) == [], field
+    # All three
+    group = _make_group()
+    for field in DECISION_FIELDS:
+        del group[field]
+    assert set(group) == {"sources", "data_needs"}
+    assert _get_group_errors(group) == []
+
+
+@pytest.mark.parametrize("field", ["compute_strategy", "parameters"])
+def test_group_with_a_data_need_field_is_invalid(field):
+    """A group with `compute_strategy` or `parameters` is invalid."""
+    assert _get_group_errors(_make_group()) == []
+    # The value is valid for the field in a data need, so only the field is wrong
+    value = _make_group_need()[field]
+    assert _get_group_errors(_make_group(**{field: value}))
+
+
+def test_group_source_follows_the_source_rules():
+    """A source of a group without `citation` is invalid."""
+    source = _make_value_source()
+    assert _get_group_errors(_make_group(sources={"survey": source})) == []
+    del source["citation"]
+    assert _get_group_errors(_make_group(sources={"survey": source}))
+    # The other kinds of source are valid in a group too
+    for valid_source in (_make_file_source(), _make_values_source()):
+        assert _get_group_errors(_make_group(sources={"survey": valid_source})) == []
+
+
+def test_data_need_in_a_group_with_sources_is_invalid():
+    """A data need of a group that has `sources` is invalid."""
+    assert _get_group_need_errors(_make_group_need()) == []
+    # The sources are valid for a data need that is not in a group
+    sources = {"survey": _make_value_source()}
+    assert _get_group_need_errors(_make_group_need(sources=sources))
+
+
+@pytest.mark.parametrize("field", ["compute_strategy", "parameters"])
+def test_data_need_in_a_group_missing_a_required_field_is_invalid(field):
+    """A data need of a group without `compute_strategy` or `parameters` is invalid."""
+    # With every decision field, so only the missing field makes it invalid
+    need = _make_group_need(**_make_decision())
+    assert _get_group_need_errors(need) == []
+    del need[field]
+    assert _get_group_need_errors(need)
+
+
+def test_data_need_in_a_group_without_decision_fields_is_valid():
+    """A data need of a group can leave out the decision fields."""
+    need = _make_group_need()
+    assert not set(DECISION_FIELDS) & set(need)
+    assert _get_group_need_errors(need) == []
+    # It can also give each of them, alone or together
+    for field, value in _make_decision().items():
+        assert _get_group_need_errors(_make_group_need(**{field: value})) == [], field
+    assert _get_group_need_errors(_make_group_need(**_make_decision())) == []
+
+
+def test_data_need_in_a_group_with_an_unknown_compute_strategy_is_invalid():
+    """A data need of a group must name one of the compute strategies."""
+    for name in SAMPLE_STRATEGY_NAMES:
+        need = _make_group_need(compute_strategy=name)
+        assert _get_group_need_errors(need) == [], name
+    assert "consumer_sdd" not in SAMPLE_STRATEGY_NAMES
+    assert _get_group_need_errors(_make_group_need(compute_strategy="consumer_sdd"))
+
+
+def test_group_written_as_a_data_need_is_invalid():
+    """The fields of a plain data need under a group name are invalid."""
+    arm_schema = _build_test_schemas()[Scope.ARM]
+    # The same body is valid under the name of a data need that is not in a group
+    assert _get_errors(arm_schema, {"fortifiability": _make_need()}) == []
+    assert _get_errors(arm_schema, {"consumption": _make_group()}) == []
+    assert _get_errors(arm_schema, {"consumption": _make_need()})
+    # A group under the name of a data need that is not in a group is invalid too
+    assert _get_errors(arm_schema, {"fortifiability": _make_group()})
+
+
+def test_schemas_with_groups_do_not_depend_on_argument_order():
+    """Kinds in another order give the same schemas."""
+    # The kinds of the group `consumption` come first, and in the other order come last
+    assert [kind.name for kind in TEST_KINDS[:3]] == [
+        f"consumption.{short_name}" for short_name in SHORT_NAMES
+    ]
+    arms = [NIGERIA_WHEAT, NIGERIA_RICE]
+    schemas = schema.build_schemas(TEST_KINDS, arms, SAMPLE_STRATEGY_NAMES)
+    reordered = schema.build_schemas(TEST_KINDS[::-1], arms[::-1], SAMPLE_STRATEGY_NAMES)
+    assert schemas == reordered
+    # The group is in the schemas that the test compares
+    assert "consumption" in schemas[Scope.ARM]["properties"]

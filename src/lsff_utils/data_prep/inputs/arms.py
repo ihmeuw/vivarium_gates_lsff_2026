@@ -6,7 +6,7 @@ import dataclasses
 
 import pandas as pd
 
-from lsff_utils.data_prep.inputs import layout
+from lsff_utils.data_prep.inputs import data_need, layout
 from lsff_utils.data_prep.inputs.layout import Scope
 
 _ACTIVE_STAGES = ("data_prep", "results")
@@ -26,6 +26,20 @@ class Arm:
     """The intervention scenarios of this arm."""
     run_through: str = "data_prep"
     """The last pipeline stage this arm runs through, or `none` to skip it."""
+
+    def __post_init__(self) -> None:
+        """Check the vehicle and the fortificants.
+
+        Raises
+        ------
+        ValueError
+            If the vehicle or a fortificant has a dot.
+        """
+        # A data need name can hold the vehicle or a fortificant
+        data_need.check_no_dot(self.vehicle, f"vehicle of the {self.location} arm")
+        owner = f"fortificant of the {self.location} {self.vehicle} arm"
+        for fortificant in self.fortificants:
+            data_need.check_no_dot(fortificant, owner)
 
     @classmethod
     def from_rows(cls, location: str, vehicle: str, rows: pd.DataFrame) -> Arm:

@@ -39,8 +39,8 @@ def test_file_labels_are_read_as_strings_and_totals_are_dropped(tmp_path):
 
 def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
     """The loader does not convert units. It passes each value's unit on to `call`."""
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption"]
-    assert consumption.compute_strategy == "consumer_cv"
+    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
+    assert consumption.compute_strategy == "consumer_sd"
     assert set(consumption.parameters) == {"share", "mean", "survey_sd"}
     units = {name: parameter.unit for name, parameter in consumption.parameters.items()}
     assert units == {"share": "%", "mean": "g/day", "survey_sd": "g/day"}
@@ -55,7 +55,7 @@ def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
 
 
 def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
-    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption"]
+    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.sd"]
     sd = u5.parameters["sd"].table
     assert set(sd.columns) == {"sex", "age_group", "value"}
     assert len(sd) == 4
@@ -72,9 +72,10 @@ def test_identity_value_in_the_kind_unit_loads(inputs_dir):
 
 
 def test_parameters_of_an_unresolved_data_need_raise():
+    kind = next(kind for kind in DATA_NEED_KINDS if kind.name == "fortifiability")
     need = DataNeed.from_fields(
         name="fortifiability",
-        kind=DATA_NEED_KINDS[0],
+        kind=kind,
         fields={
             "reason": "Assumed",
             "decider": "research team",

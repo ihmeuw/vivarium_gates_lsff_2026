@@ -163,12 +163,19 @@ def lookup_source_not_supported_yet(inputs):
     return WHEAT, line_of(path, "assumed_all:"), "'hces' sources are not supported yet"
 
 
+def _get_lookup_value_line(path):
+    """The line of the key of the one value of the lookup source that `use_lookup` writes."""
+    # The value's key is two lines below the source's key, after `values:`. Other lines
+    # of the file also hold `value:` with the same indent
+    return line_of(path, "    gates_foundation:") + 2
+
+
 @case
 def lookup_with_no_matching_row(inputs):
     path = use_lookup(inputs, ["metric: reach", "units: proportion"])
     return (
         WHEAT,
-        line_of(path, "        value:"),
+        _get_lookup_value_line(path),
         "source 'gates_foundation': no row of the extract has location nigeria, "
         "vehicle wheat, year current, metric reach",
     )
@@ -181,7 +188,7 @@ def lookup_with_empty_value(inputs):
     )
     return (
         WHEAT,
-        line_of(path, "        value:"),
+        _get_lookup_value_line(path),
         "has no value in Burden x Vehicle Matrix!Z9 ('40% (2022)')",
     )
 
@@ -193,7 +200,7 @@ def lookup_with_two_rows_for_one_value(inputs):
     )
     return (
         WHEAT,
-        line_of(path, "        value:"),
+        _get_lookup_value_line(path),
         "metric compliance, wealth_quintile total has no dimension columns but 2 rows: "
         "Burden x Vehicle Matrix!X9 ('0.05'), Nigeria (stratified)!X30 ('50%')",
     )
@@ -205,7 +212,7 @@ def lookup_with_no_extract(inputs):
     path = use_lookup(inputs, ["metric: coverage", "units: proportion"])
     return (
         WHEAT,
-        line_of(path, "        value:"),
+        _get_lookup_value_line(path),
         "extract 'gates_foundation_long.csv' does not exist",
     )
 
@@ -227,7 +234,7 @@ def lookup_with_no_metric(inputs):
     path = use_lookup(inputs, ["year: current", "units: proportion"])
     return (
         WHEAT,
-        line_of(path, "        value:"),
+        _get_lookup_value_line(path),
         "value 'value' of source 'gates_foundation' is missing 'metric'",
     )
 
@@ -237,7 +244,7 @@ def lookup_with_no_units(inputs):
     path = use_lookup(inputs, ["metric: coverage"])
     return (
         WHEAT,
-        line_of(path, "        value:"),
+        _get_lookup_value_line(path),
         "value 'value' of source 'gates_foundation' is missing 'units'",
     )
 
@@ -245,7 +252,7 @@ def lookup_with_no_units(inputs):
 @case
 def lookup_with_unknown_unit(inputs):
     path = use_lookup(inputs, ["metric: coverage", "units: percentish"])
-    return WHEAT, line_of(path, "        value:"), "unknown unit 'percentish'"
+    return WHEAT, _get_lookup_value_line(path), "unknown unit 'percentish'"
 
 
 @case
@@ -292,30 +299,37 @@ def lookup_with_no_values(inputs):
 @case
 def unknown_compute_strategy(inputs):
     path = inputs / WHEAT
-    edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
-    return WHEAT, line_of(path, "consumer_cvv"), "unknown compute strategy 'consumer_cvv'"
+    # The compute strategy of `fortifiability`, a data need that is not in a group
+    edit(
+        path,
+        "  compute_strategy: identity\n  parameters:\n    value: assumed_all",
+        "  compute_strategy: identityy\n  parameters:\n    value: assumed_all",
+    )
+    return WHEAT, line_of(path, "identityy"), "unknown compute strategy 'identityy'"
 
 
 @case
 def parameters_do_not_match_strategy(inputs):
     path = inputs / WHEAT
-    edit(path, "    survey_sd: nfcms_2021.sd\n", "")
+    edit(path, "        survey_sd: nfcms_2021.sd\n", "")
     return (
         WHEAT,
-        line_of(path, "parameters:"),
-        "compute strategy 'consumer_cv' takes parameters ['mean', 'share', 'survey_sd'], "
+        # The `parameters` of `consumption.sd`, after those of its `share` and `mean`
+        line_of(path, "      parameters:", 3),
+        "compute strategy 'consumer_sd' takes parameters ['mean', 'share', 'survey_sd'], "
         "got ['mean', 'share']",
     )
 
 
 @case
-def identity_parameters_do_not_match_values(inputs):
+def identity_parameter_is_not_value(inputs):
     path = inputs / WHEAT
-    edit(path, "    sd: nfcms_u5_sd\n", "")
+    edit(path, "        value: nfcms_u5_mean\n", "        mean: nfcms_u5_mean\n")
     return (
         WHEAT,
-        line_of(path, "parameters:", 2),
-        "identity parameters must be the value names of 'u5_consumption': ['mean', 'sd']",
+        # The `parameters` of `u5_consumption.mean`, the line above its parameter
+        line_of(path, "        mean: nfcms_u5_mean") - 1,
+        "identity takes one parameter, 'value', for 'u5_consumption.mean', got ['mean']",
     )
 
 
@@ -333,10 +347,10 @@ def parameter_names_missing_source(inputs):
 @case
 def parameter_names_whole_named_set(inputs):
     path = inputs / WHEAT
-    edit(path, "    mean: nfcms_2021.mean", "    mean: nfcms_2021")
+    edit(path, "        mean: nfcms_2021.mean", "        mean: nfcms_2021")
     return (
         WHEAT,
-        line_of(path, "mean: nfcms_2021"),
+        line_of(path, "        mean: nfcms_2021"),
         "parameter 'mean' names the named set 'nfcms_2021'; name one of its values, "
         "such as 'nfcms_2021.mean'",
     )
@@ -356,7 +370,7 @@ def dot_on_single_value_source(inputs):
 @case
 def unknown_named_value(inputs):
     path = inputs / WHEAT
-    edit(path, "    survey_sd: nfcms_2021.sd", "    survey_sd: nfcms_2021.median")
+    edit(path, "        survey_sd: nfcms_2021.sd", "        survey_sd: nfcms_2021.median")
     return (
         WHEAT,
         line_of(path, "nfcms_2021.median"),
@@ -500,7 +514,7 @@ def unit_that_cannot_convert(inputs):
     return (
         WHEAT,
         line_of(path, "        share:"),
-        "gives 'share' in g/day, but compute strategy 'consumer_cv' expects proportion for "
+        "gives 'share' in g/day, but compute strategy 'consumer_sd' expects proportion for "
         "parameter 'share'",
     )
 
@@ -561,7 +575,9 @@ def baseline_by_scenario(inputs):
     )
     return (
         WHEAT,
-        line_of(path, "value: nfcms_2021"),
+        # The parameter of `iron_baseline_concentration`. The first match is the parameter
+        # `value: nfcms_2021.mean` of `consumption.mean`.
+        line_of(path, "    value: nfcms_2021", 2),
         "'iron_baseline_concentration' does not vary by scenario",
     )
 
@@ -675,20 +691,20 @@ def test_bad_inputs_report_file_line_and_fix(inputs_dir, break_inputs):
 
 def test_every_problem_of_a_stage_is_reported_at_once(inputs_dir):
     edit(
-        inputs_dir / WHEAT, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv"
+        inputs_dir / WHEAT, "compute_strategy: consumer_sd", "compute_strategy: consumer_sdd"
     )
     edit(inputs_dir / "global.yaml", "wheat_hb_effect:", "wheat_hb_efect:")
     message = load_error(inputs_dir)
-    assert "unknown compute strategy 'consumer_cvv'" in message
+    assert "unknown compute strategy 'consumer_sdd'" in message
     assert "unknown data need 'wheat_hb_efect'" in message
 
 
 def test_a_later_stage_does_not_run_after_a_stage_fails(inputs_dir):
     path = inputs_dir / WHEAT
-    edit(path, "compute_strategy: consumer_cv", "compute_strategy: consumer_cvv")
+    edit(path, "compute_strategy: consumer_sd", "compute_strategy: consumer_sdd")
     _point_u5_mean_at(inputs_dir, "missing.csv")
     message = load_error(inputs_dir)
-    assert "unknown compute strategy 'consumer_cvv'" in message
+    assert "unknown compute strategy 'consumer_sdd'" in message
     assert "does not exist" not in message
 
 

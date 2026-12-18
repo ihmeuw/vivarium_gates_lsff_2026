@@ -6,16 +6,18 @@ first line, which `get_schema_line` gives:
 
     # yaml-language-server: $schema=../../schema/arm.schema.json
 
-With that line, VS Code with the YAML extension suggests the data need names, the fields,
-the compute strategy names and the units, and underlines what the schema does not allow.
+With that line, VS Code with the YAML extension suggests the names of the data needs and
+of the groups, the fields, the compute strategy names and the units, and underlines what
+the schema does not allow.
 
 The schemas are only a help in the editor. Loading the inputs stays the real check: a
-schema cannot check that a parameter names a source that exists, that a unit fits, or that
-a CSV file is complete.
+schema cannot check that a parameter names a source that exists, that a unit fits, that a
+CSV file is complete, or that each decision field of a data need in a group is on the
+data need or on the group.
 
 The schemas are generated, and the generated files are committed. Do not edit them. After
-a change to the data need kinds, the fields of a data need or of a source, the units, the
-compute strategies or the arm list, write them again:
+a change to the data need kinds, the fields of a data need, of a group or of a source, the
+units, the compute strategies or the arm list, write them again:
 
     make schemas
 
@@ -41,7 +43,7 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.arms import Arm
     from lsff_utils.data_prep.inputs.data_need import DataNeedKind
-    from lsff_utils.data_prep.inputs.fields import FieldType
+    from lsff_utils.data_prep.inputs.fields import Field
 
 JsonSchema: TypeAlias = "dict[str, Any]"
 """A JSON Schema, or a part of one."""
@@ -52,13 +54,48 @@ SCHEMA_DIR = paths.REPO_ROOT / "0100_data_prep" / _SCHEMA_DIR_NAME
 """The directory that holds the committed schemas."""
 
 _DRAFT = "http://json-schema.org/draft-07/schema#"
-_DATA_NEED = "data_need"
+_NON_GROUP_DATA_NEED = "data_need"
 _SOURCE = "source"
 _NAMED_VALUE = "named_value"
+_GROUP_DATA_NEED = "group_data_need"
 _LOOKUP_SOURCE = "lookup_source"
 _LOOKUP_VALUE = "lookup_value"
 
-_NEED_DESCRIPTIONS = {
+_GROUP_DESCRIPTIONS = {
+    "reason": "The default reason of the data needs of the group.",
+    "decider": "The default decider of the data needs of the group.",
+    "date_of_decision": "The default date of decision of the data needs of the group.",
+    "sources": (
+        "The sources that every data need of the group can use. Give each source a name "
+        "of your choice."
+    ),
+    "data_needs": (
+        "The data needs of the group. Each one has its own compute strategy and "
+        "parameters."
+    ),
+}
+"""The description of each field of a group that the editor shows."""
+
+_GROUP_NEED_DESCRIPTIONS = {
+    "reason": (
+        "Why these sources and this compute strategy were chosen. Leave it out to use "
+        "the reason of the group."
+    ),
+    "decider": "Who made the decision. Leave it out to use the decider of the group.",
+    "date_of_decision": (
+        "The date of the decision, such as 2026-10-01. Leave it out to use the date of "
+        "the group."
+    ),
+    "compute_strategy": "The compute strategy that turns the sources into the values.",
+    "parameters": (
+        "The source of the group that each parameter of the compute strategy takes its "
+        "value from: a source name such as nfcms_2021, or a source name and a value name "
+        "such as nfcms_2021.mean."
+    ),
+}
+"""The description of each field of a data need in a group that the editor shows."""
+
+_NON_GROUP_NEED_DESCRIPTIONS = {
     "reason": "Why these sources and this compute strategy were chosen.",
     "decider": "Who made the decision.",
     "date_of_decision": "The date of the decision, such as 2026-10-01.",
@@ -70,7 +107,8 @@ _NEED_DESCRIPTIONS = {
     ),
     "sources": "The sources of the data need. Give each source a name of your choice.",
 }
-"""The description of each field of a data need that the editor shows."""
+"""The description of each field of a data need that is not in a group that the editor
+shows."""
 
 _SOURCE_DESCRIPTIONS = {
     "citation": "Where the data come from.",
@@ -123,36 +161,46 @@ _LOOKUP_VALUE_DESCRIPTIONS = {
 
 
 def build_schemas(
-    kinds: Sequence[DataNeedKind], arms: Sequence[Arm], strategy_names: Sequence[str]
+    kinds: Sequence[DataNeedKind],
+    arms: Sequence[Arm],
+    strategy_names: Sequence[str],
 ) -> dict[Scope, JsonSchema]:
     """Return the JSON Schema of the inputs files of each scope.
 
     Each schema is a JSON Schema of draft-07 that describes one inputs file:
 
-    - The file is a mapping of data need name to data need. It allows only the names of
-      the schema's scope, and requires none of them, because which data needs a file must
-      hold depends on its arms. A name comes from a kind of that scope, with
+    - The file is a mapping of name to data need or to group. It allows only the names
+      of the schema's scope, and requires none of them, because which data needs a file
+      must hold depends on its arms. A name comes from a kind of that scope, with
       `{fortificant}` and `{vehicle}` filled in from each arm, as
-      `parser.get_names_for_arm` does. Each name has a description that gives the value
-      names and units of its kind.
-    - A data need has exactly the fields of `fields.NEED_TYPES`, all required, with
-      their types. `compute_strategy` is one of `strategy_names`. `parameters` maps each
-      parameter name to a string. `sources` maps each source name to a source.
-    - A source has the fields of `fields.SOURCE_TYPES`, with their types, and requires
+      `parser.get_names_for_arm` does. For a kind in a group, such as `share` of
+      `consumption`, the name is the group's name, `consumption`. Each data need
+      has a description that gives the unit of its kind.
+    - A group has exactly the fields of `fields.GROUP_FIELDS`, with their types.
+      `data_needs` allows only the short names of the group's data needs, such as
+      `share`, and must hold at least one.
+    - A data need in a group has exactly the fields of `fields.GROUP_NEED_FIELDS`, with
+      their types, so it has no `sources`. The schema does not check that each decision
+      field is on the data need or on the group. Loading the inputs checks that.
+    - A data need that is not in a group has exactly the fields of
+      `fields.NON_GROUP_NEED_FIELDS`, all required, with their types. `compute_strategy`
+      is one of `strategy_names`. `parameters` maps each parameter name to a string.
+      `sources` maps each source name to a source.
+    - A source has the fields of `fields.SOURCE_FIELDS`, with their types, and requires
       `citation`. It gives exactly one of `value`, `values` and `file`. The kinds in
       `fields.UNSUPPORTED_KINDS` are not allowed. A source with `value` or `file`
       requires `units`, which is one of `strategies.KNOWN_UNITS`. A source with `values`
       has no `units` of its own, and `values` holds at least one named value.
-    - A named value has exactly the fields of `fields.NAMED_VALUE_TYPES`, with their
+    - A named value has exactly the fields of `fields.NAMED_VALUE_FIELDS`, with their
       types. It requires `units`, which is one of `strategies.KNOWN_UNITS`, and gives
       exactly one of `value` and `file`.
     - A source named in `fields.LOOKUP_SOURCES` is a lookup source instead. It has the
-      fields of `fields.LOOKUP_SOURCE_TYPES` and requires `values`, which holds at least
+      fields of `fields.LOOKUP_SOURCE_FIELDS` and requires `values`, which holds at least
       one lookup value. Its `citation` is optional. A lookup value has the fields of
-      `fields.LOOKUP_VALUE_TYPES`, and requires `metric` and `units`, which is one of
+      `fields.LOOKUP_VALUE_FIELDS`, and requires `metric` and `units`, which is one of
       `strategies.KNOWN_UNITS`. The global file allows no lookup source.
 
-    The result does not depend on the order of `arms` or of `strategy_names`.
+    The result does not depend on the order of `kinds`, of `arms` or of `strategy_names`.
 
     Parameters
     ----------
@@ -169,34 +217,49 @@ def build_schemas(
     -------
         The schema of each scope. Every scope is a key. The schema of a scope that no kind
         has allows no data needs.
+
+    Raises
+    ------
+    ValueError
+        If the kinds do not fit together, as `data_need.check_kinds` describes.
     """
+    data_need.check_kinds(kinds)
     schemas = {}
     for scope in Scope:
         # Arms share the location file and the global file, so each scope gets the names
         # of every arm
-        kind_by_name = {
-            name: need_kind
-            for need_kind in kinds
-            if need_kind.scope == scope
-            for arm in arms
-            for name in parser.get_names_for_arm(need_kind, arm)
-        }
+        properties: dict[str, JsonSchema] = {}
+        # The kind of each data need in a group, by group name and then by short name
+        kind_by_short_name_by_group: dict[str, dict[str, DataNeedKind]] = {}
+        for need_kind in kinds:
+            if need_kind.scope != scope:
+                continue
+            for arm in arms:
+                for group_name, short_name in parser.get_names_for_arm(need_kind, arm):
+                    if group_name is None:
+                        properties[short_name] = _build_described_reference(
+                            need_kind, _NON_GROUP_DATA_NEED
+                        )
+                    elif group_name not in kind_by_short_name_by_group:
+                        kind_by_short_name_by_group[group_name] = {short_name: need_kind}
+                    else:
+                        kind_by_short_name_by_group[group_name][short_name] = need_kind
+        # A group is a top-level property, and the full names of its data needs are not
+        for group_name, kind_by_short_name in kind_by_short_name_by_group.items():
+            properties[group_name] = _build_group_schema(
+                group_name, kind_by_short_name, scope
+            )
         schemas[scope] = {
             "$schema": _DRAFT,
             "title": f"LSFF inputs file of the {scope} scope",
             "type": "object",
             "additionalProperties": False,
-            "properties": {
-                # A `$ref` of draft-07 ignores the keywords next to it, so `allOf` holds
-                # the reference and the description stays in effect
-                name: {
-                    "description": _describe_values(kind_by_name[name]),
-                    "allOf": [{"$ref": _get_reference(_DATA_NEED)}],
-                }
-                for name in sorted(kind_by_name)
-            },
+            "properties": {name: properties[name] for name in sorted(properties)},
             "definitions": {
-                _DATA_NEED: _build_need_schema(strategy_names, scope),
+                _NON_GROUP_DATA_NEED: _build_need_schema(
+                    strategy_names, scope, in_group=False
+                ),
+                _GROUP_DATA_NEED: _build_need_schema(strategy_names, scope, in_group=True),
                 _SOURCE: _build_source_schema(),
                 _NAMED_VALUE: _build_named_value_schema(),
                 _LOOKUP_SOURCE: _build_lookup_source_schema(),
@@ -206,10 +269,48 @@ def build_schemas(
     return schemas
 
 
-def _describe_values(need_kind: DataNeedKind) -> str:
-    """Return the value names and units of a kind in words, for the editor to show."""
-    values = ", ".join(f"{name} in {unit}" for name, unit in need_kind.units.items())
-    return f"Values: {values}."
+def _build_described_reference(need_kind: DataNeedKind, definition: str) -> JsonSchema:
+    """Return a schema that refers to a definition and describes the value of a kind.
+
+    A `$ref` of draft-07 ignores the keywords next to it, so `allOf` holds the reference
+    and the description stays in effect.
+    """
+    return {
+        "description": f"Value in {need_kind.unit}.",
+        "allOf": [{"$ref": _get_reference(definition)}],
+    }
+
+
+def _build_group_schema(
+    group_name: str, kind_by_short_name: dict[str, DataNeedKind], scope: Scope
+) -> JsonSchema:
+    """Return the schema of one group of a scope: its fields, its sources and its data
+    needs.
+
+    `kind_by_short_name` is the kind of each data need of the group, by short name, such
+    as `share`. `data_needs` allows only these short names, requires none of them, and
+    must hold at least one. The result does not depend on the order of the short names.
+    """
+    short_names = sorted(kind_by_short_name)
+    full_names = ", ".join(f"{group_name}.{short_name}" for short_name in short_names)
+    properties = _build_properties(fields.GROUP_FIELDS, _GROUP_DESCRIPTIONS)
+    _add_source_rules(properties["sources"], scope)
+    properties["data_needs"]["additionalProperties"] = False
+    properties["data_needs"]["minProperties"] = 1
+    properties["data_needs"]["properties"] = {
+        short_name: _build_described_reference(
+            kind_by_short_name[short_name], _GROUP_DATA_NEED
+        )
+        for short_name in short_names
+    }
+    description = f"A group of data needs that share one set of sources: {full_names}."
+    return {
+        "description": description,
+        "type": "object",
+        "additionalProperties": False,
+        "properties": properties,
+        "required": fields.list_required_fields(fields.GROUP_FIELDS),
+    }
 
 
 def _get_reference(definition: str) -> str:
@@ -217,26 +318,43 @@ def _get_reference(definition: str) -> str:
     return f"#/definitions/{definition}"
 
 
-def _build_need_schema(strategy_names: Sequence[str], scope: Scope) -> JsonSchema:
-    """Return the schema of one data need: all fields required, and no other allowed.
+def _build_need_schema(
+    strategy_names: Sequence[str], scope: Scope, in_group: bool
+) -> JsonSchema:
+    """Return the schema of one data need of a scope, in a group or not.
 
-    A lookup source takes its location from its file, so the global file allows none.
+    A data need that is not in a group requires all of its fields. A data need in a
+    group has no `sources`, and the schema does not require its decision fields, because
+    the group can give them.
     """
-    properties = _build_properties(fields.NEED_TYPES, _NEED_DESCRIPTIONS)
+    if in_group:
+        allowed_fields = fields.GROUP_NEED_FIELDS
+        descriptions = _GROUP_NEED_DESCRIPTIONS
+    else:
+        allowed_fields = fields.NON_GROUP_NEED_FIELDS
+        descriptions = _NON_GROUP_NEED_DESCRIPTIONS
+    properties = _build_properties(allowed_fields, descriptions)
     properties["compute_strategy"]["enum"] = sorted(strategy_names)
-    lookup_source = (
-        {"$ref": _get_reference(_LOOKUP_SOURCE)} if scope != Scope.GLOBAL else False
-    )
-    properties["sources"]["properties"] = {
-        name: lookup_source for name in fields.LOOKUP_SOURCES
-    }
-    properties["sources"]["additionalProperties"] = {"$ref": _get_reference(_SOURCE)}
+    if not in_group:
+        _add_source_rules(properties["sources"], scope)
     return {
         "type": "object",
         "additionalProperties": False,
         "properties": properties,
-        "required": list(fields.NEED_TYPES),
+        "required": fields.list_required_fields(allowed_fields),
     }
+
+
+def _add_source_rules(sources: JsonSchema, scope: Scope) -> None:
+    """Add the rule of each source to the schema of a `sources` field of a scope.
+
+    A lookup source takes its location from its file, so the global file allows none.
+    """
+    lookup_source = (
+        {"$ref": _get_reference(_LOOKUP_SOURCE)} if scope != Scope.GLOBAL else False
+    )
+    sources["properties"] = {name: lookup_source for name in fields.LOOKUP_SOURCES}
+    sources["additionalProperties"] = {"$ref": _get_reference(_SOURCE)}
 
 
 def _build_source_schema() -> JsonSchema:
@@ -245,12 +363,12 @@ def _build_source_schema() -> JsonSchema:
         kind for kind in fields.SOURCE_KINDS if kind not in fields.UNSUPPORTED_KINDS
     ]
     # Leaving out the unsupported kinds makes them unknown fields, which are not allowed
-    field_types = {
-        field: field_type
-        for field, field_type in fields.SOURCE_TYPES.items()
-        if field not in fields.UNSUPPORTED_KINDS
+    allowed_fields = {
+        name: field
+        for name, field in fields.SOURCE_FIELDS.items()
+        if name not in fields.UNSUPPORTED_KINDS
     }
-    properties = _build_properties(field_types, _SOURCE_DESCRIPTIONS)
+    properties = _build_properties(allowed_fields, _SOURCE_DESCRIPTIONS)
     properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
     properties["values"]["minProperties"] = 1
     properties["values"]["additionalProperties"] = {"$ref": _get_reference(_NAMED_VALUE)}
@@ -277,20 +395,20 @@ def _build_source_schema() -> JsonSchema:
         "type": "object",
         "additionalProperties": False,
         "properties": properties,
-        "required": ["citation"],
+        "required": fields.list_required_fields(allowed_fields),
         "oneOf": alternatives,
     }
 
 
 def _build_named_value_schema() -> JsonSchema:
     """Return the schema of one entry under `values`, with the rules of the loader."""
-    properties = _build_properties(fields.NAMED_VALUE_TYPES, _NAMED_VALUE_DESCRIPTIONS)
+    properties = _build_properties(fields.NAMED_VALUE_FIELDS, _NAMED_VALUE_DESCRIPTIONS)
     properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
     return {
         "type": "object",
         "additionalProperties": False,
         "properties": properties,
-        "required": ["units"],
+        "required": fields.list_required_fields(fields.NAMED_VALUE_FIELDS),
         # `oneOf` of the two kinds means exactly one: both kinds together match twice
         "oneOf": [{"required": [kind]} for kind in fields.VALUE_KINDS],
     }
@@ -298,41 +416,41 @@ def _build_named_value_schema() -> JsonSchema:
 
 def _build_lookup_source_schema() -> JsonSchema:
     """Return the schema of a source that looks its values up in an extract."""
-    properties = _build_properties(fields.LOOKUP_SOURCE_TYPES, _LOOKUP_SOURCE_DESCRIPTIONS)
+    properties = _build_properties(fields.LOOKUP_SOURCE_FIELDS, _LOOKUP_SOURCE_DESCRIPTIONS)
     properties["values"]["minProperties"] = 1
     properties["values"]["additionalProperties"] = {"$ref": _get_reference(_LOOKUP_VALUE)}
     return {
         "type": "object",
         "additionalProperties": False,
         "properties": properties,
-        "required": ["values"],
+        "required": fields.list_required_fields(fields.LOOKUP_SOURCE_FIELDS),
     }
 
 
 def _build_lookup_value_schema() -> JsonSchema:
     """Return the schema of one entry under the `values` of a lookup source."""
-    properties = _build_properties(fields.LOOKUP_VALUE_TYPES, _LOOKUP_VALUE_DESCRIPTIONS)
+    properties = _build_properties(fields.LOOKUP_VALUE_FIELDS, _LOOKUP_VALUE_DESCRIPTIONS)
     properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
     return {
         "type": "object",
         "additionalProperties": False,
         "properties": properties,
-        "required": ["metric", "units"],
+        "required": fields.list_required_fields(fields.LOOKUP_VALUE_FIELDS),
     }
 
 
 def _build_properties(
-    field_types: dict[str, FieldType], descriptions: dict[str, str]
+    allowed_fields: dict[str, Field], descriptions: dict[str, str]
 ) -> dict[str, JsonSchema]:
-    """Return the schema of each field: its type from the table, and its description.
+    """Return the schema of each field: the JSON Schema of its kind, and its description.
 
     Each schema is a new dict, so the caller can add rules to it.
     """
     properties = {}
-    for field, field_type in field_types.items():
-        properties[field] = dict(field_type.json_schema)
-        if field in descriptions:
-            properties[field]["description"] = descriptions[field]
+    for name, field in allowed_fields.items():
+        properties[name] = dict(field.json_schema)
+        if name in descriptions:
+            properties[name]["description"] = descriptions[name]
     return properties
 
 

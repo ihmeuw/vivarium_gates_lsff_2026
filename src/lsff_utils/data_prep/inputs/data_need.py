@@ -3,6 +3,19 @@
 A `DataNeedKind` gives the rules that a data need follows. A `DataNeed` is one data need
 as written in the YAML. The resolve stage adds its parameters, ready for its compute
 strategy.
+
+A group holds related data needs that share one set of sources. In the YAML, a
+group is a top-level key that holds `sources` and `data_needs`. A `DataNeedGroup` is one
+group as written in the YAML. Each data need in a group has its own compute strategy
+and parameters, and holds its `DataNeedGroup`. Its name is the group's name, a dot
+and its key under `data_needs`, such as `consumption.share`.
+
+A `DataNeedGroupKind` gives the rules that a group follows: its name and its scope. A
+kind of data need in a group holds its `DataNeedGroupKind`.
+
+Each data need resolves to one value. A data need takes several source values only when
+its compute strategy takes several parameters. Related values, such as the mean and the
+standard deviation of one survey, are separate data needs of one group.
 """
 
 from __future__ import annotations
@@ -16,7 +29,7 @@ from lsff_utils.data_prep.inputs.layout import Scope
 
 if TYPE_CHECKING:
     import datetime
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from typing import Any, Callable
 
     from lsff_utils.data_prep.inputs.arms import Arm
@@ -29,32 +42,135 @@ def _is_any_arm(arm: Arm) -> bool:
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
+class DataNeedGroupKind:
+    """A kind of group, before any arm fills in its name.
+
+    Each group in an inputs file is an example of one group kind. For example,
+    `consumption` is held in each arm file.
+    """
+
+    name: str
+    """The name, such as `consumption` or `{fortificant}_intervention`."""
+    scope: Scope = Scope.ARM
+    """Which file holds the group: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
+
+    def __post_init__(self) -> None:
+        """Check the name.
+
+        Raises
+        ------
+        ValueError
+            If the name has a dot.
+        """
+        check_no_dot(self.name, "data need group kind")
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class DataNeedKind:
     """A kind of data need, before any arm fills in its name.
 
     Each data need in an inputs file is an example of one kind, and follows its rules.
 
-    For example, `{fortificant}_baseline_coverage` is held in each arm file, has one
-    `value` in `proportion` that does not vary by scenario, and every arm requires it. For
+    For example, `{fortificant}_baseline_coverage` is held in each arm file, has a value
+    in `proportion` that does not vary by scenario, and every arm requires it. For
     an arm with folate and iron, it matches two keys: `folate_baseline_coverage` and
     `iron_baseline_coverage`.
     """
 
-    name: str
-    """The name, such as `consumption` or `{fortificant}_baseline_coverage`."""
-    scope: Scope = Scope.ARM
-    """Which file holds it: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
-    units: dict[str, str]
-    """The unit of each value by value name, such as `{"mean": "g/day", "sd": "g/day"}`."""
+    short_name: str
+    """The name without the group kind's name. For a kind in a group, it is the key under
+    `data_needs`, such as `share`. For a kind that is not in a group, it is the whole
+    name, such as `fortifiability` or `{fortificant}_baseline_coverage`."""
+    unit: str
+    """The unit of the data need's value, such as `g/day`."""
     varies_by_scenario: bool = False
-    """Whether the values may vary by `scenario`. They may vary by any other dimension."""
+    """Whether the value may vary by `scenario`. It may vary by any other dimension."""
     required: Callable[[Arm], bool] = _is_any_arm
     """Whether an arm requires this data need, such as only arms that fortify with iron."""
+    group_kind: DataNeedGroupKind | None = None
+    """The kind of the group that the data need is in. None for a kind that is not in a
+    group."""
+    _scope: Scope | None = None
+    """The scope that the kind gives. None for a kind in a group, and for a kind that
+    takes the `arm` scope."""
+
+    def __post_init__(self) -> None:
+        """Check the short name and the scope.
+
+        Raises
+        ------
+        ValueError
+            If the short name has a dot, or if a kind in a group gives a scope.
+        """
+        check_no_dot(self.short_name, "data need kind")
+        if self.group_kind is not None and self._scope is not None:
+            raise ValueError(
+                f"data need kind '{self.name}' gives a scope. A kind in a group has the "
+                "scope of its group kind."
+            )
 
     @property
-    def value_names(self) -> list[str]:
-        """The names of the data need's values, such as `["mean", "sd"]`."""
-        return list(self.units)
+    def scope(self) -> Scope:
+        """Which file holds it: `arm` (`nigeria/wheat.yaml`), `location` or `global`. A kind
+        in a group has the scope of its group kind."""
+        if self.group_kind is not None:
+            return self.group_kind.scope
+        return Scope.ARM if self._scope is None else self._scope
+
+    @property
+    def name(self) -> str:
+        """The name, such as `fortifiability`. For a kind in a group, it is the full
+        name, such as `consumption.share`: the group kind's name, a dot and the short
+        name."""
+        if self.group_kind is None:
+            return self.short_name
+        return f"{self.group_kind.name}.{self.short_name}"
+
+
+def check_no_dot(name: str, owner: str) -> None:
+    """Raise ValueError if a name has a dot. `owner` says what the name is of."""
+    # A dot separates a group name from a short name, so no name can have one
+    if "." in name:
+        raise ValueError(
+            f"{owner} '{name}' has a dot. A name cannot have a dot, because a dot "
+            "separates a group name from a short name."
+        )
+
+
+def check_kinds(kinds: Sequence[DataNeedKind]) -> None:
+    """Check that the data need kinds fit together.
+
+    A top-level key of an inputs file is the name of one data need or of one group, and
+    one file holds a group.
+
+    Raises
+    ------
+    ValueError
+        If two kinds have the same name, if two group kinds that are not equal have the
+        same name, or if a kind that is not in a group has the name of a group kind.
+    """
+    names: set[str] = set()
+    group_kind_by_name: dict[str, DataNeedGroupKind] = {}
+    for need_kind in kinds:
+        if need_kind.name in names:
+            raise ValueError(f"more than one data need kind is named '{need_kind.name}'")
+        names.add(need_kind.name)
+        group_kind = need_kind.group_kind
+        if group_kind is None:
+            continue
+        if group_kind.name not in group_kind_by_name:
+            group_kind_by_name[group_kind.name] = group_kind
+        elif group_kind != group_kind_by_name[group_kind.name]:
+            raise ValueError(
+                f"two data need group kinds are named '{group_kind.name}': "
+                f"{group_kind_by_name[group_kind.name]} and {group_kind}"
+            )
+    for need_kind in kinds:
+        if need_kind.group_kind is None and need_kind.name in group_kind_by_name:
+            raise ValueError(
+                f"'{need_kind.name}' is both a data need kind that is not in a group and "
+                "a data need group kind"
+            )
 
 
 def _is_nigeria_arm(arm: Arm) -> bool:
@@ -67,45 +183,54 @@ def _is_iron_arm(arm: Arm) -> bool:
     return "iron" in arm.fortificants
 
 
+_CONSUMPTION = DataNeedGroupKind(name="consumption")
+_U5_CONSUMPTION = DataNeedGroupKind(name="u5_consumption")
+
 DATA_NEED_KINDS: list[DataNeedKind] = [
+    DataNeedKind(short_name="share", group_kind=_CONSUMPTION, unit="proportion"),
+    DataNeedKind(short_name="mean", group_kind=_CONSUMPTION, unit="g/day"),
+    DataNeedKind(short_name="sd", group_kind=_CONSUMPTION, unit="g/day"),
     DataNeedKind(
-        name="consumption",
-        units={"share": "proportion", "mean": "g/day", "sd": "g/day"},
-    ),
-    DataNeedKind(
-        name="u5_consumption",
-        units={"mean": "g/day", "sd": "g/day"},
+        short_name="mean",
+        group_kind=_U5_CONSUMPTION,
+        unit="g/day",
         required=_is_nigeria_arm,
     ),
-    DataNeedKind(name="fortifiability", units={"value": "proportion"}),
-    DataNeedKind(name="{fortificant}_baseline_coverage", units={"value": "proportion"}),
-    DataNeedKind(name="{fortificant}_baseline_effectiveness", units={"value": "proportion"}),
-    DataNeedKind(name="{fortificant}_baseline_concentration", units={"value": "mcg/g"}),
     DataNeedKind(
-        name="{fortificant}_intervention_coverage",
-        units={"value": "proportion"},
+        short_name="sd",
+        group_kind=_U5_CONSUMPTION,
+        unit="g/day",
+        required=_is_nigeria_arm,
+    ),
+    DataNeedKind(short_name="fortifiability", unit="proportion"),
+    DataNeedKind(short_name="{fortificant}_baseline_coverage", unit="proportion"),
+    DataNeedKind(short_name="{fortificant}_baseline_effectiveness", unit="proportion"),
+    DataNeedKind(short_name="{fortificant}_baseline_concentration", unit="mcg/g"),
+    DataNeedKind(
+        short_name="{fortificant}_intervention_coverage",
+        unit="proportion",
         varies_by_scenario=True,
     ),
     DataNeedKind(
-        name="{fortificant}_intervention_effectiveness",
-        units={"value": "proportion"},
+        short_name="{fortificant}_intervention_effectiveness",
+        unit="proportion",
         varies_by_scenario=True,
     ),
     DataNeedKind(
-        name="{fortificant}_intervention_concentration",
-        units={"value": "mcg/g"},
+        short_name="{fortificant}_intervention_concentration",
+        unit="mcg/g",
         varies_by_scenario=True,
     ),
     DataNeedKind(
-        name="{vehicle}_hb_effect",
-        scope=Scope.GLOBAL,
-        units={"value": "g/L"},
+        short_name="{vehicle}_hb_effect",
+        _scope=Scope.GLOBAL,
+        unit="g/L",
         required=_is_iron_arm,
     ),
     DataNeedKind(
-        name="bw_effect",
-        scope=Scope.GLOBAL,
-        units={"value": "g/(mg/person-day)"},
+        short_name="bw_effect",
+        _scope=Scope.GLOBAL,
+        unit="g/(mg/person-day)",
         required=_is_iron_arm,
     ),
 ]
@@ -284,38 +409,155 @@ class ParameterReference:
         return f"{self.source_name}.{self.value_name}"
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
+class DataNeedGroup:
+    """One group: the sources that its data needs share, and their default decision.
+
+    The parse stage builds it from a group in the YAML that it has checked. Each data
+    need of the group holds it.
+    """
+
+    name: str
+    """The group's name, such as `consumption`."""
+    reason: str | None
+    """What `reason` gives, or None if the group does not give it. It is the `reason` of
+    each data need of the group that does not give its own."""
+    decider: str | None
+    """What `decider` gives, or None if the group does not give it."""
+    date_of_decision: datetime.date | str | None
+    """What `date_of_decision` gives, or None if the group does not give it."""
+    sources: dict[str, Source]
+    """The group's sources, by name. The parameters of its data needs reference them."""
+    path: str
+    """The file, relative to the inputs directory."""
+    line: int
+    """The 1-based line of the group's key."""
+
+    @classmethod
+    def from_fields(
+        cls,
+        name: str,
+        fields: Mapping[Any, Any],
+        sources: dict[str, Source],
+        path: str,
+        line: int,
+    ) -> DataNeedGroup:
+        """Build a group from its mapping in the YAML and its sources.
+
+        `fields` is the group's mapping as loaded, and `line` is the line of the group's
+        key. The parse stage must have checked the mapping.
+        """
+        return cls(
+            name=name,
+            reason=fields.get("reason"),
+            decider=fields.get("decider"),
+            date_of_decision=fields.get("date_of_decision"),
+            sources=sources,
+            path=path,
+            line=line,
+        )
+
+
 class DataNeed:
     """One data need: the decision behind it, its compute strategy and its sources.
 
     The parse stage builds it from a data need in the YAML that it has checked. The
     resolve stage then sets its parameters, and nothing else changes it.
+
+    A data need in a group holds its group. It takes its sources from the group, and
+    each of `reason`, `decider` and `date_of_decision` that it does not give itself.
+
+    Attributes
+    ----------
+    name
+        The data need's name, such as `fortifiability`. For a data need in a group, it
+        is the full name, such as `consumption.share`.
+    kind
+        The kind of data need this is an example of.
+    reason
+        Why these sources and this compute strategy were chosen.
+    decider
+        Who made the decision.
+    date_of_decision
+        When the decision was made.
+    compute_strategy
+        What `compute_strategy` gives: the name of the compute strategy.
+    parameter_references
+        What `parameters` gives: the reference of each parameter, by parameter name.
+    sources
+        The sources that the data need's parameters can reference, by name.
+    path
+        The file, relative to the inputs directory.
+    line
+        The 1-based line of the data need's key.
+    group
+        The data need's group, or None for a data need that is not in a group.
     """
 
-    name: str
-    """The data need's top-level key, such as `consumption`."""
-    kind: DataNeedKind
-    """The kind of data need this is an example of."""
-    reason: str
-    """What `reason` gives: why these sources and this compute strategy were chosen."""
-    decider: str
-    """What `decider` gives: who made the decision."""
-    date_of_decision: datetime.date | str
-    """What `date_of_decision` gives."""
-    compute_strategy: str
-    """What `compute_strategy` gives: the name of the compute strategy."""
-    parameter_references: dict[str, ParameterReference]
-    """What `parameters` gives: the reference of each parameter, by parameter name."""
-    sources: dict[str, Source]
-    """The data need's sources, by name."""
-    path: str
-    """The file, relative to the inputs directory."""
-    line: int
-    """The 1-based line of the data need's key."""
-    _parameters: dict[str, Parameter] | None = dataclasses.field(
-        default=None, init=False, repr=False, compare=False
-    )
-    """The resolved parameters, or None before the resolve stage sets them."""
+    def __init__(
+        self,
+        name: str,
+        kind: DataNeedKind,
+        compute_strategy: str,
+        parameter_references: dict[str, ParameterReference],
+        path: str,
+        line: int,
+        reason: str | None = None,
+        decider: str | None = None,
+        date_of_decision: datetime.date | str | None = None,
+        sources: dict[str, Source] | None = None,
+        group: DataNeedGroup | None = None,
+    ) -> None:
+        """Make a data need from what it gives itself and from its group.
+
+        `reason`, `decider` and `date_of_decision` are what the data need itself gives.
+        Each is None if the data need does not give it. `sources` is the sources of a
+        data need that is not in a group, and None for a data need in a group.
+
+        Raises
+        ------
+        ValueError
+            If neither the data need nor its group gives `reason`, `decider`,
+            `date_of_decision` or the sources. The parse stage checks for this first
+            and reports it as a problem, so it never builds such a data need.
+        """
+        # A group is frozen, so a value taken from it stays the value of the group
+        if group is not None:
+            if reason is None:
+                reason = group.reason
+            if decider is None:
+                decider = group.decider
+            if date_of_decision is None:
+                date_of_decision = group.date_of_decision
+            sources = group.sources
+        if reason is None or decider is None or date_of_decision is None or sources is None:
+            values = {
+                "reason": reason,
+                "decider": decider,
+                "date_of_decision": date_of_decision,
+                "sources": sources,
+            }
+            missing = [field for field, value in values.items() if value is None]
+            raise ValueError(
+                f"data need '{name}' in {path} has no {missing}. The data need or its "
+                "group must give each of them."
+            )
+        self.name = name
+        self.kind = kind
+        self.reason = reason
+        self.decider = decider
+        self.date_of_decision = date_of_decision
+        self.compute_strategy = compute_strategy
+        self.parameter_references = parameter_references
+        self.sources = sources
+        self.path = path
+        self.line = line
+        self.group = group
+        # The resolved parameters, or None before the resolve stage sets them
+        self._parameters: dict[str, Parameter] | None = None
+
+    def __repr__(self) -> str:
+        return f"DataNeed(name={self.name!r}, path={self.path!r}, line={self.line})"
 
     @classmethod
     def from_fields(
@@ -323,23 +565,31 @@ class DataNeed:
         name: str,
         kind: DataNeedKind,
         fields: Mapping[Any, Any],
-        sources: dict[str, Source],
+        sources: dict[str, Source] | None,
         path: str,
         line: int,
+        group: DataNeedGroup | None = None,
     ) -> DataNeed:
-        """Build a data need from its mapping in the YAML and its sources.
+        """Build a data need from its mapping in the YAML, and its sources or its group.
 
         `fields` is the data need's mapping as loaded, and `line` is the line of the data
         need's key. The parse stage must have checked the mapping.
+
+        For a data need that is not in a group, `sources` is its sources and `group` is
+        None. For a data need in a group, `name` is the full name, such as
+        `consumption.share`, `sources` is None and `group` is its group.
+
+        Raises
+        ------
+        ValueError
+            If neither the data need nor its group gives `reason`, `decider`,
+            `date_of_decision` or the sources.
         """
         parameters = fields["parameters"]
         parameters_line = reader.get_key_line(fields, "parameters", line)
         return cls(
             name=name,
             kind=kind,
-            reason=fields["reason"],
-            decider=fields["decider"],
-            date_of_decision=fields["date_of_decision"],
             compute_strategy=fields["compute_strategy"],
             parameter_references={
                 str(parameter): ParameterReference.from_text(
@@ -347,9 +597,13 @@ class DataNeed:
                 )
                 for parameter, text in parameters.items()
             },
-            sources=sources,
             path=path,
             line=line,
+            reason=fields.get("reason"),
+            decider=fields.get("decider"),
+            date_of_decision=fields.get("date_of_decision"),
+            sources=sources,
+            group=group,
         )
 
     @property
