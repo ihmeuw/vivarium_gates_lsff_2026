@@ -95,6 +95,54 @@ def scale_to_gf_total(
     return mean * gf_national / quintile_mean
 
 
+@compute_strategy(
+    units={
+        "consolidation": "proportion",
+        "government_share": "proportion",
+        "non_government_purchased": "proportion",
+    }
+)
+def government_rice_fortifiability(
+    consolidation: float, government_share: float, non_government_purchased: float
+) -> float:
+    """Government rice plus purchased non-government rice times industry consolidation."""
+    return (
+        government_share + (1 - government_share) * non_government_purchased * consolidation
+    )
+
+
+@compute_strategy(units={"share_eating": "proportion", "compliance": "proportion"})
+def government_rice_baseline_coverage(share_eating: float, compliance: float) -> float:
+    """Share eating government rice times the rounded square root of GF current compliance."""
+    return share_eating * _round_half_up(math.sqrt(compliance))
+
+
+@compute_strategy(units={"consolidation": "proportion", "proportion_purchased": "proportion"})
+def purchased_fortifiability(consolidation: float, proportion_purchased: float) -> float:
+    """Proportion purchased times industry consolidation."""
+    return proportion_purchased * consolidation
+
+
+@compute_strategy(
+    units={
+        "baseline_share": "proportion",
+        "consolidation": "proportion",
+        "proportion_purchased": "proportion",
+    }
+)
+def purchased_baseline_coverage(
+    baseline_share: float, consolidation: float, proportion_purchased: float
+) -> float:
+    """Fortifiability times the share fortified, which is baseline share over consolidation."""
+    share_fortified = baseline_share / consolidation
+    if not 0 <= share_fortified <= 1:
+        raise ComputeStrategyError(
+            f"purchased_baseline_coverage: share fortified {share_fortified} (baseline share "
+            f"{baseline_share} / consolidation {consolidation}) is not between 0 and 1."
+        )
+    return proportion_purchased * consolidation * share_fortified
+
+
 def _mixture_sd(share: float, mean: float, consumer_cv: float) -> float:
     """SD of a zero-inflated normal over everyone, given the consumers' CV."""
     consumer_mean = mean / share

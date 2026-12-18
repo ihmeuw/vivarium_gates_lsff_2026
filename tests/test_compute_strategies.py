@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -10,6 +12,20 @@ from tests.conftest import make_parameters
 
 REGISTRY = StrategyRegistry()
 QUINTILES = ["1", "2", "3", "4", "5"]
+INDIA_HCES = Path(__file__).parent / "fixtures" / "india_hces"
+HCES_DIMENSIONS = ["sex", "age_start", "age_end", "wealth_quintile"]
+PROPORTIONS = {
+    name: "proportion"
+    for name in [
+        "consolidation",
+        "government_share",
+        "non_government_purchased",
+        "share_eating",
+        "compliance",
+        "proportion_purchased",
+        "baseline_share",
+    ]
+}
 
 
 def by_quintile(values: list[float]) -> pd.DataFrame:
@@ -20,6 +36,28 @@ def by_quintile(values: list[float]) -> pd.DataFrame:
 def scalar(value: float) -> pd.DataFrame:
     """A parameter table with one value and no dimensions."""
     return pd.DataFrame({"value": [value]})
+
+
+def hces(name: str) -> pd.DataFrame:
+    """A table copied from today's `hces/` files."""
+    return pd.read_csv(INDIA_HCES / f"india_{name}.csv")
+
+
+def hces_constant(value: float) -> pd.DataFrame:
+    """A value repeated over the HCES entries, as the resolver broadcasts a scalar."""
+    return hces("wheat_proportion_purchased").assign(value=value)
+
+
+def assert_matches_india_results(
+    tables: dict[str, pd.DataFrame], name: str, expected: str
+) -> None:
+    """The strategy's values equal a results file copied from today's `results/`."""
+    units = {parameter: PROPORTIONS[parameter] for parameter in tables}
+    result = REGISTRY.get_strategy(name).call(make_parameters(tables, units))
+    actual = result.set_index(HCES_DIMENSIONS)["value"].sort_index()
+    wanted = pd.read_csv(INDIA_HCES / f"expected_{expected}.csv")
+    wanted_values = wanted.set_index(HCES_DIMENSIONS)["value"].sort_index()
+    pd.testing.assert_series_equal(actual, wanted_values, check_exact=False, rtol=1e-12)
 
 
 def call(name: str, tables: dict[str, pd.DataFrame], units: dict[str, str]) -> list[float]:
@@ -52,6 +90,30 @@ def test_ported_strategies_are_registered() -> None:
         "scale_to_gf_total": (
             {"mean": "g/day", "gf_national": "g/day", "gf_quintiles": "g/day"},
             True,
+        ),
+        "government_rice_fortifiability": (
+            {
+                "consolidation": "proportion",
+                "government_share": "proportion",
+                "non_government_purchased": "proportion",
+            },
+            False,
+        ),
+        "government_rice_baseline_coverage": (
+            {"share_eating": "proportion", "compliance": "proportion"},
+            False,
+        ),
+        "purchased_fortifiability": (
+            {"consolidation": "proportion", "proportion_purchased": "proportion"},
+            False,
+        ),
+        "purchased_baseline_coverage": (
+            {
+                "baseline_share": "proportion",
+                "consolidation": "proportion",
+                "proportion_purchased": "proportion",
+            },
+            False,
         ),
     }
     for name, (units, whole_mapping) in expected.items():
@@ -241,4 +303,88 @@ def test_scale_to_gf_total_refuses_a_total_entry() -> None:
                 {"mean": table, "gf_national": table, "gf_quintiles": table},
                 {"mean": "g/day", "gf_national": "g/day", "gf_quintiles": "g/day"},
             )
+        )
+
+
+def test_government_rice_fortifiability_matches_india_results() -> None:
+    """Government rice plus purchased non-government rice times consolidation 0.175 (P011)."""
+    assert_matches_india_results(
+        {
+            "consolidation": hces_constant(0.175),
+            "government_share": hces("proportion_government_rice"),
+            "non_government_purchased": hces("non_government_rice_proportion_purchased"),
+        },
+        "government_rice_fortifiability",
+        "rice_fortifiability",
+    )
+
+
+@pytest.mark.parametrize(
+    "share_eating, expected",
+    [
+        ("share_eating_any_government_rice", "rice_any_coverage"),
+        ("share_eating_only_government_rice", "rice_full_coverage"),
+    ],
+)
+def test_government_rice_baseline_coverage_matches_india_results(
+    share_eating: str, expected: str
+) -> None:
+    """The HCES share eating government rice times the rounded √ of compliance 0.5."""
+    assert_matches_india_results(
+        {"share_eating": hces(share_eating), "compliance": hces_constant(0.5)},
+        "government_rice_baseline_coverage",
+        expected,
+    )
+
+
+@pytest.mark.parametrize(
+    "vehicle, consolidation", [("wheat", 0.15), ("salt", 0.331843424082351)]
+)
+def test_purchased_fortifiability_matches_india_results(
+    vehicle: str, consolidation: float
+) -> None:
+    """The HCES proportion purchased times GF 2035 consolidation."""
+    assert_matches_india_results(
+        {
+            "consolidation": hces_constant(consolidation),
+            "proportion_purchased": hces(f"{vehicle}_proportion_purchased"),
+        },
+        "purchased_fortifiability",
+        f"{vehicle}_fortifiability",
+    )
+
+
+@pytest.mark.parametrize(
+    "vehicle, baseline_share, consolidation",
+    [
+        ("wheat", 0.0335, 0.15),  # D024
+        ("salt", 0.035 * 0.57, 0.331843424082351),  # GF current consolidation × √ compliance
+    ],
+)
+def test_purchased_baseline_coverage_matches_india_results(
+    vehicle: str, baseline_share: float, consolidation: float
+) -> None:
+    """Fortifiability times the baseline share over the fortifiability consolidation."""
+    assert_matches_india_results(
+        {
+            "baseline_share": hces_constant(baseline_share),
+            "consolidation": hces_constant(consolidation),
+            "proportion_purchased": hces(f"{vehicle}_proportion_purchased"),
+        },
+        "purchased_baseline_coverage",
+        f"{vehicle}_any_coverage",
+    )
+
+
+def test_purchased_baseline_coverage_refuses_a_share_fortified_above_one() -> None:
+    """A baseline share above the consolidation means more than all of it is fortified."""
+    with pytest.raises(ComputeStrategyError, match="share fortified"):
+        call(
+            "purchased_baseline_coverage",
+            {
+                "baseline_share": scalar(0.5),
+                "consolidation": scalar(0.25),
+                "proportion_purchased": scalar(1.0),
+            },
+            PROPORTIONS,
         )

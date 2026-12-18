@@ -146,7 +146,11 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
         "assumed_cv_consumer_sd",
         "consumer_sd",
         "gf_baseline_share",
+        "government_rice_baseline_coverage",
+        "government_rice_fortifiability",
         "identity",
+        "purchased_baseline_coverage",
+        "purchased_fortifiability",
         "scale_to_gf_total",
         "sqrt_compliance",
     ]
