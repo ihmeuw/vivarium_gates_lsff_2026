@@ -279,8 +279,16 @@ def _check_rows(rows: pd.DataFrame, described: str) -> None:
 def _to_table(rows: pd.DataFrame, filters: Mapping[str, Any], described: str) -> pd.DataFrame:
     """Return the selected rows as a table of the open dimension columns and `value`.
 
-    Raise if a dimension is blank in some rows and not in others.
+    Raise if a dimension is blank in some rows and not in others, or if the rows have
+    more than one `pregnant` value. `pregnant` is not a dimension.
     """
+    if "pregnant" in rows.columns and "pregnant" not in filters:
+        pregnant_values = sorted(set(rows["pregnant"]))
+        if len(pregnant_values) > 1:
+            raise ValueError(
+                f"{described} has more than one pregnant value {pregnant_values}; add a "
+                "'pregnant' filter"
+            )
     dimensions = []
     for column in rows.columns:
         if column not in _DIMENSIONS or column in filters:

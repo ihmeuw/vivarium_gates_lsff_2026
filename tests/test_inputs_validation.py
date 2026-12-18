@@ -231,6 +231,19 @@ def extract_row_with_one_age(inputs):
 
 
 @case
+def lookup_with_more_than_one_pregnant_value(inputs):
+    path = use_lookup(
+        inputs, ["metric: hemoglobin_mean_disparities", "units: proportion"], "dhs"
+    )
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "dhs"),
+        "metric hemoglobin_mean_disparities has more than one pregnant value "
+        "['not_pregnant', 'pregnant']; add a 'pregnant' filter",
+    )
+
+
+@case
 def lookup_with_no_extract(inputs):
     (inputs.parent / "extracts" / "gates_foundation_long.csv").unlink()
     path = use_lookup(inputs, ["metric: coverage", "units: proportion"])

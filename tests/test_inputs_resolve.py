@@ -188,3 +188,34 @@ def test_microdata_lookup_combines_with_a_data_file(inputs_dir):
         ("male", "0_to_5"): 43,
         ("male", "5_to_15"): 53,
     }
+
+
+def test_pregnant_filter_is_not_a_dimension(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        [
+            "metric: hemoglobin_mean_disparities",
+            "pregnant: not_pregnant",
+            "units: proportion",
+        ],
+        "dhs",
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["sex", "age_group", "wealth_quintile", "value"]
+    assert set(zip(table.sex, table.age_group)) == {
+        ("female", "0_to_5"),
+        ("female", "15_to_125"),
+        ("male", "0_to_5"),
+        ("male", "15_to_125"),
+    }
+
+
+def test_rows_with_one_pregnant_value_need_no_pregnant_filter(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        ["metric: maternal_disorders_incidence_disparities", "units: proportion"],
+        "dhs",
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["sex", "wealth_quintile", "value"]
+    assert set(table.sex) == {"female"}
