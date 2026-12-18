@@ -6,7 +6,7 @@ import dataclasses
 
 import pandas as pd
 
-from lsff_utils.data_prep.inputs import layout
+from lsff_utils.data_prep.inputs import data_need, layout
 from lsff_utils.data_prep.inputs.layout import Scope
 
 _ACTIVE_STAGES = ("data_prep", "results")
@@ -35,16 +35,11 @@ class Arm:
         ValueError
             If the vehicle or a fortificant has a dot.
         """
-        # A data need name can hold the vehicle or a fortificant, and a dot in a name
-        # separates a group name from a short name
-        for value in (self.vehicle, *self.fortificants):
-            if "." in value:
-                raise ValueError(
-                    f"the arm of location '{self.location}' and vehicle '{self.vehicle}' "
-                    f"has '{value}'. A vehicle or a fortificant cannot have a dot, "
-                    "because a dot separates a group name from a short name in a data "
-                    "need name."
-                )
+        # A data need name can hold the vehicle or a fortificant
+        data_need.check_no_dot(self.vehicle, f"vehicle of the {self.location} arm")
+        owner = f"fortificant of the {self.location} {self.vehicle} arm"
+        for fortificant in self.fortificants:
+            data_need.check_no_dot(fortificant, owner)
 
     @classmethod
     def from_rows(cls, location: str, vehicle: str, rows: pd.DataFrame) -> Arm:

@@ -18,6 +18,7 @@ from lsff_utils.data_prep.inputs import (
     DataNeedKind,
     InputError,
     data_need,
+    fields,
     parser,
     schema,
 )
@@ -546,6 +547,34 @@ def test_data_need_is_not_built_without_a_decision_field(field):
     # The data need is built if it gives the field itself
     need = DataNeed.from_fields(fields=_make_need_fields(), group=group, **arguments)
     assert getattr(need, field) == _make_need_fields()[field]
+
+
+@pytest.mark.parametrize("field", fields.DECISION_FIELDS)
+def test_data_need_handles_each_decision_field_of_the_code(field):
+    """A data need takes each field in `fields.DECISION_FIELDS` from its group, unless it
+    gives the field itself. A new decision field that `DataNeed` or `DataNeedGroup` does
+    not handle fails here."""
+    group = DataNeedGroup.from_fields(
+        name="consumption",
+        fields={name: f"group {name}" for name in fields.DECISION_FIELDS},
+        sources={},
+        path=WHEAT,
+        line=1,
+    )
+    arguments = dict(
+        name="consumption.mean",
+        kind=_make_kind("mean"),
+        sources=None,
+        path=WHEAT,
+        line=5,
+        group=group,
+    )
+    need_fields = {"compute_strategy": "identity", "parameters": {"value": "assumed_all"}}
+    need = DataNeed.from_fields(fields=need_fields, **arguments)
+    assert getattr(need, field) == f"group {field}"
+
+    need = DataNeed.from_fields(fields={**need_fields, field: "own value"}, **arguments)
+    assert getattr(need, field) == "own value"
 
 
 def test_data_need_is_not_built_without_sources():

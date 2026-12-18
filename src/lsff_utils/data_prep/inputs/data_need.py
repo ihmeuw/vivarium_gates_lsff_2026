@@ -23,7 +23,7 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep.inputs import fields, reader
+from lsff_utils.data_prep.inputs import reader
 from lsff_utils.data_prep.inputs.fields import LOOKUP_SOURCES
 from lsff_utils.data_prep.inputs.layout import Scope
 
@@ -39,6 +39,30 @@ if TYPE_CHECKING:
 def _is_any_arm(arm: Arm) -> bool:
     """Every arm requires the data need."""
     return True
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class DataNeedGroupKind:
+    """A kind of group, before any arm fills in its name.
+
+    Each group in an inputs file is an example of one group kind. For example,
+    `consumption` is held in each arm file.
+    """
+
+    name: str
+    """The name, such as `consumption` or `{fortificant}_intervention`."""
+    scope: Scope = Scope.ARM
+    """Which file holds the group: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
+
+    def __post_init__(self) -> None:
+        """Check the name.
+
+        Raises
+        ------
+        ValueError
+            If the name has a dot.
+        """
+        check_no_dot(self.name, "data need group kind")
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -78,7 +102,7 @@ class DataNeedKind:
         ValueError
             If the short name has a dot, or if a kind in a group gives a scope.
         """
-        _check_no_dot(self.short_name, "data need kind")
+        check_no_dot(self.short_name, "data need kind")
         if self.group_kind is not None and self._scope is not None:
             raise ValueError(
                 f"data need kind '{self.name}' gives a scope. A kind in a group has the "
@@ -103,31 +127,7 @@ class DataNeedKind:
         return f"{self.group_kind.name}.{self.short_name}"
 
 
-@dataclasses.dataclass(frozen=True, kw_only=True)
-class DataNeedGroupKind:
-    """A kind of group, before any arm fills in its name.
-
-    Each group in an inputs file is an example of one group kind. For example,
-    `consumption` is held in each arm file.
-    """
-
-    name: str
-    """The name, such as `consumption` or `{fortificant}_intervention`."""
-    scope: Scope = Scope.ARM
-    """Which file holds the group: `arm` (`nigeria/wheat.yaml`), `location` or `global`."""
-
-    def __post_init__(self) -> None:
-        """Check the name.
-
-        Raises
-        ------
-        ValueError
-            If the name has a dot.
-        """
-        _check_no_dot(self.name, "data need group kind")
-
-
-def _check_no_dot(name: str, owner: str) -> None:
+def check_no_dot(name: str, owner: str) -> None:
     """Raise ValueError if a name has a dot. `owner` says what the name is of."""
     # A dot separates a group name from a short name, so no name can have one
     if "." in name:
@@ -458,68 +458,106 @@ class DataNeedGroup:
         )
 
 
-@dataclasses.dataclass
 class DataNeed:
     """One data need: the decision behind it, its compute strategy and its sources.
 
     The parse stage builds it from a data need in the YAML that it has checked. The
     resolve stage then sets its parameters, and nothing else changes it.
 
-    A data need in a group holds its group. It reads its sources from the group, and
+    A data need in a group holds its group. It takes its sources from the group, and
     each of `reason`, `decider` and `date_of_decision` that it does not give itself.
+
+    Attributes
+    ----------
+    name
+        The data need's name, such as `fortifiability`. For a data need in a group, it
+        is the full name, such as `consumption.share`.
+    kind
+        The kind of data need this is an example of.
+    reason
+        Why these sources and this compute strategy were chosen.
+    decider
+        Who made the decision.
+    date_of_decision
+        When the decision was made.
+    compute_strategy
+        What `compute_strategy` gives: the name of the compute strategy.
+    parameter_references
+        What `parameters` gives: the reference of each parameter, by parameter name.
+    sources
+        The sources that the data need's parameters can reference, by name.
+    path
+        The file, relative to the inputs directory.
+    line
+        The 1-based line of the data need's key.
+    group
+        The data need's group, or None for a data need that is not in a group.
     """
 
-    name: str
-    """The data need's name, such as `fortifiability`. For a data need in a group, it is
-    the full name, such as `consumption.share`."""
-    kind: DataNeedKind
-    """The kind of data need this is an example of."""
-    _reason: str | None
-    """What `reason` of the data need itself gives, or None if its group gives it."""
-    _decider: str | None
-    """What `decider` of the data need itself gives, or None if its group gives it."""
-    _date_of_decision: datetime.date | str | None
-    """What `date_of_decision` of the data need itself gives, or None if its group gives
-    it."""
-    compute_strategy: str
-    """What `compute_strategy` gives: the name of the compute strategy."""
-    parameter_references: dict[str, ParameterReference]
-    """What `parameters` gives: the reference of each parameter, by parameter name."""
-    _sources: dict[str, Source] | None
-    """What `sources` of the data need itself gives, by name. None for a data need in a
-    group, which has no `sources`."""
-    path: str
-    """The file, relative to the inputs directory."""
-    line: int
-    """The 1-based line of the data need's key."""
-    group: DataNeedGroup | None = None
-    """The data need's group, or None for a data need that is not in a group."""
-    _parameters: dict[str, Parameter] | None = dataclasses.field(
-        default=None, init=False, repr=False, compare=False
-    )
-    """The resolved parameters, or None before the resolve stage sets them."""
+    def __init__(
+        self,
+        name: str,
+        kind: DataNeedKind,
+        compute_strategy: str,
+        parameter_references: dict[str, ParameterReference],
+        path: str,
+        line: int,
+        reason: str | None = None,
+        decider: str | None = None,
+        date_of_decision: datetime.date | str | None = None,
+        sources: dict[str, Source] | None = None,
+        group: DataNeedGroup | None = None,
+    ) -> None:
+        """Make a data need from what it gives itself and from its group.
 
-    def __post_init__(self) -> None:
-        """Check that the data need or its group gives each decision field and the sources.
+        `reason`, `decider` and `date_of_decision` are what the data need itself gives.
+        Each is None if the data need does not give it. `sources` is the sources of a
+        data need that is not in a group, and None for a data need in a group.
 
         Raises
         ------
         ValueError
-            If neither gives one of them. The parse stage checks for this first and reports
-            it as a problem, so it never builds such a data need.
+            If neither the data need nor its group gives `reason`, `decider`,
+            `date_of_decision` or the sources. The parse stage checks for this first
+            and reports it as a problem, so it never builds such a data need.
         """
-        missing = [
-            field
-            for field in fields.DECISION_FIELDS
-            if self._get_decision_field(field) is None
-        ]
-        if self.group is None and self._sources is None:
-            missing.append("sources")
-        if missing:
+        # A group is frozen, so a value taken from it stays the value of the group
+        if group is not None:
+            if reason is None:
+                reason = group.reason
+            if decider is None:
+                decider = group.decider
+            if date_of_decision is None:
+                date_of_decision = group.date_of_decision
+            sources = group.sources
+        if reason is None or decider is None or date_of_decision is None or sources is None:
+            values = {
+                "reason": reason,
+                "decider": decider,
+                "date_of_decision": date_of_decision,
+                "sources": sources,
+            }
+            missing = [field for field, value in values.items() if value is None]
             raise ValueError(
-                f"data need '{self.name}' in {self.path} has no {missing}. The data need or "
-                "its group must give each of them."
+                f"data need '{name}' in {path} has no {missing}. The data need or its "
+                "group must give each of them."
             )
+        self.name = name
+        self.kind = kind
+        self.reason = reason
+        self.decider = decider
+        self.date_of_decision = date_of_decision
+        self.compute_strategy = compute_strategy
+        self.parameter_references = parameter_references
+        self.sources = sources
+        self.path = path
+        self.line = line
+        self.group = group
+        # The resolved parameters, or None before the resolve stage sets them
+        self._parameters: dict[str, Parameter] | None = None
+
+    def __repr__(self) -> str:
+        return f"DataNeed(name={self.name!r}, path={self.path!r}, line={self.line})"
 
     @classmethod
     def from_fields(
@@ -552,9 +590,6 @@ class DataNeed:
         return cls(
             name=name,
             kind=kind,
-            _reason=fields.get("reason"),
-            _decider=fields.get("decider"),
-            _date_of_decision=fields.get("date_of_decision"),
             compute_strategy=fields["compute_strategy"],
             parameter_references={
                 str(parameter): ParameterReference.from_text(
@@ -562,51 +597,14 @@ class DataNeed:
                 )
                 for parameter, text in parameters.items()
             },
-            _sources=sources,
             path=path,
             line=line,
+            reason=fields.get("reason"),
+            decider=fields.get("decider"),
+            date_of_decision=fields.get("date_of_decision"),
+            sources=sources,
             group=group,
         )
-
-    @property
-    def reason(self) -> str:
-        """Why these sources and this compute strategy were chosen.
-
-        This is the `reason` of the data need itself, or the one of its group.
-        """
-        return self._get_decision_field("reason")
-
-    @property
-    def decider(self) -> str:
-        """Who made the decision: the `decider` of the data need itself, or the one of its
-        group."""
-        return self._get_decision_field("decider")
-
-    @property
-    def date_of_decision(self) -> datetime.date | str:
-        """When the decision was made: the `date_of_decision` of the data need itself, or
-        the one of its group."""
-        return self._get_decision_field("date_of_decision")
-
-    def _get_decision_field(self, field: str) -> Any:
-        """Return `reason`, `decider` or `date_of_decision`: the data need's own value, or
-        the one of its group."""
-        own_value = getattr(self, f"_{field}")
-        if own_value is not None or self.group is None:
-            return own_value
-        return getattr(self.group, field)
-
-    @property
-    def sources(self) -> dict[str, Source]:
-        """The sources that the data need's parameters can reference, by name.
-
-        These are the sources of the data need itself, or the ones of its group.
-        """
-        if self.group is not None:
-            return self.group.sources
-        # `__post_init__` has checked that a data need with no group has sources
-        assert self._sources is not None
-        return self._sources
 
     @property
     def parameters(self) -> dict[str, Parameter]:
