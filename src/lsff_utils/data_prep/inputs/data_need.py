@@ -45,6 +45,17 @@ NAME_PLACEHOLDERS = ("fortificant", "vehicle")
 """The placeholders that the name of a kind can have, without braces."""
 
 
+def fill_name(name: str, fortificant: str | None, vehicle: str | None) -> str:
+    """Return a name with `{fortificant}` and `{vehicle}` filled in.
+
+    `name` is the name of a kind or of a group kind, or a short name. A value is None
+    if the name does not have that placeholder.
+    """
+    # `format` ignores a value that the name has no placeholder for, so None never fills
+    # a name
+    return name.format(fortificant=fortificant, vehicle=vehicle)
+
+
 def _is_any_arm(arm: Arm) -> bool:
     """Every arm requires the data need."""
     return True
@@ -622,9 +633,8 @@ class DataNeed:
         filled in, such as `fortifiability` or `iron_baseline_coverage`. For a data need
         in a group, it is the full name, such as `consumption.share`. It equals the key
         that the parse stage returns the data need under."""
-        # `format` ignores a value that the name has no placeholder for, and
         # `__post_init__` has checked that each placeholder of the name has a value
-        return self.kind.name.format(fortificant=self.fortificant, vehicle=self.vehicle)
+        return fill_name(self.kind.name, self.fortificant, self.vehicle)
 
     @property
     def reason(self) -> str:

@@ -41,19 +41,15 @@ class FilledKind(NamedTuple):
         """The filled-in name of the group, such as `consumption` or `iron_intervention`.
         None for a kind that is not in a group."""
         group_kind = self.kind.group_kind
-        return None if group_kind is None else self._fill(group_kind.name)
+        if group_kind is None:
+            return None
+        return data_need.fill_name(group_kind.name, self.fortificant, self.vehicle)
 
     @property
     def short_name(self) -> str:
         """The filled-in name without the group name, such as `share` or
         `iron_baseline_coverage`."""
-        return self._fill(self.kind.short_name)
-
-    def _fill(self, name: str) -> str:
-        """Return a name of the kind with the fortificant and the vehicle filled in."""
-        # `format` ignores a value that the name has no placeholder for, so None never
-        # fills a name
-        return name.format(fortificant=self.fortificant, vehicle=self.vehicle)
+        return data_need.fill_name(self.kind.short_name, self.fortificant, self.vehicle)
 
 
 @dataclasses.dataclass(frozen=True)
