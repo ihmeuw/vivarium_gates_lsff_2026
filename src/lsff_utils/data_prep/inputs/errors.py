@@ -44,11 +44,6 @@ class ProblemCollector:
         with ProblemCollector() as problems:
             for need in needs:
                 _resolve_need(need, problems)
-
-    The error holds each distinct problem once, in the order it was first added. Two
-    problems are the same if their path, line and message are equal. For example, a
-    problem in a CSV file that several data needs of a group use is added once for each
-    data need, and reported once.
     """
 
     def __init__(self) -> None:
@@ -57,7 +52,7 @@ class ProblemCollector:
 
     @property
     def count(self) -> int:
-        """The number of problems added so far, where a repeated problem counts each time.
+        """The number of problems added so far.
 
         A function can compare the count before and after a step to learn whether the
         step added a problem.
@@ -78,10 +73,6 @@ class ProblemCollector:
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        """Raise one InputError with every distinct problem, in the order first added.
-
-        Do not raise if another error ended the block.
-        """
+        """Raise one InputError with every problem, unless another error ended the block."""
         if error_type is None and self.problems:
-            # A dict keeps the first of each equal problem, in the order added
-            raise InputError(list(dict.fromkeys(self.problems)))
+            raise InputError(self.problems)
