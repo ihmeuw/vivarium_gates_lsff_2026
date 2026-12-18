@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 from collections import defaultdict
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from lsff_utils.data_prep.inputs import data_need, reader, validation
 from lsff_utils.data_prep.inputs.data_need import DataNeed, DataNeedGroup, Source
@@ -20,12 +20,49 @@ if TYPE_CHECKING:
     from lsff_utils.data_prep.inputs.data_need import DataNeedKind
 
 
+class FilledKind(NamedTuple):
+    """A kind with its placeholders filled in: the kind, and the values that fill its name.
+
+    For example, `{fortificant}_baseline_coverage` with the fortificant `iron`. Its short
+    name is `iron_baseline_coverage`.
+    """
+
+    kind: DataNeedKind
+    """The kind, such as `{fortificant}_baseline_coverage`."""
+    fortificant: str | None
+    """The fortificant that fills the name, such as `iron`. None if the kind's name does
+    not have `{fortificant}`."""
+    vehicle: str | None
+    """The vehicle that fills the name, such as `wheat`. None if the kind's name does not
+    have `{vehicle}`."""
+
+    @property
+    def group_name(self) -> str | None:
+        """The filled-in name of the group, such as `consumption` or `iron_intervention`.
+        None for a kind that is not in a group."""
+        group_kind = self.kind.group_kind
+        return None if group_kind is None else self._fill(group_kind.name)
+
+    @property
+    def short_name(self) -> str:
+        """The filled-in name without the group name, such as `share` or
+        `iron_baseline_coverage`."""
+        return self._fill(self.kind.short_name)
+
+    def _fill(self, name: str) -> str:
+        """Return a name of the kind with the fortificant and the vehicle filled in."""
+        # `format` ignores a value that the name has no placeholder for, so None never
+        # fills a name
+        return name.format(fortificant=self.fortificant, vehicle=self.vehicle)
+
+
 @dataclasses.dataclass(frozen=True)
 class _AllowedDataNeed:
     """A data need that one inputs file may hold: what is known before the file is read."""
 
-    kind: DataNeedKind
-    """The kind that gives the name, such as `{fortificant}_baseline_coverage`."""
+    filled_kind: FilledKind
+    """The data need's kind, and the fortificant and the vehicle that fill the kind's
+    name."""
     requiring_arms: list[Arm] = dataclasses.field(default_factory=list)
     """The arms that require this data need in the file. Empty if none does."""
 
@@ -124,6 +161,9 @@ def _build_allowed_contents(
     Each name goes in the file for its kind's scope. Arms share `global.yaml` and their
     location file, so those files get the names of every arm.
 
+    Each allowed data need holds its `FilledKind`: its kind, and the fortificant and the
+    vehicle that fill the kind's name.
+
     A file may hold a data need that no arm requires. Each allowed data need records the
     arms that do require it, from `DataNeedKind.required`.
 
@@ -152,7 +192,9 @@ def _build_allowed_contents(
     for arm in arms:
         for need_kind in kinds:
             allowed_contents = allowed_contents_by_path[arm.get_file(need_kind.scope)]
-            for group_name, short_name in get_names_for_arm(need_kind, arm):
+            for filled_kind in fill_kind(need_kind, arm):
+                group_name = filled_kind.group_name
+                short_name = filled_kind.short_name
                 if group_name is None:
                     allowed_data_needs = allowed_contents.data_needs
                 else:
@@ -161,30 +203,26 @@ def _build_allowed_contents(
                     allowed_data_needs = allowed_contents.groups[group_name]
                 # Arms can share a file, so another arm may have added the name
                 if short_name not in allowed_data_needs:
-                    allowed_data_needs[short_name] = _AllowedDataNeed(need_kind)
+                    allowed_data_needs[short_name] = _AllowedDataNeed(filled_kind)
                 if need_kind.required(arm):
                     allowed_data_needs[short_name].requiring_arms.append(arm)
     return allowed_contents_by_path
 
 
-def get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[tuple[str | None, str]]:
-    """Return the filled-in names that a kind gives for one arm.
+def fill_kind(need_kind: DataNeedKind, arm: Arm) -> list[FilledKind]:
+    """Fill the placeholders of a kind's name from one arm.
 
-    Each name is a pair: the name of the group, and the name without the group name.
-    For example, `("consumption", "share")` and `(None, "iron_baseline_coverage")`. A
-    placeholder in the name of the group kind and the same placeholder in the name of
-    the kind get the same value.
+    A kind whose name has `{fortificant}` gives one `FilledKind` for each fortificant of
+    the arm. Any other kind gives one `FilledKind`. Each holds the arm's vehicle only if
+    the kind's name has `{vehicle}`. A placeholder in the name of the group kind and the
+    same placeholder in the name of the kind get the same value.
     """
-    group_kind = need_kind.group_kind
-    # A kind with no `{fortificant}` gives one name for the arm. `format` ignores the
-    # fortificant for such a kind, so any one value works
-    fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
-    names = []
-    for fortificant in fortificants:
-        values = {"fortificant": fortificant, "vehicle": arm.vehicle}
-        group_name = None if group_kind is None else group_kind.name.format(**values)
-        names.append((group_name, need_kind.short_name.format(**values)))
-    return names
+    placeholders = need_kind.placeholders
+    vehicle = arm.vehicle if "vehicle" in placeholders else None
+    # A kind with no `{fortificant}` gives one `FilledKind`, with no fortificant
+    fortificants: Sequence[str | None]
+    fortificants = arm.fortificants if "fortificant" in placeholders else (None,)
+    return [FilledKind(need_kind, fortificant, vehicle) for fortificant in fortificants]
 
 
 def _parse_file(
@@ -249,7 +287,7 @@ def _parse_file(
             need = _parse_non_group_need(
                 display_path=display_path,
                 name=name,
-                need_kind=allowed_contents.data_needs[name].kind,
+                filled_kind=allowed_contents.data_needs[name].filled_kind,
                 body=body,
                 line=line,
                 registry=registry,
@@ -428,7 +466,7 @@ def _parse_group(
         need = _build_need(
             display_path=display_path,
             name=full_name,
-            need_kind=allowed_data_needs[short_name].kind,
+            filled_kind=allowed_data_needs[short_name].filled_kind,
             body=need_body,
             line=need_line,
             sources=sources,
@@ -445,7 +483,7 @@ def _parse_group(
 def _parse_non_group_need(
     display_path: str,
     name: str,
-    need_kind: DataNeedKind,
+    filled_kind: FilledKind,
     body: Any,
     line: int,
     registry: StrategyRegistry,
@@ -455,6 +493,9 @@ def _parse_non_group_need(
 
     This is for a data need that is not in a group. `_parse_group` parses the data
     needs of a group. If the data need has a problem, add it and return None.
+
+    `name` is the data need's top-level key. `filled_kind` gives its kind, and the
+    fortificant and the vehicle that fill the kind's name.
     """
     if not isinstance(body, Mapping):
         problems.add(display_path, line, f"data need '{name}' must be a mapping of fields")
@@ -486,7 +527,7 @@ def _parse_non_group_need(
     return _build_need(
         display_path=display_path,
         name=name,
-        need_kind=need_kind,
+        filled_kind=filled_kind,
         body=body,
         line=line,
         sources=sources,
@@ -499,7 +540,7 @@ def _parse_non_group_need(
 def _build_need(
     display_path: str,
     name: str,
-    need_kind: DataNeedKind,
+    filled_kind: FilledKind,
     body: Mapping[Any, Any],
     line: int,
     sources: dict[str, Source],
@@ -515,6 +556,10 @@ def _build_need(
     that have no problems, by name, and `invalid_source_names` is the names of the other
     sources, as `_parse_sources` returns them.
 
+    `name` is the data need's name as written in the YAML, which is its full name if it
+    is in a group. Every problem names the data need by it. `filled_kind` gives the
+    data need's kind, and the fortificant and the vehicle that fill the kind's name.
+
     `group` is the data need's group, or None for a data need that is not in a group.
 
     If the parameters have a problem, add it and return None. Also return None if one of
@@ -524,7 +569,7 @@ def _build_need(
     validation.check_parameters(
         display_path=display_path,
         need_name=name,
-        need_kind=need_kind,
+        need_kind=filled_kind.kind,
         parameters=body["parameters"],
         parameters_line=reader.get_key_line(body, "parameters", line),
         sources=sources,
@@ -536,14 +581,15 @@ def _build_need(
     if problems.count != count or invalid_source_names:
         return None
     return DataNeed.from_fields(
-        name=name,
-        kind=need_kind,
+        kind=filled_kind.kind,
         fields=body,
         # A data need in a group reads its sources from the group
         sources=None if group is not None else sources,
         path=display_path,
         line=line,
         group=group,
+        fortificant=filled_kind.fortificant,
+        vehicle=filled_kind.vehicle,
     )
 
 
