@@ -111,6 +111,7 @@
           "description": "The unit of the values in the extract.",
           "enum": [
             "%",
+            "g",
             "g/(mg/person-day)",
             "g/L",
             "g/dL",
@@ -171,6 +172,7 @@
           "description": "The unit of the values in the extract.",
           "enum": [
             "%",
+            "g",
             "g/(mg/person-day)",
             "g/L",
             "g/dL",
@@ -292,6 +294,7 @@
           "description": "The unit of the values in the extract.",
           "enum": [
             "%",
+            "g",
             "g/(mg/person-day)",
             "g/L",
             "g/dL",
@@ -340,6 +343,7 @@
           "description": "The unit of the value or of the file.",
           "enum": [
             "%",
+            "g",
             "g/(mg/person-day)",
             "g/L",
             "g/dL",
@@ -442,6 +446,7 @@
           "description": "The unit of 'value' or of 'file'. Leave it out with 'values': each named value has its own units.",
           "enum": [
             "%",
+            "g",
             "g/(mg/person-day)",
             "g/L",
             "g/dL",
@@ -479,7 +484,158 @@
       "type": "object"
     }
   },
-  "properties": {},
+  "properties": {
+    "birth_weight_disparities": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in g."
+    },
+    "hemoglobin_not_pregnant": {
+      "additionalProperties": false,
+      "description": "A group of data needs that share one set of sources: hemoglobin_not_pregnant.mean, hemoglobin_not_pregnant.sd.",
+      "properties": {
+        "data_needs": {
+          "additionalProperties": false,
+          "description": "The data needs of the group. Each one has its own compute strategy and parameters.",
+          "minProperties": 1,
+          "properties": {
+            "mean": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in g/L."
+            },
+            "sd": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in g/L."
+            }
+          },
+          "type": "object"
+        },
+        "date_of_decision": {
+          "description": "The default date of decision of the data needs of the group.",
+          "type": "string"
+        },
+        "decider": {
+          "description": "The default decider of the data needs of the group.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "The default reason of the data needs of the group.",
+          "type": "string"
+        },
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/definitions/source"
+          },
+          "description": "The sources that every data need of the group can use. Give each source a name of your choice.",
+          "properties": {
+            "dhs": {
+              "$ref": "#/definitions/dhs_source"
+            },
+            "gates_foundation": {
+              "$ref": "#/definitions/gates_foundation_source"
+            },
+            "hces": false
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "sources",
+        "data_needs"
+      ],
+      "type": "object"
+    },
+    "hemoglobin_pregnant": {
+      "additionalProperties": false,
+      "description": "A group of data needs that share one set of sources: hemoglobin_pregnant.mean, hemoglobin_pregnant.sd.",
+      "properties": {
+        "data_needs": {
+          "additionalProperties": false,
+          "description": "The data needs of the group. Each one has its own compute strategy and parameters.",
+          "minProperties": 1,
+          "properties": {
+            "mean": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in g/L."
+            },
+            "sd": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/group_data_need"
+                }
+              ],
+              "description": "Value in g/L."
+            }
+          },
+          "type": "object"
+        },
+        "date_of_decision": {
+          "description": "The default date of decision of the data needs of the group.",
+          "type": "string"
+        },
+        "decider": {
+          "description": "The default decider of the data needs of the group.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "The default reason of the data needs of the group.",
+          "type": "string"
+        },
+        "sources": {
+          "additionalProperties": {
+            "$ref": "#/definitions/source"
+          },
+          "description": "The sources that every data need of the group can use. Give each source a name of your choice.",
+          "properties": {
+            "dhs": {
+              "$ref": "#/definitions/dhs_source"
+            },
+            "gates_foundation": {
+              "$ref": "#/definitions/gates_foundation_source"
+            },
+            "hces": false
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "sources",
+        "data_needs"
+      ],
+      "type": "object"
+    },
+    "maternal_disorders_incidence_disparities": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in proportion."
+    },
+    "wealth_quintile_probabilities": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in proportion."
+    }
+  },
   "title": "LSFF inputs file of the location scope",
   "type": "object"
 }

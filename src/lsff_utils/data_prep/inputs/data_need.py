@@ -187,8 +187,23 @@ def _is_iron_arm(arm: Arm) -> bool:
     return "iron" in arm.fortificants
 
 
+def _is_maternal_disorders_arm(arm: Arm) -> bool:
+    """Only India and Nigeria arms require the data need."""
+    return arm.location in ("india", "nigeria")
+
+
+def _is_india_rice_arm(arm: Arm) -> bool:
+    """Only the India rice arm requires the data need."""
+    return (arm.location, arm.vehicle) == ("india", "rice")
+
+
 _CONSUMPTION = DataNeedGroupKind(name="consumption")
 _U5_CONSUMPTION = DataNeedGroupKind(name="u5_consumption")
+_PARTIAL_COVERAGE_AMOUNT = DataNeedGroupKind(name="partial_coverage_amount")
+_HEMOGLOBIN_PREGNANT = DataNeedGroupKind(name="hemoglobin_pregnant", scope=Scope.LOCATION)
+_HEMOGLOBIN_NOT_PREGNANT = DataNeedGroupKind(
+    name="hemoglobin_not_pregnant", scope=Scope.LOCATION
+)
 
 DATA_NEED_KINDS: list[DataNeedKind] = [
     DataNeedKind(short_name="share", group_kind=_CONSUMPTION, unit="proportion"),
@@ -205,6 +220,18 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         group_kind=_U5_CONSUMPTION,
         unit="g/day",
         required=_is_nigeria_arm,
+    ),
+    DataNeedKind(
+        short_name="mean",
+        group_kind=_PARTIAL_COVERAGE_AMOUNT,
+        unit="proportion",
+        required=_is_india_rice_arm,
+    ),
+    DataNeedKind(
+        short_name="sd",
+        group_kind=_PARTIAL_COVERAGE_AMOUNT,
+        unit="proportion",
+        required=_is_india_rice_arm,
     ),
     DataNeedKind(short_name="fortifiability", unit="proportion"),
     DataNeedKind(short_name="{fortificant}_baseline_coverage", unit="proportion"),
@@ -237,6 +264,20 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         unit="g/(mg/person-day)",
         required=_is_iron_arm,
     ),
+    DataNeedKind(
+        short_name="wealth_quintile_probabilities", _scope=Scope.LOCATION, unit="proportion"
+    ),
+    DataNeedKind(short_name="mean", group_kind=_HEMOGLOBIN_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="sd", group_kind=_HEMOGLOBIN_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="mean", group_kind=_HEMOGLOBIN_NOT_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="sd", group_kind=_HEMOGLOBIN_NOT_PREGNANT, unit="g/L"),
+    DataNeedKind(
+        short_name="maternal_disorders_incidence_disparities",
+        _scope=Scope.LOCATION,
+        unit="proportion",
+        required=_is_maternal_disorders_arm,
+    ),
+    DataNeedKind(short_name="birth_weight_disparities", _scope=Scope.LOCATION, unit="g"),
 ]
 
 
