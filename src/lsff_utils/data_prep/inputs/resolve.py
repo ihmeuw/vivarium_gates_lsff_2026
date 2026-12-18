@@ -31,22 +31,26 @@ _QUINTILES = ("1", "2", "3", "4", "5")
 _TOTAL = "total"
 _EXTRACT_SUFFIX = "_long.csv"
 _PROVENANCE = ("source_sheet", "source_cell", "raw")
+_AGE_COLUMNS = ("age_start", "age_end")
 
 
 class _ExtractedTables:
-    """The extracts in a directory, each read once when a lookup first needs it."""
+    """The extracts in a directory, each read and converted once when a lookup first
+    needs it."""
 
     def __init__(self, extracts_dir: Path) -> None:
         """Start with no extract read."""
         self.extracts_dir = extracts_dir
         """The directory that holds the extracts."""
         self._tables: dict[str, pd.DataFrame] = {}
-        """Each extract read so far, by source name, with every cell as text."""
+        """Each extract read so far, by source name, with every cell as text, in the
+        forms of `_convert_extract`."""
 
     def get(self, name: str) -> pd.DataFrame:
         """Return the extract of a lookup source, such as `gates_foundation`.
 
-        Raise if the extract does not exist or cannot be read.
+        Raise if the extract does not exist, cannot be read or has a row whose ages
+        cannot be combined into an age group.
         """
         if name not in self._tables:
             path = self.extracts_dir / f"{name}{_EXTRACT_SUFFIX}"
@@ -54,8 +58,49 @@ class _ExtractedTables:
                 raise ValueError(
                     f"extract '{path.name}' does not exist in {self.extracts_dir}"
                 )
-            self._tables[name] = _read_csv(path)
+            try:
+                self._tables[name] = _convert_extract(_read_csv(path))
+            except ValueError as error:
+                raise ValueError(f"extract '{path.name}' {error}") from error
         return self._tables[name]
+
+
+def _convert_extract(extract: pd.DataFrame) -> pd.DataFrame:
+    """Return an extract in the forms that the data files use: `age_start` and `age_end`
+    combined into one `age_group` column, such as `15_to_125`, and `sex` in lowercase.
+
+    Raise if a row has only one of `age_start` and `age_end`, or an age that is not a
+    number.
+    """
+    if "sex" in extract.columns:
+        extract = extract.assign(sex=extract["sex"].str.lower())
+    if not set(_AGE_COLUMNS) <= set(extract.columns):
+        return extract
+    age_groups = [
+        _get_age_group(start, end) for start, end in zip(extract.age_start, extract.age_end)
+    ]
+    position = extract.columns.get_loc("age_start")
+    extract = extract.drop(columns=list(_AGE_COLUMNS))
+    extract.insert(position, "age_group", age_groups)
+    return extract
+
+
+def _get_age_group(start: str, end: str) -> str:
+    """Return the age group of one row, such as `15_to_125`, or blank if it has no ages."""
+    if start == "" and end == "":
+        return ""
+    if start == "" or end == "":
+        raise ValueError(f"has a row with age_start '{start}' and age_end '{end}'")
+    return f"{_format_age(start)}_to_{_format_age(end)}"
+
+
+def _format_age(age: str) -> str:
+    """Return an age as written in an age group: `15.0` as `15`."""
+    try:
+        number = float(age)
+    except ValueError as error:
+        raise ValueError(f"has an age that is not a number: '{age}'") from error
+    return f"{number:g}"
 
 
 class _BroadcastError(ValueError):
@@ -183,14 +228,15 @@ def _resolve_lookup(
     The data need's file gives the location and vehicle: `nigeria/wheat.yaml` selects the
     rows of Nigeria that are for wheat or for no vehicle. A `total` wealth quintile row is
     selected only when the filters ask for it. The rows must be one per combination of the
-    dimensions that the filters leave open, and each must have a value.
+    dimensions that the filters leave open, and each must have a value. A dimension that
+    is blank in every row is left out.
 
     Raises
     ------
     ValueError
         If the extract lacks a column the lookup needs, no row matches, a row has no
-        value, or the rows are not one per combination of their dimensions. The message
-        lists the rows.
+        value, a dimension is blank in some rows only, or the rows are not one per
+        combination of their dimensions. The message lists the rows.
     """
     lookup_filters = {**_get_arm_filters(display_path), **filters}
     described = ", ".join(f"{column} {value}" for column, value in lookup_filters.items())
@@ -231,12 +277,22 @@ def _check_rows(rows: pd.DataFrame, described: str) -> None:
 
 
 def _to_table(rows: pd.DataFrame, filters: Mapping[str, Any], described: str) -> pd.DataFrame:
-    """Return the selected rows as a table of the open dimension columns and `value`."""
-    dimensions = [
-        column
-        for column in rows.columns
-        if column in _DIMENSIONS and column not in filters and (rows[column] != "").any()
-    ]
+    """Return the selected rows as a table of the open dimension columns and `value`.
+
+    Raise if a dimension is blank in some rows and not in others.
+    """
+    dimensions = []
+    for column in rows.columns:
+        if column not in _DIMENSIONS or column in filters:
+            continue
+        blank = rows[column] == ""
+        if blank.all():
+            continue
+        if blank.any():
+            raise ValueError(
+                f"{described} has rows with and without {column}: {_describe_rows(rows)}"
+            )
+        dimensions.append(column)
     table = rows[[*dimensions, strategies.VALUE]].reset_index(drop=True)
     table = _convert_values(table)
     try:

@@ -3,7 +3,7 @@ import pytest
 
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
-from tests.conftest import load, use_lookup
+from tests.conftest import edit, load, use_lookup
 
 QUINTILES = ["1", "2", "3", "4", "5"]
 
@@ -134,3 +134,57 @@ def test_lookup_finds_a_value_with_no_vehicle(inputs_dir):
         ["metric: inadequate_intake:iron", "wealth_quintile: total", "units: proportion"],
     )
     assert _fortifiability(inputs_dir).value.tolist() == [0.569]
+
+
+def test_microdata_lookup_gives_age_groups_and_lowercase_sex(inputs_dir):
+    use_lookup(
+        inputs_dir, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["sex", "age_group", "wealth_quintile", "value"]
+    assert set(table.sex) == {"female", "male"}
+    assert set(table.age_group) == {"0_to_5", "5_to_15"}
+    row = table[(table.sex == "female") & (table.age_group == "5_to_15")]
+    assert as_dict(row, "wealth_quintile") == {"1": 31, "2": 32, "3": 33, "4": 34, "5": 35}
+
+
+def test_microdata_lookup_filters_by_age_group_and_sex(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        [
+            "metric: vehicle_consumption_amount_sd",
+            "sex: male",
+            "age_group: 5_to_15",
+            "wealth_quintile: 3",
+            "units: proportion",
+        ],
+        "hces",
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["value"]
+    assert table.value.tolist() == [53]
+
+
+def test_microdata_lookup_combines_with_a_data_file(inputs_dir):
+    """`u5_consumption.sd` takes its mean from a CSV by sex and age group, and its SD
+    from an hces lookup. Both tables have the same entries, so they combine."""
+    path = inputs_dir / "nigeria/wheat.yaml"
+    edit(path, "        sd: nfcms_u5_sd", "        sd: hces.sd")
+    edit(
+        path,
+        "    nfcms_u5_sd:\n      citation: NFCMS 2021, Table 151\n"
+        "      file: nigeria_u5_sd.csv\n      units: g/day\n",
+        "    hces:\n      values:\n        sd:\n"
+        "          metric: vehicle_consumption_amount_sd\n"
+        "          wealth_quintile: 3\n          units: g/day\n",
+    )
+    need = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.sd"]
+    mean = need.parameters["mean"].table
+    sd = need.parameters["sd"].table
+    assert list(mean.columns) == list(sd.columns) == ["sex", "age_group", "value"]
+    assert sd.set_index(["sex", "age_group"]).value.to_dict() == {
+        ("female", "0_to_5"): 23,
+        ("female", "5_to_15"): 33,
+        ("male", "0_to_5"): 43,
+        ("male", "5_to_15"): 53,
+    }

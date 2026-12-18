@@ -207,6 +207,30 @@ def lookup_with_two_rows_for_one_value(inputs):
 
 
 @case
+def lookup_with_partly_blank_ages(inputs):
+    path = use_lookup(inputs, ["metric: partly_blank_ages", "units: proportion"], "hces")
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "hces"),
+        "metric partly_blank_ages has rows with and without age_group",
+    )
+
+
+@case
+def extract_row_with_one_age(inputs):
+    edit(inputs.parent / "extracts" / "hces_long.csv", "Female,0.0,5.0,", "Female,0.0,,")
+    path = use_lookup(
+        inputs, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
+    )
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "hces"),
+        "source 'hces': extract 'hces_long.csv' has a row with age_start '0.0' and "
+        "age_end ''",
+    )
+
+
+@case
 def lookup_with_no_extract(inputs):
     (inputs.parent / "extracts" / "gates_foundation_long.csv").unlink()
     path = use_lookup(inputs, ["metric: coverage", "units: proportion"])
