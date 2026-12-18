@@ -4,6 +4,11 @@ A `DataNeedKind` gives the rules that a data need follows. A `DataNeed` is one d
 as written in the YAML. The resolve stage adds its parameters, ready for its compute
 strategy.
 
+The name of a kind can have the placeholders `{fortificant}` and `{vehicle}`, such as
+`{fortificant}_baseline_coverage`. A `DataNeed` holds the fortificant and the vehicle
+that fill the placeholders, and its name is the kind's name with them filled in, such as
+`iron_baseline_coverage`.
+
 A group holds related data needs that share one set of sources. In the YAML, a
 group is a top-level key that holds `sources` and `data_needs`. A `DataNeedGroup` is one
 group as written in the YAML. Each data need in a group has its own compute strategy
@@ -101,6 +106,17 @@ class DataNeedKind:
         if self.group_kind is None:
             return self.short_name
         return f"{self.group_kind.name}.{self.short_name}"
+
+    @property
+    def placeholders(self) -> frozenset[str]:
+        """The placeholders in the name, without braces: `fortificant`, `vehicle`, both or
+        neither. For a kind in a group, these include the placeholders of the group
+        kind's name."""
+        return frozenset(
+            placeholder
+            for placeholder in ("fortificant", "vehicle")
+            if f"{{{placeholder}}}" in self.name
+        )
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -469,11 +485,14 @@ class DataNeed:
     each of `reason`, `decider` and `date_of_decision` that it does not give itself.
     """
 
-    name: str
-    """The data need's name, such as `fortifiability`. For a data need in a group, it is
-    the full name, such as `consumption.share`."""
     kind: DataNeedKind
     """The kind of data need this is an example of."""
+    fortificant: str | None
+    """The fortificant that fills `{fortificant}` in the kind's name, such as `iron`. None
+    if the kind's name does not have that placeholder."""
+    vehicle: str | None
+    """The vehicle that fills `{vehicle}` in the kind's name, such as `wheat`. None if the
+    kind's name does not have that placeholder."""
     _reason: str | None
     """What `reason` of the data need itself gives, or None if its group gives it."""
     _decider: str | None
@@ -500,14 +519,34 @@ class DataNeed:
     """The resolved parameters, or None before the resolve stage sets them."""
 
     def __post_init__(self) -> None:
-        """Check that the data need or its group gives each decision field and the sources.
+        """Check the fortificant and the vehicle, the decision fields and the sources.
 
         Raises
         ------
         ValueError
-            If neither gives one of them. The parse stage checks for this first and reports
-            it as a problem, so it never builds such a data need.
+            If the fortificant or the vehicle does not fit the kind: the kind's name has
+            the placeholder and the value is None, or the name lacks the placeholder and
+            the value is given.
+        ValueError
+            If neither the data need nor its group gives a decision field or the sources.
+            The parse stage checks for this first and reports it as a problem, so it never
+            builds such a data need.
         """
+        placeholders = self.kind.placeholders
+        for placeholder in ("fortificant", "vehicle"):
+            value = getattr(self, placeholder)
+            if placeholder in placeholders and value is None:
+                raise ValueError(
+                    f"data need of the kind '{self.kind.name}' in {self.path} has no "
+                    f"{placeholder}. The name of the kind has '{{{placeholder}}}', so the "
+                    f"data need must give a {placeholder}."
+                )
+            if placeholder not in placeholders and value is not None:
+                raise ValueError(
+                    f"data need of the kind '{self.kind.name}' in {self.path} has the "
+                    f"{placeholder} '{value}'. The name of the kind does not have "
+                    f"'{{{placeholder}}}', so the data need cannot give a {placeholder}."
+                )
         missing = [
             field
             for field in fields.DECISION_FIELDS
@@ -524,13 +563,14 @@ class DataNeed:
     @classmethod
     def from_fields(
         cls,
-        name: str,
         kind: DataNeedKind,
         fields: Mapping[Any, Any],
         sources: dict[str, Source] | None,
         path: str,
         line: int,
         group: DataNeedGroup | None = None,
+        fortificant: str | None = None,
+        vehicle: str | None = None,
     ) -> DataNeed:
         """Build a data need from its mapping in the YAML, and its sources or its group.
 
@@ -538,20 +578,24 @@ class DataNeed:
         need's key. The parse stage must have checked the mapping.
 
         For a data need that is not in a group, `sources` is its sources and `group` is
-        None. For a data need in a group, `name` is the full name, such as
-        `consumption.share`, `sources` is None and `group` is its group.
+        None. For a data need in a group, `sources` is None and `group` is its group.
+
+        `fortificant` and `vehicle` fill the placeholders in the kind's name. Each is None
+        if the name does not have that placeholder.
 
         Raises
         ------
         ValueError
-            If neither the data need nor its group gives `reason`, `decider`,
-            `date_of_decision` or the sources.
+            If the fortificant or the vehicle does not fit the kind, or if neither the
+            data need nor its group gives `reason`, `decider`, `date_of_decision` or the
+            sources.
         """
         parameters = fields["parameters"]
         parameters_line = reader.get_key_line(fields, "parameters", line)
         return cls(
-            name=name,
             kind=kind,
+            fortificant=fortificant,
+            vehicle=vehicle,
             _reason=fields.get("reason"),
             _decider=fields.get("decider"),
             _date_of_decision=fields.get("date_of_decision"),
@@ -567,6 +611,24 @@ class DataNeed:
             line=line,
             group=group,
         )
+
+    @property
+    def name(self) -> str:
+        """The data need's name: the kind's name with the fortificant and the vehicle
+        filled in, such as `fortifiability` or `iron_baseline_coverage`. For a data need
+        in a group, it is the full name, such as `consumption.share`. It equals the key
+        that the parse stage returns the data need under."""
+        # `__post_init__` has checked that each placeholder of the kind's name has a
+        # value. A value that is None is left out, so that it never fills a name
+        values = {
+            placeholder: value
+            for placeholder, value in (
+                ("fortificant", self.fortificant),
+                ("vehicle", self.vehicle),
+            )
+            if value is not None
+        }
+        return self.kind.name.format(**values)
 
     @property
     def reason(self) -> str:
