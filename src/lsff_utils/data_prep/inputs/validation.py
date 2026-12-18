@@ -1,5 +1,8 @@
 """Check the content of one data need: its fields, its sources and its parameters.
 
+The checks also cover the fields of a group and of a data need in a group. The data
+needs of a group use the sources of the group.
+
 The parser calls these checks before it builds a DataNeed. Each check adds its problems
 to a ProblemCollector. The checks of a file as a whole are in the parser, and the checks
 of values and files are in the resolve stage.
@@ -7,6 +10,7 @@ of values and files are in the resolve stage.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep import strategies
@@ -15,12 +19,12 @@ from lsff_utils.data_prep.inputs.data_need import ParameterReference
 from lsff_utils.data_prep.inputs.layout import GLOBAL_FILE, Scope
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection
     from typing import Any
 
-    from lsff_utils.data_prep.inputs.data_need import DataNeedKind, Source
+    from lsff_utils.data_prep.inputs.data_need import DataNeedGroup, DataNeedKind, Source
     from lsff_utils.data_prep.inputs.errors import ProblemCollector
-    from lsff_utils.data_prep.inputs.fields import FieldType
+    from lsff_utils.data_prep.inputs.fields import Field
     from lsff_utils.data_prep.strategies import Strategy, StrategyRegistry
 
 
@@ -30,21 +34,79 @@ def check_need_fields(
     body: Mapping[Any, Any],
     line: int,
     problems: ProblemCollector,
+    group: DataNeedGroup | None = None,
 ) -> bool:
-    """Add the field and type problems of one data need. Every field is required.
+    """Add the field and type problems of one data need.
 
     `body` is the data need's mapping as loaded, and `line` is the line of the data need's
-    key. Return whether the fields have no problems.
+    key. `group` is the data need's group, or None for a data need that is not in a
+    group.
+
+    A data need that is not in a group must have every field. A data need in a group has
+    no `sources`, and it or its group must give each decision field.
+
+    Return whether the fields have no problems.
     """
-    return _check_fields(
+    count = problems.count
+    owner = f"data need '{name}'"
+    if group is None:
+        allowed_fields = fields.NON_GROUP_NEED_FIELDS
+    else:
+        allowed_fields = fields.GROUP_NEED_FIELDS
+    # The fields of the data need must be known and of the right type, with the required
+    # ones
+    _check_fields(
         display_path=display_path,
         mapping=body,
         line=line,
-        owner=f"data need '{name}'",
-        field_types=fields.NEED_TYPES,
-        required=tuple(fields.NEED_TYPES),
+        owner=owner,
+        allowed_fields=allowed_fields,
         problems=problems,
     )
+    if group is not None:
+        # Each decision field must be on the data need or on the group
+        for field in fields.DECISION_FIELDS:
+            if field not in body and getattr(group, field) is None:
+                message = (
+                    f"{owner} is missing '{field}'; give it on the data need or on the "
+                    f"group '{group.name}'"
+                )
+                problems.add(display_path, line, message)
+    return problems.count == count
+
+
+def check_group_fields(
+    display_path: str,
+    name: str,
+    body: Mapping[Any, Any],
+    line: int,
+    problems: ProblemCollector,
+) -> bool:
+    """Add the field and type problems of one group, and a problem if it has no data needs.
+
+    `body` is the group's mapping as loaded, and `line` is the line of the group's key.
+    This does not check the sources or the data needs under `data_needs`. Return whether
+    the fields have no problems.
+    """
+    count = problems.count
+    owner = f"group '{name}'"
+    # The fields of a group must be known and of the right type, with the required ones
+    _check_fields(
+        display_path=display_path,
+        mapping=body,
+        line=line,
+        owner=owner,
+        allowed_fields=fields.GROUP_FIELDS,
+        problems=problems,
+    )
+    # A group must have at least one data need. For `data_needs` that is not a mapping,
+    # _check_fields reported the problem.
+    data_needs = body.get("data_needs")
+    if isinstance(data_needs, Mapping) and not data_needs:
+        data_needs_line = reader.get_key_line(body, "data_needs", line)
+        message = f"'data_needs' of {owner} is empty; give at least one data need"
+        problems.add(display_path, data_needs_line, message)
+    return problems.count == count
 
 
 def _check_fields(
@@ -52,28 +114,28 @@ def _check_fields(
     mapping: Mapping[Any, Any],
     line: int,
     owner: str,
-    field_types: dict[str, FieldType],
-    required: tuple[str, ...],
+    allowed_fields: dict[str, Field],
     problems: ProblemCollector,
 ) -> bool:
     """Add a problem for each unknown, wrongly typed and missing field.
 
+    `allowed_fields` is the fields that the owner can have, such as `fields.SOURCE_FIELDS`.
     `owner` is like "source 'nfcms'". Return whether the fields have no problems.
     """
     count = problems.count
     for field, value in mapping.items():
         field_line = reader.get_key_line(mapping, field, line)
         # Each field must be one that the owner can have
-        if field not in field_types:
+        if field not in allowed_fields:
             problems.add(display_path, field_line, f"unknown field '{field}' in {owner}")
             continue
-        # Each field must have the type that the table gives for it
-        field_type = field_types[field]
-        if not field_type.matches(value):
-            message = f"'{field}' of {owner} must be {field_type.description}"
+        # Each field must have a value that its kind allows
+        allowed_field = allowed_fields[field]
+        if not allowed_field.matches(value):
+            message = f"'{field}' of {owner} must be {allowed_field.description}"
             problems.add(display_path, field_line, message)
     # Each required field must be present
-    for field in required:
+    for field in fields.list_required_fields(allowed_fields):
         if field not in mapping:
             problems.add(display_path, line, f"{owner} is missing '{field}'")
     return problems.count == count
@@ -125,8 +187,7 @@ def check_source(
         mapping=body,
         line=line,
         owner=owner,
-        field_types=fields.LOOKUP_SOURCE_TYPES if is_lookup else fields.SOURCE_TYPES,
-        required=("values",) if is_lookup else ("citation",),
+        allowed_fields=fields.LOOKUP_SOURCE_FIELDS if is_lookup else fields.SOURCE_FIELDS,
         problems=problems,
     )
     if is_lookup:
@@ -170,8 +231,7 @@ def _check_lookup_source(
         body=body,
         line=line,
         display_path=display_path,
-        value_types=fields.LOOKUP_VALUE_TYPES,
-        required=("metric", "units"),
+        value_fields=fields.LOOKUP_VALUE_FIELDS,
         kinds=(),
         problems=problems,
     )
@@ -219,8 +279,7 @@ def _check_values_source(
         body=body,
         line=line,
         display_path=display_path,
-        value_types=fields.NAMED_VALUE_TYPES,
-        required=("units",),
+        value_fields=fields.NAMED_VALUE_FIELDS,
         kinds=fields.VALUE_KINDS,
         problems=problems,
     )
@@ -248,8 +307,7 @@ def _check_named_values(
     body: Mapping[Any, Any],
     line: int,
     display_path: str,
-    value_types: dict[str, FieldType],
-    required: tuple[str, ...],
+    value_fields: dict[str, Field],
     kinds: tuple[str, ...],
     problems: ProblemCollector,
 ) -> None:
@@ -257,8 +315,7 @@ def _check_named_values(
 
     `body` is the source's mapping as loaded, and `line` is the line of the source's key.
     `values` must be a mapping whose entries are mappings. Each entry must have the
-    fields of `value_types`, with those in `required`, and exactly one of `kinds` if
-    `kinds` is not empty.
+    fields of `value_fields`, and exactly one of `kinds` if `kinds` is not empty.
     """
     # A source with named values must have at least one value
     values = body["values"]
@@ -276,8 +333,7 @@ def _check_named_values(
             mapping=entry,
             line=entry_line,
             owner=owner,
-            field_types=value_types,
-            required=required,
+            allowed_fields=value_fields,
             problems=problems,
         )
         # A value must give its data in exactly one way, such as a number or a file
@@ -321,7 +377,6 @@ def check_parameters(
     _check_parameter_names(
         display_path=display_path,
         need_name=need_name,
-        need_kind=need_kind,
         parameters=parameters,
         parameters_line=parameters_line,
         strategy=strategy,
@@ -381,7 +436,6 @@ def check_parameters(
 def _check_parameter_names(
     display_path: str,
     need_name: str,
-    need_kind: DataNeedKind,
     parameters: Mapping[Any, Any],
     parameters_line: int,
     strategy: Strategy,
@@ -390,17 +444,16 @@ def _check_parameter_names(
     """Add a problem if a data need's parameter names are not the ones its strategy takes.
 
     `parameters` is the data need's `parameters` field, and `parameters_line` is its line.
-    The identity strategy takes the value names of the data need kind. Every other
-    strategy takes the parameters of its function.
+    The identity strategy takes one parameter, `value`, which is the value of the data
+    need. Every other strategy takes the parameters of its function.
     """
     names = sorted(str(parameter) for parameter in parameters)
-    # The identity strategy takes the value names of the data need kind
+    # The identity strategy takes the value of the data need as its one parameter
     if strategy.name == strategies.IDENTITY:
-        value_names = sorted(need_kind.value_names)
-        if names != value_names:
+        if names != [strategies.VALUE]:
             message = (
-                f"identity parameters must be the value names of '{need_name}': "
-                f"{value_names}, got {names}"
+                f"identity takes one parameter, '{strategies.VALUE}', for "
+                f"'{need_name}', got {names}"
             )
             problems.add(display_path, parameters_line, message)
     # Every other strategy takes the parameters of its function
@@ -426,20 +479,19 @@ def _check_parameter_unit(
 
     `value_name` names one value of the source, or is None for a source with one value.
     The unit fits if it can be converted to the unit that the strategy expects for the
-    parameter. For the identity strategy, which does not convert, it must be the unit that
-    the data need kind gives for the parameter.
+    parameter. For the identity strategy, which does not convert, it must be the unit of the
+    data need kind.
     """
     source_value = source.get_value(value_name)
     unit = source_value.unit
     what = source.name if value_name is None else value_name
     # The identity strategy does not convert, so the unit must be the one of the kind
     if strategy.name == strategies.IDENTITY:
-        target = need_kind.units.get(parameter)
-        if target is not None and unit != target:
+        if unit != need_kind.unit:
             message = (
                 f"source '{source.name}' gives '{what}' in {unit}, but data need "
                 f"'{need_name}' uses identity, which does not convert units, so it "
-                f"must be given in {target}"
+                f"must be given in {need_kind.unit}"
             )
             problems.add(display_path, source_value.line, message)
     # For every other strategy, the unit must convert to the unit the strategy expects
