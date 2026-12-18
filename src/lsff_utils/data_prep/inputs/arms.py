@@ -27,6 +27,25 @@ class Arm:
     run_through: str = "data_prep"
     """The last pipeline stage this arm runs through, or `none` to skip it."""
 
+    def __post_init__(self) -> None:
+        """Check the vehicle and the fortificants.
+
+        Raises
+        ------
+        ValueError
+            If the vehicle or a fortificant has a dot.
+        """
+        # A data need name can hold the vehicle or a fortificant, and a dot in a name
+        # separates a group name from a short name
+        for value in (self.vehicle, *self.fortificants):
+            if "." in value:
+                raise ValueError(
+                    f"the arm of location '{self.location}' and vehicle '{self.vehicle}' "
+                    f"has '{value}'. A vehicle or a fortificant cannot have a dot, "
+                    "because a dot separates a group name from a short name in a data "
+                    "need name."
+                )
+
     @classmethod
     def from_rows(cls, location: str, vehicle: str, rows: pd.DataFrame) -> Arm:
         """Return the arm of one location and vehicle from its rows of the arm list.
