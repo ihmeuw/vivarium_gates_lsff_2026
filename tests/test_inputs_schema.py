@@ -16,7 +16,7 @@ from loguru import logger
 
 from lsff_utils import config_utils
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import Arm, schema, validation
+from lsff_utils.data_prep.inputs import Arm, DataNeedKind, fields, schema, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
@@ -1060,3 +1060,49 @@ def test_schemas_with_groups_do_not_depend_on_argument_order():
     assert schemas == reordered
     # The group is in the schemas that the test compares
     assert "consumption" in schemas[Scope.ARM]["properties"]
+
+
+# Where a lookup source may be
+
+_FILE_OF_SCOPE = {
+    Scope.ARM: ("nigeria/wheat.yaml", "fortifiability"),
+    Scope.LOCATION: ("nigeria/location.yaml", "wealth_quintile_probabilities"),
+    Scope.GLOBAL: ("global.yaml", "wheat_hb_effect"),
+}
+"""A file of each scope, and a data need that the file may hold."""
+
+_ALLOWED_SCOPES = {
+    "gates_foundation": {Scope.ARM, Scope.LOCATION},
+    "dhs": {Scope.ARM, Scope.LOCATION},
+    "hces": {Scope.ARM},
+}
+"""The scopes whose files may hold each lookup source."""
+
+
+@pytest.mark.parametrize("scope", list(Scope))
+@pytest.mark.parametrize("name", sorted(_ALLOWED_SCOPES))
+def test_schema_and_loader_agree_on_where_a_lookup_source_may_be(name, scope):
+    """A lookup source is allowed in the files of its scopes only, by the schema and by
+    the loader. An hces source is per vehicle, so only an arm file may hold it."""
+    assert set(_ALLOWED_SCOPES) == set(fields.LOOKUP_SOURCES)
+    location_kind = DataNeedKind(
+        short_name="wealth_quintile_probabilities", _scope=Scope.LOCATION, unit="proportion"
+    )
+    schemas = schema.build_schemas(
+        [*TEST_KINDS, location_kind], [NIGERIA_WHEAT], SAMPLE_STRATEGY_NAMES
+    )
+    display_path, need_name = _FILE_OF_SCOPE[scope]
+    body = _make_lookup_source()
+    problems = ProblemCollector()
+    loader_accepts = validation.check_source(
+        name=name, body=body, line=1, display_path=display_path, problems=problems
+    )
+    need = _make_need(parameters={"value": f"{name}.share"}, sources={name: body})
+    schema_accepts = _get_errors(schemas[scope], {need_name: need}) == []
+    expected = scope in _ALLOWED_SCOPES[name]
+    assert (schema_accepts, loader_accepts) == (expected, expected)
+    if name == "hces" and scope == Scope.LOCATION:
+        assert [str(problem) for problem in problems.problems] == [
+            "nigeria/location.yaml:1: source 'hces' looks its values up by vehicle, so it "
+            "must be in an arm file, <location>/<vehicle>.yaml"
+        ]

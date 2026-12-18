@@ -260,3 +260,6 @@ LOOKUP_VALUE_FIELDS: dict[str, dict[str, Field]] = {
 
 LOOKUP_SOURCES = tuple(LOOKUP_VALUE_FIELDS)
 """The source names that look their values up in an extract instead of giving them."""
+
+ARM_ONLY_LOOKUP_SOURCES = ("hces",)
+"""The lookup sources whose values are per vehicle, so only an arm file may hold them."""

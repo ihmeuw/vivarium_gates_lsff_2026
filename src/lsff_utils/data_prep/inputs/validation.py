@@ -177,9 +177,17 @@ def check_source(
     owner = f"source '{name}'"
     # A source with a reserved name looks its values up in an extract
     is_lookup = name in fields.LOOKUP_SOURCES
+    scope = Scope.from_path(display_path)
     # A lookup takes its location from its file, and the global file has none
-    if is_lookup and Scope.from_path(display_path) == Scope.GLOBAL:
+    if is_lookup and scope == Scope.GLOBAL:
         message = f"{owner} looks its values up by location, so it cannot be in {GLOBAL_FILE}"
+        problems.add(display_path, line, message)
+    # Some lookups also take their vehicle from the file, and only an arm file has one
+    elif name in fields.ARM_ONLY_LOOKUP_SOURCES and scope != Scope.ARM:
+        message = (
+            f"{owner} looks its values up by vehicle, so it must be in an arm file, "
+            f"{Scope.ARM.describe_file()}"
+        )
         problems.add(display_path, line, message)
     # The fields must be known and typed, with `values` for a lookup or else a citation
     _check_fields(

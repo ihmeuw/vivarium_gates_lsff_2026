@@ -52,9 +52,7 @@
             "gates_foundation": {
               "$ref": "#/definitions/gates_foundation_source"
             },
-            "hces": {
-              "$ref": "#/definitions/hces_source"
-            }
+            "hces": false
           },
           "type": "object"
         }

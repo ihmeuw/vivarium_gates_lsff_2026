@@ -225,7 +225,7 @@ def build_schemas(
       one lookup value. Its `citation` is optional. A lookup value has the fields that
       `fields.LOOKUP_VALUE_FIELDS` gives for its source, and requires `metric` and
       `units`, which is one of `strategies.KNOWN_UNITS`. The global file allows no lookup
-      source.
+      source, and only the arm file allows one of `fields.ARM_ONLY_LOOKUP_SOURCES`.
 
     The result does not depend on the order of `kinds`, of `arms` or of `strategy_names`.
 
@@ -374,17 +374,26 @@ def _build_need_schema(
 def _add_source_rules(sources: JsonSchema, scope: Scope) -> None:
     """Add the rule of each source to the schema of a `sources` field of a scope.
 
-    A lookup source takes its location from its file, so the global file allows none.
+    A lookup source takes its location from its file, so the global file allows none. A
+    lookup source in `fields.ARM_ONLY_LOOKUP_SOURCES` also takes its vehicle from its
+    file, so only the arm file allows it.
     """
     sources["properties"] = {
         name: (
             {"$ref": _get_reference(_LOOKUP_SOURCE.format(name=name))}
-            if scope != Scope.GLOBAL
+            if _is_lookup_allowed(name, scope)
             else False
         )
         for name in fields.LOOKUP_SOURCES
     }
     sources["additionalProperties"] = {"$ref": _get_reference(_SOURCE)}
+
+
+def _is_lookup_allowed(name: str, scope: Scope) -> bool:
+    """Whether the files of a scope may hold the lookup source of a name."""
+    if name in fields.ARM_ONLY_LOOKUP_SOURCES:
+        return scope == Scope.ARM
+    return scope != Scope.GLOBAL
 
 
 def _build_source_schema() -> JsonSchema:
