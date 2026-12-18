@@ -32,6 +32,8 @@ _TOTAL = "total"
 _EXTRACT_SUFFIX = "_long.csv"
 _PROVENANCE = ("source_sheet", "source_cell", "raw")
 _AGE_COLUMNS = ("age_start", "age_end")
+_UNDESCRIBED_COLUMNS = ("location", "vehicle", "metric")
+_DESCRIBED_ROW_LIMIT = 5
 
 
 class _ExtractedTables:
@@ -326,11 +328,30 @@ def _get_arm_filters(display_path: str) -> dict[str, str]:
 
 
 def _describe_rows(rows: pd.DataFrame) -> str:
-    """The rows of an extract, by where they came from if the extract records it."""
-    if not set(_PROVENANCE) <= set(rows.columns):
-        return f"{len(rows)} rows"
+    """The rows of an extract, by where they came from if the extract records it.
+
+    Otherwise each of the first rows is given by its columns that are not blank, leaving
+    out the columns that every lookup selects by, such as `sex female, age_group
+    15_to_125, wealth_quintile 3, value 118.2`.
+    """
+    if set(_PROVENANCE) <= set(rows.columns):
+        return ", ".join(
+            f"{row.source_sheet}!{row.source_cell} ({row.raw!r})" for row in rows.itertuples()
+        )
+    described = [
+        _describe_row(row) for row in rows.head(_DESCRIBED_ROW_LIMIT).to_dict("records")
+    ]
+    if len(rows) > _DESCRIBED_ROW_LIMIT:
+        described.append(f"and {len(rows) - _DESCRIBED_ROW_LIMIT} more")
+    return "; ".join(described)
+
+
+def _describe_row(row: Mapping[str, str]) -> str:
+    """One row of an extract by its columns that are not blank, as `column value` pairs."""
     return ", ".join(
-        f"{row.source_sheet}!{row.source_cell} ({row.raw!r})" for row in rows.itertuples()
+        f"{column} {value}"
+        for column, value in row.items()
+        if column not in _UNDESCRIBED_COLUMNS and value != ""
     )
 
 

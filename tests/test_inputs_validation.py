@@ -212,7 +212,11 @@ def lookup_with_partly_blank_ages(inputs):
     return (
         WHEAT,
         _get_lookup_value_line(path, "hces"),
-        "metric partly_blank_ages has rows with and without age_group",
+        "metric partly_blank_ages has rows with and without age_group: sex female, "
+        "age_group 0_to_5, wealth_quintile 1, value 2; sex female, age_group 0_to_5, "
+        "wealth_quintile 2, value 3; sex female, age_group 0_to_5, wealth_quintile 3, "
+        "value 4; sex female, age_group 0_to_5, wealth_quintile 4, value 5; sex female, "
+        "age_group 0_to_5, wealth_quintile 5, value 6; and 5 more",
     )
 
 
@@ -240,6 +244,21 @@ def lookup_with_more_than_one_pregnant_value(inputs):
         _get_lookup_value_line(path, "dhs"),
         "metric hemoglobin_mean_disparities has more than one pregnant value "
         "['not_pregnant', 'pregnant']; add a 'pregnant' filter",
+    )
+
+
+@case
+def microdata_lookup_with_no_matching_row(inputs):
+    path = use_lookup(
+        inputs,
+        ["metric: hemoglobin_mean_disparities", "sex: other", "units: proportion"],
+        "dhs",
+    )
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "dhs"),
+        "source 'dhs': no row of the extract has location nigeria, vehicle wheat, "
+        "metric hemoglobin_mean_disparities, sex other",
     )
 
 
