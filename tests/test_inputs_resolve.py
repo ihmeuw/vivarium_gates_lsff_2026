@@ -74,7 +74,6 @@ def test_identity_value_in_the_kind_unit_loads(inputs_dir):
 def test_parameters_of_an_unresolved_data_need_raise():
     kind = next(kind for kind in DATA_NEED_KINDS if kind.name == "fortifiability")
     need = DataNeed.from_fields(
-        name="fortifiability",
         kind=kind,
         fields={
             "reason": "Assumed",

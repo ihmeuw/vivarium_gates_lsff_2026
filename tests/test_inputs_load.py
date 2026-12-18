@@ -144,9 +144,9 @@ def test_build_allowed_contents_fills_in_the_names_of_each_file():
     assert "folate_intervention_coverage" in wheat.data_needs
     assert "mean" in wheat.groups["u5_consumption"]
     iron_concentration = wheat.data_needs["iron_baseline_concentration"]
-    assert iron_concentration.kind.name == "{fortificant}_baseline_concentration"
+    assert iron_concentration.filled_kind.kind.name == "{fortificant}_baseline_concentration"
     assert "wheat_hb_effect" in global_data_needs
-    assert global_data_needs["bw_effect"].kind.name == "bw_effect"
+    assert global_data_needs["bw_effect"].filled_kind.kind.name == "bw_effect"
 
 
 def test_build_allowed_contents_records_the_arms_that_require_each_name():

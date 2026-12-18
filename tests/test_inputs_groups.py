@@ -320,7 +320,8 @@ def test_allowed_contents_hold_the_data_needs_of_a_group_by_short_name():
         FULL_NAMES
     )
     for short_name, allowed_data_need in allowed_data_needs.items():
-        assert allowed_data_need.kind is kind_by_name[f"consumption.{short_name}"]
+        kind = allowed_data_need.filled_kind.kind
+        assert kind is kind_by_name[f"consumption.{short_name}"]
         assert allowed_data_need.requiring_arms == [NIGERIA_WHEAT], short_name
     # A group, a short name and a full name are not data needs outside a group
     assert "consumption" not in allowed_contents.data_needs
@@ -345,7 +346,7 @@ def test_group_name_with_a_placeholder_is_filled_in_for_each_fortificant():
     assert set(allowed_contents.groups) == {"iron_intervention", "folate_intervention"}
     for allowed_data_needs in allowed_contents.groups.values():
         assert set(allowed_data_needs) == {"coverage"}
-        assert allowed_data_needs["coverage"].kind is kind
+        assert allowed_data_needs["coverage"].filled_kind.kind is kind
 
 
 def test_placeholder_in_a_group_kind_and_its_kind_gets_one_value():
@@ -353,8 +354,11 @@ def test_placeholder_in_a_group_kind_and_its_kind_gets_one_value():
     and never `iron_intervention.folate_dose`."""
     group_kind = DataNeedGroupKind(name="{fortificant}_intervention")
     kind = _make_kind("{fortificant}_dose", group_kind, unit="mcg/g")
-    names = parser.get_names_for_arm(kind, NIGERIA_WHEAT)
-    assert sorted(names) == [
+    filled_kinds = parser.fill_kind(kind, NIGERIA_WHEAT)
+    names = sorted(
+        (filled_kind.group_name, filled_kind.short_name) for filled_kind in filled_kinds
+    )
+    assert names == [
         ("folate_intervention", "folate_dose"),
         ("iron_intervention", "iron_dose"),
     ]
@@ -535,7 +539,7 @@ def test_data_need_is_not_built_without_a_decision_field(field):
         path=WHEAT,
         line=1,
     )
-    arguments = dict(name="consumption.mean", kind=kind, sources=None, path=WHEAT, line=5)
+    arguments = dict(kind=kind, sources=None, path=WHEAT, line=5)
     with pytest.raises(ValueError, match=field) as error:
         DataNeed.from_fields(
             fields=_make_need_fields(**{field: None}), group=group, **arguments
@@ -553,7 +557,6 @@ def test_data_need_is_not_built_without_sources():
     kind = DataNeedKind(short_name="fortifiability", unit="proportion")
     with pytest.raises(ValueError, match="sources"):
         DataNeed.from_fields(
-            name="fortifiability",
             kind=kind,
             fields=_make_need_fields(),
             sources=None,
