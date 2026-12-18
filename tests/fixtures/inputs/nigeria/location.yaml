@@ -1,1 +1,79 @@
-# Location-level data needs (DHS values) arrive in ticket 4.
+wealth_quintile_probabilities:
+  reason: DHS share of each wealth quintile, for people who are not pregnant
+  decider: research team
+  date_of_decision: 2026-12-18
+  compute_strategy: identity
+  parameters:
+    value: dhs.probabilities
+  sources:
+    dhs:
+      values:
+        probabilities:
+          metric: wealth_quintile_probabilities
+          pregnant: not_pregnant
+          units: proportion
+
+birth_weight_disparities:
+  reason: DHS mean birth weight by wealth quintile
+  decider: research team
+  date_of_decision: 2026-12-18
+  compute_strategy: identity
+  parameters:
+    value: dhs.birth_weight
+  sources:
+    dhs:
+      values:
+        birth_weight:
+          metric: birth_weight_disparities
+          units: g
+
+hemoglobin_pregnant:
+  reason: DHS hemoglobin of pregnant women by wealth quintile
+  decider: research team
+  date_of_decision: 2026-12-18
+  sources:
+    dhs:
+      citation: Nigeria DHS 2018
+      values:
+        mean:
+          metric: hemoglobin_mean_disparities
+          pregnant: pregnant
+          units: g/L
+        sd:
+          metric: hemoglobin_sd_disparities
+          pregnant: pregnant
+          units: g/L
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: dhs.mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: dhs.sd
+
+hemoglobin_not_pregnant:
+  reason: DHS hemoglobin of people who are not pregnant, by sex, age and wealth quintile
+  decider: research team
+  date_of_decision: 2026-12-18
+  sources:
+    dhs:
+      values:
+        mean:
+          metric: hemoglobin_mean_disparities
+          pregnant: not_pregnant
+          units: g/L
+        sd:
+          metric: hemoglobin_sd_disparities
+          pregnant: not_pregnant
+          units: g/L
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: dhs.mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: dhs.sd

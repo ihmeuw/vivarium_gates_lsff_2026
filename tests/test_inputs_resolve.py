@@ -3,7 +3,7 @@ import pytest
 
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
-from tests.conftest import edit, load, use_lookup
+from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, edit, load, use_lookup
 
 QUINTILES = ["1", "2", "3", "4", "5"]
 
@@ -219,3 +219,51 @@ def test_rows_with_one_pregnant_value_need_no_pregnant_filter(inputs_dir):
     table = _fortifiability(inputs_dir)
     assert list(table.columns) == ["sex", "wealth_quintile", "value"]
     assert set(table.sex) == {"female"}
+
+
+def _table(need, parameter="value"):
+    """The table of one parameter of a resolved data need, by its dimensions."""
+    table = need.parameters[parameter].table
+    dimensions = [column for column in table.columns if column != "value"]
+    return table.set_index(dimensions).value
+
+
+def test_dhs_location_data_needs_resolve(inputs_dir):
+    """The fixture nigeria/location.yaml gives Nigeria's DHS data needs, and each
+    resolves to a table of the DHS extract."""
+    arm = load(inputs_dir)[("nigeria", "wheat")]
+    probabilities = arm["wealth_quintile_probabilities"]
+    assert probabilities.path == "nigeria/location.yaml"
+    assert _table(probabilities).index.names == ["sex", "age_group", "wealth_quintile"]
+    assert len(_table(probabilities)) == 20
+    assert _table(arm["birth_weight_disparities"]).to_dict() == {
+        "1": 3010,
+        "2": 3020,
+        "3": 3030,
+        "4": 3040,
+        "5": 3050,
+    }
+    pregnant = _table(arm["hemoglobin_pregnant.mean"])
+    assert set(pregnant.index.droplevel("wealth_quintile")) == {("female", "15_to_125")}
+    assert pregnant[("female", "15_to_125", "3")] == 123
+    not_pregnant = _table(arm["hemoglobin_not_pregnant.sd"])
+    assert not_pregnant[("male", "15_to_125", "1")] == pytest.approx(14.1)
+    assert len(not_pregnant) == 20
+
+
+def test_hces_arm_data_needs_resolve(inputs_dir):
+    """The fixture india/rice.yaml gives the India rice arm's HCES data needs, and each
+    resolves to a table of the HCES extract."""
+    arm = load(inputs_dir, arms=(NIGERIA_WHEAT, INDIA_RICE))[("india", "rice")]
+    mean = _table(arm["consumption.mean"])
+    assert mean.index.names == ["sex", "age_group", "wealth_quintile"]
+    assert set(mean.index.droplevel("wealth_quintile")) == {
+        ("female", "0_to_5"),
+        ("female", "15_to_125"),
+        ("male", "0_to_5"),
+        ("male", "15_to_125"),
+    }
+    assert mean[("male", "15_to_125", "2")] == 132
+    partial_sd = _table(arm["partial_coverage_amount.sd"])
+    assert partial_sd[("female", "0_to_5", "1")] == pytest.approx(0.101)
+    assert arm["partial_coverage_amount.mean"].path == "india/rice.yaml"

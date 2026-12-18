@@ -14,7 +14,7 @@ from lsff_utils.data_prep.inputs.data_need import (
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
-from tests.conftest import NIGERIA_WHEAT, line_of, load, use_sample_strategies
+from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, line_of, load, use_sample_strategies
 
 with use_sample_strategies():
     SAMPLE_STRATEGIES = StrategyRegistry()
@@ -49,6 +49,12 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
         "iron_baseline_concentration",
         "folate_baseline_concentration",
         "wheat_hb_effect",
+        "wealth_quintile_probabilities",
+        "birth_weight_disparities",
+        "hemoglobin_pregnant.mean",
+        "hemoglobin_pregnant.sd",
+        "hemoglobin_not_pregnant.mean",
+        "hemoglobin_not_pregnant.sd",
     }
 
     # A strategy that returns one number for each wealth quintile
@@ -98,8 +104,8 @@ def test_inactive_arm_needs_no_file(inputs_dir):
 
 
 def test_empty_file_has_no_data_needs(inputs_dir):
-    assert (inputs_dir / "nigeria" / "location.yaml").read_text().startswith("#")
-    assert ("nigeria", "wheat") in load(inputs_dir)
+    assert (inputs_dir / "india" / "location.yaml").read_text().startswith("#")
+    assert ("india", "rice") in load(inputs_dir, arms=(NIGERIA_WHEAT, INDIA_RICE))
 
 
 def test_real_kinds_are_well_formed():

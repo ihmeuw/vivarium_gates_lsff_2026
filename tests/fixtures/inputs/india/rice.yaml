@@ -1,0 +1,79 @@
+consumption:
+  reason: HCES share, mean and SD of rice consumption
+  decider: research team
+  date_of_decision: 2026-12-18
+  sources:
+    hces:
+      citation: India HCES 2022-23
+      values:
+        share:
+          metric: vehicle_consumption_any
+          units: proportion
+        mean:
+          metric: vehicle_consumption_amount_mean
+          units: g/day
+        sd:
+          metric: vehicle_consumption_amount_sd
+          units: g/day
+  data_needs:
+    share:
+      compute_strategy: identity
+      parameters:
+        value: hces.share
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: hces.mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: hces.sd
+
+partial_coverage_amount:
+  reason: HCES share of rice that is government rice, among those who eat both kinds
+  decider: research team
+  date_of_decision: 2026-12-18
+  sources:
+    hces:
+      values:
+        mean:
+          metric: partial_coverage_amount_mean
+          units: proportion
+        sd:
+          metric: partial_coverage_amount_sd
+          units: proportion
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: hces.mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: hces.sd
+
+fortifiability:
+  reason: Assumed for the test arm
+  decider: research team
+  date_of_decision: 2026-12-18
+  compute_strategy: identity
+  parameters:
+    value: assumed_all
+  sources:
+    assumed_all:
+      citation: Research team assumption
+      value: 1.0
+      units: proportion
+
+folate_baseline_concentration:
+  reason: Assumed for the test arm
+  decider: research team
+  date_of_decision: 2026-12-18
+  compute_strategy: identity
+  parameters:
+    value: assumed
+  sources:
+    assumed:
+      citation: Research team assumption
+      value: 0.0
+      units: mcg/g

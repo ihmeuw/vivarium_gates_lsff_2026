@@ -16,11 +16,17 @@ from loguru import logger
 
 from lsff_utils import config_utils
 from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import Arm, DataNeedKind, fields, schema, validation
+from lsff_utils.data_prep.inputs import Arm, fields, schema, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
-from tests.conftest import NIGERIA_WHEAT, SAMPLE_INPUTS, TEST_KINDS, use_sample_strategies
+from tests.conftest import (
+    INDIA_RICE,
+    NIGERIA_WHEAT,
+    SAMPLE_INPUTS,
+    TEST_KINDS,
+    use_sample_strategies,
+)
 
 with use_sample_strategies():
     SAMPLE_STRATEGY_NAMES = StrategyRegistry().get_strategy_names()
@@ -185,12 +191,20 @@ def test_fixture_global_file_is_valid():
     assert _get_errors(_build_test_schemas()[Scope.GLOBAL], content) == []
 
 
-def test_fixture_location_file_is_valid():
-    """The fixture nigeria/location.yaml, which has no data needs, is valid against the
-    location schema."""
-    content = _read_yaml(SAMPLE_INPUTS / "nigeria" / "location.yaml")
-    assert content == {}
+@pytest.mark.parametrize("location", ["nigeria", "india"])
+def test_fixture_location_file_is_valid(location):
+    """The fixture location files are valid against the location schema: Nigeria's,
+    which has the DHS data needs, and India's, which has none."""
+    content = _read_yaml(SAMPLE_INPUTS / location / "location.yaml")
     assert _get_errors(_build_test_schemas()[Scope.LOCATION], content) == []
+
+
+def test_fixture_india_rice_file_is_valid():
+    """The fixture india/rice.yaml, which uses hces lookups, is valid against the arm
+    schema of the India rice arm."""
+    schemas = schema.build_schemas(TEST_KINDS, [INDIA_RICE], SAMPLE_STRATEGY_NAMES)
+    content = _read_yaml(SAMPLE_INPUTS / "india" / "rice.yaml")
+    assert _get_errors(schemas[Scope.ARM], content) == []
 
 
 # Data need names
@@ -262,10 +276,11 @@ def test_no_data_need_is_required(scope):
 @pytest.mark.parametrize("name", ["fortifiability", "wheat_hb_effect", "dhs_wealth"])
 def test_location_schema_allows_no_data_needs(name):
     """With no location-level kind, any data need in a location file is invalid."""
-    assert all(kind.scope != Scope.LOCATION for kind in TEST_KINDS)
+    kinds = [kind for kind in TEST_KINDS if kind.scope != Scope.LOCATION]
+    schemas = schema.build_schemas(kinds, [NIGERIA_WHEAT], SAMPLE_STRATEGY_NAMES)
     # The body is valid, so only the name can make the file invalid
     assert _get_need_errors(_make_need()) == []
-    assert _get_errors(_build_test_schemas()[Scope.LOCATION], {name: _make_need()})
+    assert _get_errors(schemas[Scope.LOCATION], {name: _make_need()})
 
 
 # The fields of a data need
@@ -1085,12 +1100,7 @@ def test_schema_and_loader_agree_on_where_a_lookup_source_may_be(name, scope):
     """A lookup source is allowed in the files of its scopes only, by the schema and by
     the loader. An hces source is per vehicle, so only an arm file may hold it."""
     assert set(_ALLOWED_SCOPES) == set(fields.LOOKUP_SOURCES)
-    location_kind = DataNeedKind(
-        short_name="wealth_quintile_probabilities", _scope=Scope.LOCATION, unit="proportion"
-    )
-    schemas = schema.build_schemas(
-        [*TEST_KINDS, location_kind], [NIGERIA_WHEAT], SAMPLE_STRATEGY_NAMES
-    )
+    schemas = _build_test_schemas()
     display_path, need_name = _FILE_OF_SCOPE[scope]
     body = _make_lookup_source()
     problems = ProblemCollector()

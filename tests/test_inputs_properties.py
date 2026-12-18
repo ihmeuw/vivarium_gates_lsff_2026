@@ -12,7 +12,7 @@ from hypothesis import strategies as gen
 
 from lsff_utils.data_prep.inputs import InputError
 from lsff_utils.data_prep.inputs.resolve import _broadcast
-from tests.conftest import SAMPLE_INPUTS, load
+from tests.conftest import SAMPLE_EXTRACTS, SAMPLE_INPUTS, load
 
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
 proportions = gen.floats(min_value=0, max_value=1, allow_nan=False)
@@ -20,12 +20,14 @@ labels = gen.text(alphabet="abcdefgh_", min_size=1, max_size=8)
 
 
 class SampleCopy:
-    """A fresh copy of the sample inputs, for tests that Hypothesis runs many times."""
+    """A fresh copy of the sample inputs, next to a copy of the sample extracts, for tests
+    that Hypothesis runs many times."""
 
     def __enter__(self):
         self._directory = tempfile.TemporaryDirectory()
         target = pathlib.Path(self._directory.name) / "inputs"
         shutil.copytree(SAMPLE_INPUTS, target)
+        shutil.copytree(SAMPLE_EXTRACTS, target.parent / "extracts")
         return target
 
     def __exit__(self, *exc):

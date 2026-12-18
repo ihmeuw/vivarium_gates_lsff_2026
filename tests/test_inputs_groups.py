@@ -390,6 +390,12 @@ def test_group_loads_one_data_need_for_each_entry(inputs_dir):
         "iron_baseline_concentration",
         "folate_baseline_concentration",
         "wheat_hb_effect",
+        "wealth_quintile_probabilities",
+        "birth_weight_disparities",
+        "hemoglobin_pregnant.mean",
+        "hemoglobin_pregnant.sd",
+        "hemoglobin_not_pregnant.mean",
+        "hemoglobin_not_pregnant.sd",
     }
     assert "consumption" not in arm
     assert not {"share", "mean", "sd"} & set(arm)
