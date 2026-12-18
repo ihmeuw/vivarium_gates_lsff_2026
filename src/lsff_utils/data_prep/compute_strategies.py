@@ -133,14 +133,13 @@ def purchased_fortifiability(consolidation: float, proportion_purchased: float) 
 def purchased_baseline_coverage(
     baseline_share: float, consolidation: float, proportion_purchased: float
 ) -> float:
-    """Fortifiability times the share fortified, which is baseline share over consolidation."""
-    share_fortified = baseline_share / consolidation
-    if not 0 <= share_fortified <= 1:
+    """Proportion purchased times the baseline share, which must not exceed consolidation."""
+    if baseline_share > consolidation:
         raise ComputeStrategyError(
-            f"purchased_baseline_coverage: share fortified {share_fortified} (baseline share "
-            f"{baseline_share} / consolidation {consolidation}) is not between 0 and 1."
+            f"purchased_baseline_coverage: baseline share {baseline_share} is more than "
+            f"consolidation {consolidation}, so the share fortified is above 1."
         )
-    return proportion_purchased * consolidation * share_fortified
+    return proportion_purchased * baseline_share
 
 
 def _mixture_sd(share: float, mean: float, consumer_cv: float) -> float:

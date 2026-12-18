@@ -364,7 +364,7 @@ def test_purchased_fortifiability_matches_india_results(
 def test_purchased_baseline_coverage_matches_india_results(
     vehicle: str, baseline_share: float, consolidation: float
 ) -> None:
-    """Fortifiability times the baseline share over the fortifiability consolidation."""
+    """Proportion purchased times the baseline share."""
     assert_matches_india_results(
         {
             "baseline_share": hces_constant(baseline_share),
