@@ -173,7 +173,7 @@ def build_schemas(
       of the schema's scope, and requires none of them, because which data needs a file
       must hold depends on its arms. A name comes from a kind of that scope, with
       `{fortificant}` and `{vehicle}` filled in from each arm, as
-      `parser.get_names_for_arm` does. For a kind in a group, such as `share` of
+      `parser.fill_kind` does. For a kind in a group, such as `share` of
       `consumption`, the name is the group's name, `consumption`. Each data need
       has a description that gives the unit of its kind.
     - A group has exactly the fields of `fields.GROUP_FIELDS`, with their types.
@@ -235,7 +235,9 @@ def build_schemas(
             if need_kind.scope != scope:
                 continue
             for arm in arms:
-                for group_name, short_name in parser.get_names_for_arm(need_kind, arm):
+                for filled_kind in parser.fill_kind(need_kind, arm):
+                    group_name = filled_kind.group_name
+                    short_name = filled_kind.short_name
                     if group_name is None:
                         properties[short_name] = _build_described_reference(
                             need_kind, _NON_GROUP_DATA_NEED
