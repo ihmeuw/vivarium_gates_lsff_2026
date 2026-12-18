@@ -6,7 +6,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import math
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Callable, TypeVar
 
 import pandas as pd
 
@@ -25,6 +25,8 @@ StrategyResult = float | pd.Series | dict[str, float] | dict[str, pd.Series]
 """A float or dict of floats per entry, or a Series or dict of Series with whole_mapping."""
 StrategyFunction = Callable[..., StrategyResult]
 """A compute strategy function."""
+StrategyFunctionT = TypeVar("StrategyFunctionT", bound=StrategyFunction)
+"""A compute strategy function, keeping its own signature through the decorator."""
 
 
 class ComputeStrategyError(ValueError):
@@ -142,10 +144,10 @@ class Strategy:
 
 def compute_strategy(
     *, units: dict[str, str], whole_mapping: bool = False
-) -> Callable[[StrategyFunction], StrategyFunction]:
+) -> Callable[[StrategyFunctionT], StrategyFunctionT]:
     """Give a strategy function its parameter units, and whether it takes whole mappings."""
 
-    def decorate(function: StrategyFunction) -> StrategyFunction:
+    def decorate(function: StrategyFunctionT) -> StrategyFunctionT:
         """Attach the units and whole_mapping, and return the function unchanged."""
         setattr(function, "units", dict(units))
         setattr(function, "whole_mapping", whole_mapping)
