@@ -7,6 +7,7 @@ such as `gates_foundation_long.csv` in the extracts directory.
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -20,7 +21,7 @@ from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
-    from collections.abc import Hashable, Mapping
+    from collections.abc import Collection, Hashable, Iterable, Mapping
     from pathlib import Path
     from typing import Any
 
@@ -119,6 +120,10 @@ def resolve_data_needs(
 ) -> None:
     """Resolve each data need once, in its own file, and set its parameters.
 
+    A group owns the sources that its data needs share, and a data need that is not in a
+    group owns its sources. Resolve the source values of each owner once, and then the
+    data needs of the owner from them.
+
     Raise one InputError with every problem in the files, lookups and dimensions of the
     data needs. The parse stage has already checked the sources, the references, the
     units and the values that are written in the YAML.
@@ -126,38 +131,107 @@ def resolve_data_needs(
     extracts = _ExtractedTables(extracts_dir)
     with ProblemCollector() as problems:
         for needs in needs_by_path.values():
-            for need in needs.values():
-                _resolve_need(need, inputs_dir, extracts, problems)
+            for owner_needs in _split_by_owner(needs.values()):
+                _resolve_owner(owner_needs, inputs_dir, extracts, problems)
 
 
-def _resolve_need(
-    need: DataNeed,
+def _split_by_owner(needs: Iterable[DataNeed]) -> list[list[DataNeed]]:
+    """Return the data needs of one file in lists, where each list shares its sources.
+
+    The owner of the sources is a group, or a data need that is not in a group. The data
+    needs of a group are in one list, and each other data need is alone in its list.
+    """
+    needs_by_owner: defaultdict[str, list[DataNeed]] = defaultdict(list)
+    for need in needs:
+        # The owner's name is a top-level key of the file, so it names one owner
+        owner_name = need.name if need.group is None else need.group.name
+        needs_by_owner[owner_name].append(need)
+    return list(needs_by_owner.values())
+
+
+def _resolve_owner(
+    needs: Collection[DataNeed],
     inputs_dir: Path,
     extracts: _ExtractedTables,
     problems: ProblemCollector,
 ) -> None:
-    """Resolve, check and broadcast a data need's parameters, keeping their units.
+    """Resolve the data needs of one owner, which share its sources.
 
-    Set the parameters on the data need if it has no problems. Add its problems to the
-    collector if it has some.
+    Resolve each source value that the data needs reference once, and then each data
+    need from the tables. A source value that no parameter references is not resolved.
     """
-    count = problems.count
+    # One reference to each source value, with a data need that makes it. Two references
+    # of one text point to one source value, so it does not matter which one is kept
+    references = {
+        str(reference): (need, reference)
+        for need in needs
+        for reference in need.parameter_references.values()
+    }
+    source_value_tables = {
+        text: _resolve_source_value(need, reference, inputs_dir, extracts, problems)
+        for text, (need, reference) in references.items()
+    }
+    for need in needs:
+        _resolve_need(need, source_value_tables, problems)
+
+
+def _resolve_source_value(
+    need: DataNeed,
+    reference: ParameterReference,
+    inputs_dir: Path,
+    extracts: _ExtractedTables,
+    problems: ProblemCollector,
+) -> pd.DataFrame | None:
+    """Follow a reference of a data need to its source value, and return its table.
+
+    If the source value has a problem, add it and return None.
+    """
+    source_value = need.get_source_value(reference)
+    try:
+        if isinstance(source_value, LookupSourceValue):
+            extract = extracts.get(reference.source_name)
+            return _resolve_lookup(extract, source_value.filters, need.path)
+        if source_value.file is not None:
+            return _resolve_file(inputs_dir, source_value.file)
+        return _resolve_value(source_value.value)
+    except ValueError as error:
+        message = f"source '{reference.source_name}': {error}"
+        problems.add(need.path, source_value.line, message)
+        return None
+
+
+def _resolve_need(
+    need: DataNeed,
+    source_value_tables: Mapping[str, pd.DataFrame | None],
+    problems: ProblemCollector,
+) -> None:
+    """Check and broadcast a data need's parameters, keeping their units.
+
+    `source_value_tables` is the table of each source value of the data need's owner, by
+    the text of its reference, such as `nfcms_2021.mean`. A table is None if the source
+    value has a problem.
+
+    Set the parameters on the data need if it has no problems. If a source value that it
+    references has a problem, leave the data need unresolved. Add the problems of its own
+    parameters to the collector.
+    """
     parameters = {}
+    # Check every parameter before stopping, so that every problem is reported
     for name, reference in need.parameter_references.items():
-        parameter = _resolve_parameter(need, reference, inputs_dir, extracts, problems)
-        if parameter is not None:
-            parameters[name] = parameter
-    if problems.count != count:
+        parameters[name] = _resolve_parameter(need, reference, source_value_tables, problems)
+    if None in parameters.values():
         return
 
     try:
-        tables = _broadcast({name: parameter.table for name, parameter in parameters.items()})
+        broadcast_tables = _broadcast(
+            {name: parameter.table for name, parameter in parameters.items()}
+        )
     except _BroadcastError as error:
         line = need.parameter_references[error.parameter].line
         problems.add(need.path, line, str(error))
         return
     need.parameters = {
-        name: Parameter(tables[name], parameter.unit)
+        name: Parameter(broadcast_tables[name], parameter.unit)
         for name, parameter in parameters.items()
     }
 
@@ -165,32 +239,22 @@ def _resolve_need(
 def _resolve_parameter(
     need: DataNeed,
     reference: ParameterReference,
-    inputs_dir: Path,
-    extracts: _ExtractedTables,
+    source_value_tables: Mapping[str, pd.DataFrame | None],
     problems: ProblemCollector,
 ) -> Parameter | None:
-    """Follow a parameter's reference to its source, and return its table and unit.
+    """Return the table and unit of the source value that a parameter references.
 
-    If the parameter has a problem, add it and return None.
+    Return None if the source value has a problem. Also return None if its table varies
+    by scenario and the data need must not. That is a problem of the parameter, so it is
+    added here, at the line of the parameter.
     """
-    source_value = need.get_source_value(reference)
-    try:
-        if isinstance(source_value, LookupSourceValue):
-            extract = extracts.get(reference.source_name)
-            table = _resolve_lookup(extract, source_value.filters, need.path)
-        elif source_value.file is not None:
-            table = _resolve_file(inputs_dir, source_value.file)
-        else:
-            table = _resolve_value(source_value.value)
-    except ValueError as error:
-        message = f"source '{reference.source_name}': {error}"
-        problems.add(need.path, source_value.line, message)
+    table = source_value_tables[str(reference)]
+    if table is None:
         return None
-
     if "scenario" in _get_dimensions(table) and not need.kind.varies_by_scenario:
         problems.add(need.path, reference.line, f"'{need.name}' does not vary by scenario")
         return None
-    return Parameter(table, source_value.unit)
+    return Parameter(table, need.get_source_value(reference).unit)
 
 
 def _resolve_value(value: float) -> pd.DataFrame:

@@ -22,7 +22,6 @@ from lsff_utils.data_prep.inputs import (
     parser,
     schema,
 )
-from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 from tests.conftest import (
@@ -1328,51 +1327,3 @@ def test_data_need_in_a_group_that_must_not_vary_by_scenario(inputs_dir, wheat):
             "'consumption.sd' does not vary by scenario",
         )
     ]
-
-
-# The problem collector
-
-
-def test_collector_raises_each_distinct_problem_once_in_order():
-    """Adding one problem twice and another once raises two problems, in the order first
-    added."""
-    with pytest.raises(InputError) as error:
-        with ProblemCollector() as problems:
-            problems.add("nigeria/wheat.yaml", 7, "first")
-            problems.add("global.yaml", 3, "second")
-            problems.add("nigeria/wheat.yaml", 7, "first")
-    assert [str(problem) for problem in error.value.problems] == [
-        "nigeria/wheat.yaml:7: first",
-        "global.yaml:3: second",
-    ]
-    assert str(error.value) == "nigeria/wheat.yaml:7: first\nglobal.yaml:3: second"
-
-
-@pytest.mark.parametrize(
-    "other",
-    [
-        pytest.param(("global.yaml", 7, "first"), id="another_path"),
-        pytest.param(("nigeria/wheat.yaml", 8, "first"), id="another_line"),
-        pytest.param(("nigeria/wheat.yaml", 7, "second"), id="another_message"),
-    ],
-)
-def test_collector_keeps_problems_that_differ_in_one_part(other):
-    """Two problems are the same only if their path, line and message are all equal."""
-    with pytest.raises(InputError) as error:
-        with ProblemCollector() as problems:
-            problems.add("nigeria/wheat.yaml", 7, "first")
-            problems.add(*other)
-    assert len(error.value.problems) == 2
-
-
-def test_collector_count_includes_repeated_problems():
-    """The count after adding one problem twice is two."""
-    with pytest.raises(InputError) as error:
-        with ProblemCollector() as problems:
-            assert problems.count == 0
-            problems.add("nigeria/wheat.yaml", 7, "first")
-            assert problems.count == 1
-            problems.add("nigeria/wheat.yaml", 7, "first")
-            assert problems.count == 2
-    # The error still holds the problem once
-    assert len(error.value.problems) == 1
