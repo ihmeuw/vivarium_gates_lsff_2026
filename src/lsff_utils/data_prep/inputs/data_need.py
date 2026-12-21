@@ -317,8 +317,9 @@ class SourceValue:
 class LookupSourceValue(SourceValue, abc.ABC):
     """One value of a lookup source, looked up in an extract by its filters.
 
-    It gives no `value` or `file`: both are None. A column that no filter selects stays a
-    dimension of the value's table.
+    It gives no `value` or `file`: both are None. A dimension column of the extract, such
+    as `sex`, that no filter selects stays a dimension of the value's table, unless it is
+    blank in every row. `pregnant` is never a dimension.
     """
 
     @property
