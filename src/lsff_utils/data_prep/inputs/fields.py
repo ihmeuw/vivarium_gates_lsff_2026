@@ -240,21 +240,27 @@ GATES_FOUNDATION_VALUE_FIELDS: dict[str, Field] = {
 """The fields of a value of a `gates_foundation` source: its units, and the columns of the
 GF snapshot that it may select rows by. The file gives the location and vehicle."""
 
-MICRODATA_VALUE_FIELDS: dict[str, Field] = {
+HCES_VALUE_FIELDS: dict[str, Field] = {
     "units": Field(_STRING),
     "metric": Field(_STRING),
     "sex": Field(_STRING, required=False),
     "age_group": Field(_STRING, required=False),
-    "pregnant": Field(_STRING, required=False),
     "wealth_quintile": Field(_NUMBER_OR_STRING, required=False),
 }
-"""The fields of a value of a `dhs` or `hces` source: its units, and the columns of the
-microdata extract that it may select rows by. The file gives the location and vehicle."""
+"""The fields of a value of an `hces` source: its units, and the columns of the HCES
+extract that it may select rows by. The file gives the location and vehicle."""
+
+DHS_VALUE_FIELDS: dict[str, Field] = {
+    **HCES_VALUE_FIELDS,
+    "pregnant": Field(_STRING, required=False),
+}
+"""The fields of a value of a `dhs` source: those of an `hces` value and `pregnant`, which
+only the DHS extract has."""
 
 LOOKUP_VALUE_FIELDS: dict[str, dict[str, Field]] = {
     "gates_foundation": GATES_FOUNDATION_VALUE_FIELDS,
-    "dhs": MICRODATA_VALUE_FIELDS,
-    "hces": MICRODATA_VALUE_FIELDS,
+    "dhs": DHS_VALUE_FIELDS,
+    "hces": HCES_VALUE_FIELDS,
 }
 """The fields of a value of each lookup source, by source name."""
 

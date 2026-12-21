@@ -331,6 +331,20 @@ def microdata_lookup_with_a_gates_filter(inputs):
 
 
 @case
+def hces_lookup_with_a_pregnant_filter(inputs):
+    path = use_lookup(
+        inputs,
+        ["metric: vehicle_consumption_any", "pregnant: pregnant", "units: proportion"],
+        "hces",
+    )
+    return (
+        WHEAT,
+        line_of(path, "pregnant: pregnant"),
+        "unknown field 'pregnant' in value 'value' of source 'hces'",
+    )
+
+
+@case
 def lookup_with_no_units(inputs):
     path = use_lookup(inputs, ["metric: coverage"])
     return (

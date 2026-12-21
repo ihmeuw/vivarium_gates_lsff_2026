@@ -278,10 +278,6 @@
           "description": "The metric to select, such as hemoglobin_mean_disparities.",
           "type": "string"
         },
-        "pregnant": {
-          "description": "The pregnancy status to select: pregnant or not_pregnant. Give it when the rows have both.",
-          "type": "string"
-        },
         "sex": {
           "description": "The sex to select: female or male. Leave it out to keep sex as a dimension.",
           "type": "string"
