@@ -6,11 +6,7 @@ import pytest
 from lsff_utils import config_utils
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError, parser
 from lsff_utils.data_prep.inputs.arms import build_arms
-from lsff_utils.data_prep.inputs.data_need import (
-    GatesSourceValue,
-    MicrodataSourceValue,
-    Source,
-)
+from lsff_utils.data_prep.inputs.data_need import LookupSourceValue, Source
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
@@ -332,8 +328,7 @@ def test_lookup_source_gives_its_filters():
     source = Source.from_fields("gates_foundation", fields, line=3)
     assert source.citation is None
     share = source.get_value("share")
-    assert isinstance(share, GatesSourceValue)
-    assert (share.metric, share.year, share.wealth_quintile) == ("coverage", None, "total")
+    assert isinstance(share, LookupSourceValue)
     assert share.filters == {
         "year": "current",
         "metric": "coverage",
@@ -355,7 +350,7 @@ def test_microdata_source_gives_only_the_filters_it_is_given(name):
         }
     }
     mean = Source.from_fields(name, fields, line=3).get_value("mean")
-    assert isinstance(mean, MicrodataSourceValue)
+    assert isinstance(mean, LookupSourceValue)
     assert mean.filters == {
         "metric": "hemoglobin_mean_disparities",
         "sex": "female",

@@ -261,5 +261,9 @@ LOOKUP_VALUE_FIELDS: dict[str, dict[str, Field]] = {
 LOOKUP_SOURCES = tuple(LOOKUP_VALUE_FIELDS)
 """The source names that look their values up in an extract instead of giving them."""
 
+LOOKUP_FILTER_DEFAULTS: dict[str, dict[str, str]] = {"gates_foundation": {"year": "current"}}
+"""The filters that a value of each lookup source has when it does not give them, by
+source name."""
+
 ARM_ONLY_LOOKUP_SOURCES = ("hces",)
 """The lookup sources whose values are per vehicle, so only an arm file may hold them."""
