@@ -97,7 +97,10 @@ PURCHASE_SOURCES = [1, 3]
 
 
 def extract_tables(settings: Mapping) -> pd.DataFrame:
-    """The HCES extract rows of every vehicle in one location's survey files, with no location."""
+    """The HCES extract rows of every vehicle in one location's survey files, with no location.
+
+    The rows have no `pregnant` column, because HCES does not record pregnancy.
+    """
     directory = pathlib.Path(settings["directory"])
     files = {int(level): directory / name for level, name in settings["level_files"].items()}
     households, members_raw = _load_households(files)
@@ -117,7 +120,7 @@ def extract_tables(settings: Mapping) -> pd.DataFrame:
             vehicle_consumption, households, members, codes["pds"]
         ).items():
             tables.append(to_long(values, metric, vehicle))
-    return pd.concat(tables, ignore_index=True)
+    return pd.concat(tables, ignore_index=True).drop(columns="pregnant")
 
 
 def _build_common_id(df: pd.DataFrame) -> pd.Series:

@@ -70,6 +70,22 @@ def test_write_extract_is_stable(tmp_path: pathlib.Path) -> None:
     assert written.wealth_quintile.tolist() == [1, 1, 2]
 
 
+def test_write_extract_writes_rows_without_a_pregnant_column(tmp_path: pathlib.Path) -> None:
+    """An HCES extract has no `pregnant` column, and is still written in a fixed order."""
+    rows = (
+        utilities.to_long(
+            pd.Series([2.0, 1.0], index=pd.Index([2, 1], name="wealth_quintile")), "a", "rice"
+        )
+        .assign(location="india")
+        .drop(columns="pregnant")
+    )
+    path = tmp_path / "hces_long.csv"
+    microdata._write_extract(rows, path)
+    written = pd.read_csv(path)
+    assert "pregnant" not in written.columns
+    assert written.wealth_quintile.tolist() == [1, 2]
+
+
 def test_write_extract_rejects_duplicates(tmp_path: pathlib.Path) -> None:
     values = pd.Series([1.0, 2.0], index=pd.Index([1, 1], name="wealth_quintile"))
     with pytest.raises(ValueError, match="duplicate"):
@@ -333,7 +349,13 @@ def test_extract_matches_old_tables(survey: str) -> None:
             rows = rows[rows.vehicle == vehicle]
         dimensions = [c for c in old.columns if c != "value"]
         assert (
-            rows[[c for c in utilities.KEY_COLUMNS[3:] if c not in dimensions]]
+            rows[
+                [
+                    c
+                    for c in utilities.KEY_COLUMNS[3:]
+                    if c not in dimensions and c in rows.columns
+                ]
+            ]
             .isna()
             .all()
             .all()
