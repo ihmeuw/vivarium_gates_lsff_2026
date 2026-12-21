@@ -1,5 +1,7 @@
 """Helpers that the HCES and DHS extractors share, and the format of a microdata extract."""
 
+from collections.abc import Sequence
+
 import numpy as np
 import pandas as pd
 
@@ -40,12 +42,20 @@ def weighted_avg_and_std(values, weights) -> pd.Series:
     return pd.Series({"mean": average, "sd": np.sqrt(variance)})
 
 
-def to_long(values: pd.Series, metric: str, vehicle: str | None = None) -> pd.DataFrame:
-    """One metric's values, indexed by some of its stratum columns, as rows with no location."""
+def to_long(
+    values: pd.Series,
+    metric: str,
+    vehicle: str | None = None,
+    columns: Sequence[str] = EXTRACT_COLUMNS,
+) -> pd.DataFrame:
+    """One metric's values, indexed by some of its stratum columns, as rows with no location.
+
+    The rows have the given columns, which are the extract's columns.
+    """
     df = values.rename("value").reset_index()
-    unknown = set(df.columns) - set(EXTRACT_COLUMNS)
+    unknown = set(df.columns) - set(columns)
     if unknown:
         raise ValueError(
             f"{metric} has columns that are not extract columns: {sorted(unknown)}"
         )
-    return df.assign(vehicle=vehicle, metric=metric).reindex(columns=EXTRACT_COLUMNS)
+    return df.assign(vehicle=vehicle, metric=metric).reindex(columns=list(columns))
