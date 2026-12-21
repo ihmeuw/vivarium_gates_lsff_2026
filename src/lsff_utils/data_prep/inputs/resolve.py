@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
 
-_DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
+_DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_start", "age_end"})
 _QUINTILES = ("1", "2", "3", "4", "5")
 _TOTAL = "total"
 _EXTRACT_SUFFIX = "_long.csv"
@@ -52,8 +52,7 @@ class _ExtractedTables:
     def get(self, name: str) -> pd.DataFrame:
         """Return the extract of a lookup source, such as `gates_foundation`.
 
-        Raise if the extract does not exist, cannot be read or has a row whose ages
-        cannot be combined into an age group.
+        Raise if the extract does not exist or cannot be read.
         """
         if name not in self._tables:
             path = self.extracts_dir / f"{name}{_EXTRACT_SUFFIX}"
@@ -69,41 +68,10 @@ class _ExtractedTables:
 
 
 def _convert_extract(extract: pd.DataFrame) -> pd.DataFrame:
-    """Return an extract in the forms that the data files use: `age_start` and `age_end`
-    combined into one `age_group` column, such as `15_to_125`, and `sex` in lowercase.
-
-    Raise if a row has only one of `age_start` and `age_end`, or an age that is not a
-    number.
-    """
-    if "sex" in extract.columns:
-        extract = extract.assign(sex=extract["sex"].str.lower())
-    if not set(_AGE_COLUMNS) <= set(extract.columns):
+    """Return an extract with `sex` in lowercase, as the data files write it."""
+    if "sex" not in extract.columns:
         return extract
-    age_groups = [
-        _get_age_group(start, end) for start, end in zip(extract.age_start, extract.age_end)
-    ]
-    position = list(extract.columns).index("age_start")
-    extract = extract.drop(columns=list(_AGE_COLUMNS))
-    extract.insert(position, "age_group", age_groups)
-    return extract
-
-
-def _get_age_group(start: str, end: str) -> str:
-    """Return the age group of one row, such as `15_to_125`, or blank if it has no ages."""
-    if start == "" and end == "":
-        return ""
-    if start == "" or end == "":
-        raise ValueError(f"has a row with age_start '{start}' and age_end '{end}'")
-    return f"{_format_age(start)}_to_{_format_age(end)}"
-
-
-def _format_age(age: str) -> str:
-    """Return an age as written in an age group: `15.0` as `15`."""
-    try:
-        number = float(age)
-    except ValueError as error:
-        raise ValueError(f"has an age that is not a number: '{age}'") from error
-    return f"{number:g}"
+    return extract.assign(sex=extract["sex"].str.lower())
 
 
 class _BroadcastError(ValueError):
@@ -326,6 +294,8 @@ def _select_rows(
     for column, wanted in lookup_filters.items():
         if column == "vehicle":
             rows = rows[rows["vehicle"].isin([wanted, ""])]
+        elif column in _AGE_COLUMNS:
+            rows = rows[pd.to_numeric(rows[column], errors="coerce") == float(wanted)]
         else:
             rows = rows[rows[column] == str(wanted)]
     if drop_totals:
@@ -366,8 +336,8 @@ def _to_table(rows: pd.DataFrame, filters: Mapping[str, Any], described: str) ->
                 f"{described} has rows with and without {column}: {_describe_rows(rows)}"
             )
     table = rows[[*dimensions, strategies.VALUE]].reset_index(drop=True)
-    table = _convert_values(table)
     try:
+        table = _convert_values(table)
         _check_combinations(table)
     except ValueError as error:
         raise ValueError(f"{described} {error}: {_describe_rows(rows)}") from error
@@ -393,8 +363,8 @@ def _describe_rows(rows: pd.DataFrame) -> str:
     """The rows of an extract, by where they came from if the extract records it.
 
     Otherwise each of the first rows is given by its columns that are not blank, leaving
-    out the columns that every lookup selects by, such as `sex female, age_group
-    15_to_125, wealth_quintile 3, value 118.2`.
+    out the columns that every lookup selects by, such as `sex female, age_start
+    15.0, age_end 125.0, wealth_quintile 3, value 118.2`.
     """
     if set(_PROVENANCE) <= set(rows.columns):
         return ", ".join(
@@ -462,16 +432,26 @@ def _get_dimensions(table: pd.DataFrame) -> list[str]:
 
 
 def _convert_values(table: pd.DataFrame) -> pd.DataFrame:
-    """Return the table with its `value` column as floats.
+    """Return the table with its `value`, `age_start` and `age_end` columns as floats.
 
-    Raise if the table has no rows or a value is not a finite number.
+    Raise if the table has no rows, a value is not a finite number or an age is not a
+    number.
     """
     if table.empty:
         raise ValueError("has no rows")
     values = pd.to_numeric(table[strategies.VALUE].str.strip(), errors="coerce")
     if values.isna().any() or not values.map(math.isfinite).all():
         raise ValueError("has non-numeric values")
-    return table.assign(**{strategies.VALUE: values.astype(float)})
+    table = table.assign(**{strategies.VALUE: values.astype(float)})
+    for column in _AGE_COLUMNS:
+        if column not in table.columns:
+            continue
+        ages = pd.to_numeric(table[column].str.strip(), errors="coerce")
+        not_numbers = sorted(set(table.loc[ages.isna(), column]))
+        if not_numbers:
+            raise ValueError(f"has {column} values that are not numbers {not_numbers}")
+        table = table.assign(**{column: ages.astype(float)})
+    return table
 
 
 def _check_combinations(table: pd.DataFrame) -> None:
@@ -481,6 +461,9 @@ def _check_combinations(table: pd.DataFrame) -> None:
     dimension columns must have one row.
     """
     dimensions = _get_dimensions(table)
+    age_columns = [column for column in _AGE_COLUMNS if column in dimensions]
+    if len(age_columns) == 1:
+        raise ValueError(f"has {age_columns[0]} without the other age column")
     if "wealth_quintile" in dimensions:
         missing_quintiles = sorted(set(_QUINTILES) - set(table["wealth_quintile"]))
         if missing_quintiles:
@@ -491,36 +474,63 @@ def _check_combinations(table: pd.DataFrame) -> None:
         return
     if table.duplicated(subset=dimensions).any():
         raise ValueError("repeats combinations")
-    expected_rows = math.prod(table[dimension].nunique() for dimension in dimensions)
+    expected_rows = math.prod(
+        len(_get_entries(table, group)) for group in _get_dimension_groups(table)
+    )
     if len(table) != expected_rows:
         raise ValueError("is missing combinations")
 
 
 def _broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
-    """Give every table the union of the dimensions, repeating values over missing ones."""
-    entries: dict[str, list[str]] = {}
-    owner: dict[str, str] = {}
+    """Give every table the union of the dimensions, repeating values over missing ones.
+
+    `age_start` and `age_end` are one dimension: each entry is a pair of them.
+    """
+    entries: dict[tuple[str, ...], list[Any]] = {}
+    owner: dict[tuple[str, ...], str] = {}
     for name, table in tables.items():
-        for dimension in _get_dimensions(table):
-            these = list(pd.unique(table[dimension]))
-            if dimension not in entries:
-                entries[dimension] = these
-                owner[dimension] = name
-            elif set(these) != set(entries[dimension]):
+        for group in _get_dimension_groups(table):
+            these = _get_entries(table, group)
+            if group not in entries:
+                entries[group] = these
+                owner[group] = name
+            elif set(these) != set(entries[group]):
                 raise _BroadcastError(
-                    f"'{name}' has {dimension} entries {sorted(map(str, these))} but "
-                    f"'{owner[dimension]}' has {sorted(map(str, entries[dimension]))}",
+                    f"'{name}' has {', '.join(group)} entries {sorted(map(str, these))} "
+                    f"but '{owner[group]}' has {sorted(map(str, entries[group]))}",
                     name,
                 )
 
     broadcast_tables = {}
     for name, table in tables.items():
         own = _get_dimensions(table)
-        missing = [dimension for dimension in entries if dimension not in own]
         result = table.copy()
-        for dimension in missing:
-            result = result.merge(pd.DataFrame({dimension: entries[dimension]}), how="cross")
+        missing: list[str] = []
+        for group, group_entries in entries.items():
+            if group[0] in own:
+                continue
+            result = result.merge(
+                pd.DataFrame(group_entries, columns=list(group)), how="cross"
+            )
+            missing.extend(group)
         broadcast_tables[name] = result[[*own, *missing, strategies.VALUE]].reset_index(
             drop=True
         )
     return broadcast_tables
+
+
+def _get_dimension_groups(table: pd.DataFrame) -> list[tuple[str, ...]]:
+    """The table's dimensions, with `age_start` and `age_end` together as one."""
+    groups: list[tuple[str, ...]] = []
+    for column in _get_dimensions(table):
+        if column not in _AGE_COLUMNS:
+            groups.append((column,))
+        elif _AGE_COLUMNS not in groups:
+            groups.append(_AGE_COLUMNS)
+    return groups
+
+
+def _get_entries(table: pd.DataFrame, group: tuple[str, ...]) -> list[Any]:
+    """The distinct entries of a dimension: values, or pairs for the age columns."""
+    rows = table[list(group)].drop_duplicates().itertuples(index=False, name=None)
+    return [row[0] if len(group) == 1 else row for row in rows]

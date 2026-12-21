@@ -93,6 +93,7 @@ _DATE_OR_STRING = _FieldKind(_is_date_or_string, "a date or a string", _STRING_S
 _NUMBER_OR_STRING = _FieldKind(
     _is_number_or_string, "a number or a string", {"type": ["number", "string"]}
 )
+_NUMBER = _FieldKind(_is_finite_number, "a finite number", {"type": "number"})
 _VALUE = _FieldKind(
     _is_finite_number,
     "a finite number; give a table in a CSV with 'file'",
@@ -244,7 +245,8 @@ HCES_VALUE_FIELDS: dict[str, Field] = {
     "units": Field(_STRING),
     "metric": Field(_STRING),
     "sex": Field(_STRING, required=False),
-    "age_group": Field(_STRING, required=False),
+    "age_start": Field(_NUMBER, required=False),
+    "age_end": Field(_NUMBER, required=False),
     "wealth_quintile": Field(_NUMBER_OR_STRING, required=False),
 }
 """The fields of a value of an `hces` source: its units, and the columns of the HCES

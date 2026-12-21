@@ -93,9 +93,13 @@
     "dhs_value": {
       "additionalProperties": false,
       "properties": {
-        "age_group": {
-          "description": "The age group to select, such as 15_to_125. Leave it out to keep age group as a dimension.",
-          "type": "string"
+        "age_end": {
+          "description": "The end of the age group to select, such as 125. Leave it out to keep ages as a dimension.",
+          "type": "number"
+        },
+        "age_start": {
+          "description": "The start of the age group to select, such as 15. Leave it out to keep ages as a dimension.",
+          "type": "number"
         },
         "metric": {
           "description": "The metric to select, such as hemoglobin_mean_disparities.",
@@ -276,9 +280,13 @@
     "hces_value": {
       "additionalProperties": false,
       "properties": {
-        "age_group": {
-          "description": "The age group to select, such as 15_to_125. Leave it out to keep age group as a dimension.",
-          "type": "string"
+        "age_end": {
+          "description": "The end of the age group to select, such as 125. Leave it out to keep ages as a dimension.",
+          "type": "number"
+        },
+        "age_start": {
+          "description": "The start of the age group to select, such as 15. Leave it out to keep ages as a dimension.",
+          "type": "number"
         },
         "metric": {
           "description": "The metric to select, such as hemoglobin_mean_disparities.",

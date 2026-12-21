@@ -41,7 +41,7 @@ def grids(draw):
     second = draw(gen.lists(labels, unique=True, min_size=1, max_size=3))
     rows = list(itertools.product(first, second))
     values = draw(gen.lists(finite_values, min_size=len(rows), max_size=len(rows)))
-    full = pd.DataFrame(rows, columns=["sex", "age_group"]).assign(value=values)
+    full = pd.DataFrame(rows, columns=["sex", "scenario"]).assign(value=values)
     narrow_values = draw(gen.lists(finite_values, min_size=len(first), max_size=len(first)))
     narrow = pd.DataFrame({"sex": first, "value": narrow_values})
     return full, narrow
@@ -52,7 +52,7 @@ def test_broadcast_repeats_a_value_over_extra_dimensions(drawn):
     full, narrow = drawn
     result = _broadcast({"mean": full, "sd": narrow})
 
-    assert set(result["sd"].columns) == {"sex", "age_group", "value"}
+    assert set(result["sd"].columns) == {"sex", "scenario", "value"}
     assert len(result["sd"]) == len(full)
     expected = dict(zip(narrow.sex, narrow.value))
     for _, row in result["sd"].iterrows():
@@ -64,8 +64,8 @@ def test_broadcast_leaves_tables_with_the_same_dimensions_unchanged(drawn):
     full, _ = drawn
     result = _broadcast({"mean": full, "sd": full.copy()})
     for name in ("mean", "sd"):
-        actual = result[name].sort_values(["sex", "age_group"]).reset_index(drop=True)
-        expected = full.sort_values(["sex", "age_group"]).reset_index(drop=True)
+        actual = result[name].sort_values(["sex", "scenario"]).reset_index(drop=True)
+        expected = full.sort_values(["sex", "scenario"]).reset_index(drop=True)
         pd.testing.assert_frame_equal(actual[expected.columns], expected, check_dtype=False)
 
 

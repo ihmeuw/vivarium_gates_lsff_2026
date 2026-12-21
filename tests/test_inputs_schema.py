@@ -684,7 +684,8 @@ MICRODATA_BODIES = [
             share={
                 "metric": "hemoglobin_mean_disparities",
                 "sex": "female",
-                "age_group": "15_to_125",
+                "age_start": 15,
+                "age_end": 125,
                 "pregnant": "pregnant",
                 "wealth_quintile": 3,
                 "units": "g/L",
@@ -697,8 +698,12 @@ MICRODATA_BODIES = [
         id="gates_foundation_filter",
     ),
     pytest.param(
-        _make_lookup_source(share={"metric": "coverage", "age_start": 15, "units": "%"}),
+        _make_lookup_source(share={"metric": "coverage", "location": "india", "units": "%"}),
         id="extract_column_that_is_not_a_filter",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "age_start": "15", "units": "%"}),
+        id="age_start_a_string",
     ),
     pytest.param(
         _make_lookup_source(share={"metric": "coverage", "sex": 1, "units": "%"}),

@@ -63,10 +63,10 @@ def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
     assert "total" not in survey_sd
 
 
-def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
+def test_sex_only_value_is_broadcast_across_ages(inputs_dir):
     u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.sd"]
     sd = u5.parameters["sd"].table
-    assert set(sd.columns) == {"sex", "age_group", "value"}
+    assert set(sd.columns) == {"sex", "age_start", "age_end", "value"}
     assert len(sd) == 4
     assert set(sd[sd.sex == "female"].value) == {54.8}
     assert set(sd[sd.sex == "male"].value) == {56.0}
@@ -145,25 +145,26 @@ def test_lookup_finds_a_value_with_no_vehicle(inputs_dir):
     assert _fortifiability(inputs_dir).value.tolist() == [0.569]
 
 
-def test_microdata_lookup_gives_age_groups_and_lowercase_sex(inputs_dir):
+def test_microdata_lookup_gives_numeric_ages_and_lowercase_sex(inputs_dir):
     use_lookup(
         inputs_dir, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
     )
     table = _fortifiability(inputs_dir)
-    assert list(table.columns) == ["sex", "age_group", "wealth_quintile", "value"]
+    assert list(table.columns) == ["sex", "age_start", "age_end", "wealth_quintile", "value"]
     assert set(table.sex) == {"female", "male"}
-    assert set(table.age_group) == {"0_to_5", "5_to_15"}
-    row = table[(table.sex == "female") & (table.age_group == "5_to_15")]
+    assert set(zip(table.age_start, table.age_end)) == {(0.0, 5.0), (5.0, 15.0)}
+    row = table[(table.sex == "female") & (table.age_start == 5.0)]
     assert as_dict(row, "wealth_quintile") == {"1": 31, "2": 32, "3": 33, "4": 34, "5": 35}
 
 
-def test_microdata_lookup_filters_by_age_group_and_sex(inputs_dir):
+def test_microdata_lookup_filters_by_ages_and_sex(inputs_dir):
     use_lookup(
         inputs_dir,
         [
             "metric: vehicle_consumption_amount_sd",
             "sex: male",
-            "age_group: 5_to_15",
+            "age_start: 5",
+            "age_end: 15",
             "wealth_quintile: 3",
             "units: proportion",
         ],
@@ -175,7 +176,7 @@ def test_microdata_lookup_filters_by_age_group_and_sex(inputs_dir):
 
 
 def test_microdata_lookup_combines_with_a_data_file(inputs_dir):
-    """`u5_consumption.sd` takes its mean from a CSV by sex and age group, and its SD
+    """`u5_consumption.sd` takes its mean from a CSV by sex and age, and its SD
     from an hces lookup. Both tables have the same entries, so they combine."""
     path = inputs_dir / "nigeria/wheat.yaml"
     edit(path, "        sd: nfcms_u5_sd", "        sd: hces.sd")
@@ -190,12 +191,12 @@ def test_microdata_lookup_combines_with_a_data_file(inputs_dir):
     need = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.sd"]
     mean = need.parameters["mean"].table
     sd = need.parameters["sd"].table
-    assert list(mean.columns) == list(sd.columns) == ["sex", "age_group", "value"]
-    assert sd.set_index(["sex", "age_group"]).value.to_dict() == {
-        ("female", "0_to_5"): 23,
-        ("female", "5_to_15"): 33,
-        ("male", "0_to_5"): 43,
-        ("male", "5_to_15"): 53,
+    assert list(mean.columns) == list(sd.columns) == ["sex", "age_start", "age_end", "value"]
+    assert sd.set_index(["sex", "age_start", "age_end"]).value.to_dict() == {
+        ("female", 0.0, 5.0): 23,
+        ("female", 5.0, 15.0): 33,
+        ("male", 0.0, 5.0): 43,
+        ("male", 5.0, 15.0): 53,
     }
 
 
@@ -210,12 +211,12 @@ def test_pregnant_filter_is_not_a_dimension(inputs_dir):
         "dhs",
     )
     table = _fortifiability(inputs_dir)
-    assert list(table.columns) == ["sex", "age_group", "wealth_quintile", "value"]
-    assert set(zip(table.sex, table.age_group)) == {
-        ("female", "0_to_5"),
-        ("female", "15_to_125"),
-        ("male", "0_to_5"),
-        ("male", "15_to_125"),
+    assert list(table.columns) == ["sex", "age_start", "age_end", "wealth_quintile", "value"]
+    assert set(zip(table.sex, table.age_start, table.age_end)) == {
+        ("female", 0.0, 5.0),
+        ("female", 15.0, 125.0),
+        ("male", 0.0, 5.0),
+        ("male", 15.0, 125.0),
     }
 
 
@@ -243,7 +244,12 @@ def test_dhs_location_data_needs_resolve(inputs_dir):
     arm = load(inputs_dir)[("nigeria", "wheat")]
     probabilities = arm["wealth_quintile_probabilities"]
     assert probabilities.path == "nigeria/location.yaml"
-    assert _table(probabilities).index.names == ["sex", "age_group", "wealth_quintile"]
+    assert _table(probabilities).index.names == [
+        "sex",
+        "age_start",
+        "age_end",
+        "wealth_quintile",
+    ]
     assert len(_table(probabilities)) == 20
     assert _table(arm["birth_weight_disparities"]).to_dict() == {
         "1": 3010,
@@ -253,10 +259,10 @@ def test_dhs_location_data_needs_resolve(inputs_dir):
         "5": 3050,
     }
     pregnant = _table(arm["hemoglobin_pregnant.mean"])
-    assert set(pregnant.index.droplevel("wealth_quintile")) == {("female", "15_to_125")}
-    assert pregnant[("female", "15_to_125", "3")] == 123
+    assert set(pregnant.index.droplevel("wealth_quintile")) == {("female", 15.0, 125.0)}
+    assert pregnant[("female", 15.0, 125.0, "3")] == 123
     not_pregnant = _table(arm["hemoglobin_not_pregnant.sd"])
-    assert not_pregnant[("male", "15_to_125", "1")] == pytest.approx(14.1)
+    assert not_pregnant[("male", 15.0, 125.0, "1")] == pytest.approx(14.1)
     assert len(not_pregnant) == 20
 
 
@@ -265,16 +271,16 @@ def test_hces_arm_data_needs_resolve(inputs_dir):
     resolves to a table of the HCES extract."""
     arm = load(inputs_dir, arms=(NIGERIA_WHEAT, INDIA_RICE))[("india", "rice")]
     mean = _table(arm["consumption.mean"])
-    assert mean.index.names == ["sex", "age_group", "wealth_quintile"]
+    assert mean.index.names == ["sex", "age_start", "age_end", "wealth_quintile"]
     assert set(mean.index.droplevel("wealth_quintile")) == {
-        ("female", "0_to_5"),
-        ("female", "15_to_125"),
-        ("male", "0_to_5"),
-        ("male", "15_to_125"),
+        ("female", 0.0, 5.0),
+        ("female", 15.0, 125.0),
+        ("male", 0.0, 5.0),
+        ("male", 15.0, 125.0),
     }
-    assert mean[("male", "15_to_125", "2")] == 132
+    assert mean[("male", 15.0, 125.0, "2")] == 132
     partial_sd = _table(arm["partial_coverage_amount.sd"])
-    assert partial_sd[("female", "0_to_5", "1")] == pytest.approx(0.101)
+    assert partial_sd[("female", 0.0, 5.0, "1")] == pytest.approx(0.101)
     assert arm["partial_coverage_amount.mean"].path == "india/rice.yaml"
 
 

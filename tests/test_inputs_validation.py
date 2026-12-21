@@ -212,11 +212,12 @@ def lookup_with_partly_blank_ages(inputs):
     return (
         WHEAT,
         _get_lookup_value_line(path, "hces"),
-        "metric partly_blank_ages has rows with and without age_group: sex female, "
-        "age_group 0_to_5, wealth_quintile 1, value 2; sex female, age_group 0_to_5, "
-        "wealth_quintile 2, value 3; sex female, age_group 0_to_5, wealth_quintile 3, "
-        "value 4; sex female, age_group 0_to_5, wealth_quintile 4, value 5; sex female, "
-        "age_group 0_to_5, wealth_quintile 5, value 6; and 5 more",
+        "metric partly_blank_ages has rows with and without age_start: sex female, "
+        "age_start 0.0, age_end 5.0, wealth_quintile 1, value 2; sex female, age_start "
+        "0.0, age_end 5.0, wealth_quintile 2, value 3; sex female, age_start 0.0, age_end "
+        "5.0, wealth_quintile 3, value 4; sex female, age_start 0.0, age_end 5.0, "
+        "wealth_quintile 4, value 5; sex female, age_start 0.0, age_end 5.0, "
+        "wealth_quintile 5, value 6; and 5 more",
     )
 
 
@@ -229,8 +230,7 @@ def extract_row_with_one_age(inputs):
     return (
         WHEAT,
         _get_lookup_value_line(path, "hces"),
-        "source 'hces': extract 'hces_long.csv' has a row with age_start '0.0' and "
-        "age_end ''",
+        "metric vehicle_consumption_amount_sd has rows with and without age_end",
     )
 
 
@@ -243,7 +243,8 @@ def extract_row_with_an_age_that_is_not_a_number(inputs):
     return (
         WHEAT,
         _get_lookup_value_line(path, "hces"),
-        "source 'hces': extract 'hces_long.csv' has an age that is not a number: 'zero'",
+        "metric vehicle_consumption_amount_sd has age_start values that are not numbers "
+        "['zero']",
     )
 
 
@@ -692,7 +693,7 @@ def parameters_disagree_on_a_dimension(inputs):
     path = inputs / WHEAT
     edit(path, "file: nigeria_u5_sd.csv", "file: female_sd.csv")
     (inputs / "data" / "female_sd.csv").write_text(
-        "sex,age_group,value\nfemale,0_to_5,54.8\nfemale,5_to_15,54.8\n"
+        "sex,age_start,age_end,value\nfemale,0,5,54.8\nfemale,5,15,54.8\n"
     )
     return (
         WHEAT,
@@ -740,23 +741,30 @@ def file_with_an_absolute_path(inputs):
 
 @case
 def file_without_value_column(inputs):
-    line = _point_u5_mean_at(inputs, "x.csv", "sex,age_group,mean\nfemale,0_to_5,27.1\n")
+    line = _point_u5_mean_at(inputs, "x.csv", "sex,age_start,age_end,mean\nfemale,0,5,27.1\n")
     return WHEAT, line, "file 'x.csv' has no 'value' column"
 
 
 @case
 def file_with_unknown_dimension(inputs):
-    line = _point_u5_mean_at(inputs, "x.csv", "sex,age,value\nfemale,0_to_5,27.1\n")
+    line = _point_u5_mean_at(inputs, "x.csv", "sex,age,value\nfemale,0,27.1\n")
     return WHEAT, line, "file 'x.csv' has unknown dimension columns ['age']"
 
 
 @case
 def file_missing_combinations(inputs):
     contents = (
-        "sex,age_group,value\nfemale,0_to_5,27.1\nfemale,5_to_15,32.7\nmale,0_to_5,28.0\n"
+        "sex,age_start,age_end,value\n" "female,0,5,27.1\nfemale,5,15,32.7\nmale,0,5,28.0\n"
     )
     line = _point_u5_mean_at(inputs, "x.csv", contents)
     return WHEAT, line, "file 'x.csv' is missing combinations"
+
+
+@case
+def file_with_one_age_column(inputs):
+    contents = "sex,age_start,value\nfemale,0,27.1\nmale,0,28.0\n"
+    line = _point_u5_mean_at(inputs, "x.csv", contents)
+    return WHEAT, line, "file 'x.csv' has age_start without the other age column"
 
 
 @case

@@ -164,8 +164,12 @@ _MICRODATA_VALUE_DESCRIPTIONS = {
     "units": "The unit of the values in the extract.",
     "metric": "The metric to select, such as hemoglobin_mean_disparities.",
     "sex": "The sex to select: female or male. Leave it out to keep sex as a dimension.",
-    "age_group": (
-        "The age group to select, such as 15_to_125. Leave it out to keep age group as a "
+    "age_start": (
+        "The start of the age group to select, such as 15. Leave it out to keep ages as a "
+        "dimension."
+    ),
+    "age_end": (
+        "The end of the age group to select, such as 125. Leave it out to keep ages as a "
         "dimension."
     ),
     "pregnant": (
