@@ -289,7 +289,7 @@ def _resolve_file(inputs_dir: Path, relative_path: str) -> pd.DataFrame:
 def _resolve_lookup(
     extract: pd.DataFrame, filters: Mapping[str, Any], display_path: str
 ) -> pd.DataFrame:
-    """The rows of an extract that a lookup selects, as a table of dimension columns and `value`.
+    """The rows of an extract that a lookup selects, as a table of dimensions and `value`.
 
     The data need's file gives the location and vehicle: `nigeria/wheat.yaml` selects the
     rows of Nigeria that are for wheat or for no vehicle. A `total` wealth quintile row is

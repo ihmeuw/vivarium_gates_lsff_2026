@@ -215,8 +215,9 @@ def build_schemas(
       `sources` maps each source name to a source.
     - A source has the fields of `fields.SOURCE_FIELDS`, with their types, and requires
       `citation`. It gives exactly one of `value`, `values` and `file`. A source with
-      `value` or `file` requires `units`, which is one of `strategies.KNOWN_UNITS`. A source with `values`
-      has no `units` of its own, and `values` holds at least one named value.
+      `value` or `file` requires `units`, which is one of `strategies.KNOWN_UNITS`. A
+      source with `values` has no `units` of its own, and `values` holds at least one
+      named value.
     - A named value has exactly the fields of `fields.NAMED_VALUE_FIELDS`, with their
       types. It requires `units`, which is one of `strategies.KNOWN_UNITS`, and gives
       exactly one of `value` and `file`.
