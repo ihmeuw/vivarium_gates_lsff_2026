@@ -355,18 +355,16 @@ def _to_table(rows: pd.DataFrame, filters: Mapping[str, Any], described: str) ->
                 f"{described} has more than one pregnant value {pregnant_values}; add a "
                 "'pregnant' filter"
             )
-    dimensions = []
-    for column in rows.columns:
-        if column not in _DIMENSIONS or column in filters:
-            continue
-        blank = rows[column] == ""
-        if blank.all():
-            continue
-        if blank.any():
+    open_columns = [
+        column for column in rows.columns if column in _DIMENSIONS and column not in filters
+    ]
+    # A column that is blank in every row does not split this metric
+    dimensions = [column for column in open_columns if (rows[column] != "").any()]
+    for column in dimensions:
+        if (rows[column] == "").any():
             raise ValueError(
                 f"{described} has rows with and without {column}: {_describe_rows(rows)}"
             )
-        dimensions.append(column)
     table = rows[[*dimensions, strategies.VALUE]].reset_index(drop=True)
     table = _convert_values(table)
     try:
