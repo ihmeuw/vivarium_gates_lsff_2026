@@ -235,6 +235,19 @@ def extract_row_with_one_age(inputs):
 
 
 @case
+def extract_row_with_an_age_that_is_not_a_number(inputs):
+    edit(inputs.parent / "extracts" / "hces_long.csv", "Female,0.0,5.0,", "Female,zero,5.0,")
+    path = use_lookup(
+        inputs, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
+    )
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "hces"),
+        "source 'hces': extract 'hces_long.csv' has an age that is not a number: 'zero'",
+    )
+
+
+@case
 def lookup_with_more_than_one_pregnant_value(inputs):
     path = use_lookup(
         inputs, ["metric: hemoglobin_mean_disparities", "units: proportion"], "dhs"
