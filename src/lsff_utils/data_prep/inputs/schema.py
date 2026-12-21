@@ -379,22 +379,20 @@ def _add_source_rules(sources: JsonSchema, scope: Scope) -> None:
     lookup source in `fields.ARM_ONLY_LOOKUP_SOURCES` also takes its vehicle from its
     file, so only the arm file allows it.
     """
-    sources["properties"] = {
-        name: (
+    properties: JsonSchema = {}
+    for name in fields.LOOKUP_SOURCES:
+        is_allowed = (
+            scope == Scope.ARM
+            if name in fields.ARM_ONLY_LOOKUP_SOURCES
+            else scope != Scope.GLOBAL
+        )
+        properties[name] = (
             {"$ref": _get_reference(_LOOKUP_SOURCE.format(name=name))}
-            if _is_lookup_allowed(name, scope)
+            if is_allowed
             else False
         )
-        for name in fields.LOOKUP_SOURCES
-    }
+    sources["properties"] = properties
     sources["additionalProperties"] = {"$ref": _get_reference(_SOURCE)}
-
-
-def _is_lookup_allowed(name: str, scope: Scope) -> bool:
-    """Whether the files of a scope may hold the lookup source of a name."""
-    if name in fields.ARM_ONLY_LOOKUP_SOURCES:
-        return scope == Scope.ARM
-    return scope != Scope.GLOBAL
 
 
 def _build_source_schema() -> JsonSchema:
