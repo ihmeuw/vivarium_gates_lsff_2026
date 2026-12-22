@@ -1,4 +1,4 @@
-"""Parse each inputs file: check its data needs and fields, and build its InputDataNeeds."""
+"""Parse an inputs file: check its data needs and fields, and build its InputDataNeeds."""
 
 from __future__ import annotations
 
@@ -44,31 +44,29 @@ class _AllowedContents:
     such as `{"consumption": {"share": ...}}`."""
 
 
-def parse_files(
-    contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
-) -> dict[str, dict[str, InputDataNeed]]:
-    """Check every inputs file and build an InputDataNeed for each data need written in it.
+def parse_file(
+    display_path: str, contents: Any, active_arms: Sequence[Arm]
+) -> dict[str, InputDataNeed]:
+    """Check one inputs file and build an InputDataNeed for each data need written in it.
 
     Parameters
     ----------
-    contents_by_path
-        The loaded contents of each inputs file, from `reader.read_files`. The key is the
-        file's path relative to the inputs directory, such as `nigeria/wheat.yaml`,
-        `nigeria/location.yaml` or `global.yaml`. The value is the file's top-level
-        mapping, or None when the file is empty, or is a `location.yaml` or `global.yaml`
-        that does not exist.
+    display_path
+        The file's path relative to the inputs directory, such as `nigeria/wheat.yaml`,
+        `nigeria/location.yaml` or `global.yaml`.
+    contents
+        The file's loaded contents, from `reader.read_file`: its top-level mapping, or None
+        when the file is empty or missing.
     active_arms
-        The active arms. They decide which data need names each file may hold and which
-        ones each file must hold.
+        The active arms. They decide which data need names the file may hold and which
+        ones it must hold.
 
     Returns
     -------
-        The data needs of each file, as `{path: {data need name: InputDataNeed}}`. The path is
-        the same key as in `contents_by_path`, such as `nigeria/wheat.yaml`. The data
-        need name is the top-level key written in that file, such as `fortifiability` or
-        `iron_baseline_concentration`. For a data need in a group, it is the full name,
-        such as `consumption.share`: a group is not an entry of its own. Every path in
-        `contents_by_path` has an entry, which is empty for a file with no data needs.
+        The file's data needs, by name. The name is the top-level key written in the file,
+        such as `fortifiability` or `iron_baseline_concentration`. For a data need in a
+        group, it is the full name, such as `consumption.share`: a group is not an entry of
+        its own. Empty for a file with no data needs.
 
     Raises
     ------
@@ -92,18 +90,15 @@ def parse_files(
             scope_for_name[name] = scope
         for group_name in allowed_contents.groups:
             scope_for_name[group_name] = scope
-    parsed = {}
     with ProblemCollector() as problems:
-        for display_path, contents in contents_by_path.items():
-            parsed[display_path] = _parse_file(
-                display_path=display_path,
-                contents=contents,
-                allowed_contents=allowed_contents_by_path[display_path],
-                scope_for_name=scope_for_name,
-                registry=registry,
-                problems=problems,
-            )
-    return parsed
+        return _parse_contents(
+            display_path=display_path,
+            contents=contents,
+            allowed_contents=allowed_contents_by_path[display_path],
+            scope_for_name=scope_for_name,
+            registry=registry,
+            problems=problems,
+        )
 
 
 def _build_allowed_contents(
@@ -154,7 +149,7 @@ def _build_allowed_contents(
     for arm in arms:
         for need_kind in kinds:
             allowed_contents = allowed_contents_by_path[arm.get_file(need_kind.scope)]
-            for group_name, short_name in get_names_for_arm(need_kind, arm):
+            for group_name, short_name in need_kind.get_names_for_arm(arm):
                 if group_name is None:
                     allowed_data_needs = allowed_contents.data_needs
                 else:
@@ -169,27 +164,7 @@ def _build_allowed_contents(
     return allowed_contents_by_path
 
 
-def get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[tuple[str | None, str]]:
-    """Return the filled-in names that a kind gives for one arm.
-
-    Each name is a pair: the name of the group, and the name without the group name.
-    For example, `("consumption", "share")` and `(None, "iron_baseline_coverage")`. A
-    placeholder in the name of the group kind and the same placeholder in the name of
-    the kind get the same value.
-    """
-    group_kind = need_kind.group_kind
-    # A kind with no `{fortificant}` gives one name for the arm. `format` ignores the
-    # fortificant for such a kind, so any one value works
-    fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
-    names = []
-    for fortificant in fortificants:
-        values = {"fortificant": fortificant, "vehicle": arm.vehicle}
-        group_name = None if group_kind is None else group_kind.name.format(**values)
-        names.append((group_name, need_kind.short_name.format(**values)))
-    return names
-
-
-def _parse_file(
+def _parse_contents(
     display_path: str,
     contents: Any,
     allowed_contents: _AllowedContents,

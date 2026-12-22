@@ -32,8 +32,8 @@ from typing import TYPE_CHECKING
 from loguru import logger
 
 from lsff_utils import paths
-from lsff_utils.data_prep import layout, strategies
-from lsff_utils.data_prep.inputs import fields, input_data_need, loader, parser
+from lsff_utils.data_prep import arms, layout, strategies
+from lsff_utils.data_prep.inputs import fields, input_data_need
 from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
@@ -173,7 +173,7 @@ def build_schemas(
       of the schema's scope, and requires none of them, because which data needs a file
       must hold depends on its arms. A name comes from a kind of that scope, with
       `{fortificant}` and `{vehicle}` filled in from each arm, as
-      `parser.get_names_for_arm` does. For a kind in a group, such as `share` of
+      `DataNeedKind.get_names_for_arm` does. For a kind in a group, such as `share` of
       `consumption`, the name is the group's name, `consumption`. Each data need
       has a description that gives the unit of its kind.
     - A group has exactly the fields of `fields.GROUP_FIELDS`, with their types.
@@ -235,7 +235,7 @@ def build_schemas(
             if need_kind.scope != scope:
                 continue
             for arm in arms:
-                for group_name, short_name in parser.get_names_for_arm(need_kind, arm):
+                for group_name, short_name in need_kind.get_names_for_arm(arm):
                     if group_name is None:
                         properties[short_name] = _build_described_reference(
                             need_kind, _NON_GROUP_DATA_NEED
@@ -484,7 +484,7 @@ def write_schemas(schema_dir: Path) -> list[Path]:
     """Write the schema of each scope for the configured arms, and return the files.
 
     The schemas come from `build_schemas` with `input_data_need.DATA_NEED_KINDS`, every arm of
-    `loader.get_configured_arms` and every strategy of the `StrategyRegistry`. Each one is
+    `arms.get_configured_arms` and every strategy of the `StrategyRegistry`. Each one is
     written to `schema_dir` under the name that `get_schema_file` gives, as JSON with
     sorted keys, an indent of two spaces and a final newline, so the same inputs always
     give the same text. `schema_dir` is created if it does not exist.
@@ -495,7 +495,7 @@ def write_schemas(schema_dir: Path) -> list[Path]:
     """
     schemas = build_schemas(
         kinds=input_data_need.DATA_NEED_KINDS,
-        arms=loader.get_configured_arms(),
+        arms=arms.get_configured_arms(),
         strategy_names=StrategyRegistry().get_strategy_names(),
     )
     schema_dir.mkdir(parents=True, exist_ok=True)

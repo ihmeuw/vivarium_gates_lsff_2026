@@ -15,7 +15,6 @@ from tests.conftest import NIGERIA_WHEAT, line_of, load, use_sample_strategies
 with use_sample_strategies():
     SAMPLE_STRATEGIES = StrategyRegistry()
 
-
 REAL_CONFIG_DIR = Path(__file__).resolve().parents[1] / "0050_config"
 
 
@@ -32,9 +31,7 @@ def real_arms(monkeypatch: pytest.MonkeyPatch) -> list[Arm]:
 
 
 def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
-    inputs = load(inputs_dir)
-
-    arm = inputs[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     assert set(arm) == {
         "consumption.share",
         "consumption.mean",
@@ -44,31 +41,32 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
         "fortifiability",
         "iron_baseline_concentration",
         "folate_baseline_concentration",
-        "wheat_hb_effect",
     }
+    assert set(load(inputs_dir, "global.yaml")) == {"wheat_hb_effect"}
 
     # A strategy that returns one number for each wealth quintile
     consumption_sd = arm["consumption.sd"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(consumption_sd.compute_strategy)
-    result = strategy.call(consumption_sd.parameters)
+    result = SAMPLE_STRATEGIES.get_strategy(consumption_sd.compute_strategy).call(
+        consumption_sd.parameters
+    )
     assert set(result.value_name) == {"value"}
     assert len(result) == 5
 
     # A strategy that returns one number for each sex and age group
     u5_sd = arm["u5_consumption.sd"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(u5_sd.compute_strategy)
-    result = strategy.call(u5_sd.parameters)
+    result = SAMPLE_STRATEGIES.get_strategy(u5_sd.compute_strategy).call(u5_sd.parameters)
     assert set(result.value_name) == {"value"}
     assert len(result) == 4
 
     concentration = arm["iron_baseline_concentration"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(concentration.compute_strategy)
-    result = strategy.call(concentration.parameters)
+    result = SAMPLE_STRATEGIES.get_strategy(concentration.compute_strategy).call(
+        concentration.parameters
+    )
     assert result.value.tolist() == [40.0]
 
 
 def test_resolved_need_points_at_its_yaml(inputs_dir):
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     path = inputs_dir / "nigeria" / "wheat.yaml"
     fortifiability = arm["fortifiability"]
     assert fortifiability.path == "nigeria/wheat.yaml"
@@ -79,23 +77,38 @@ def test_resolved_need_points_at_its_yaml(inputs_dir):
     assert share.line == 23
 
 
-def test_arm_that_does_not_run_data_prep_is_ignored(inputs_dir):
+def test_other_inputs_files_are_not_read(inputs_dir):
+    """An invalid or missing file of another active arm does not stop a file from loading."""
     (inputs_dir / "nigeria" / "rice.yaml").write_text("not: [valid")
-    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
-    inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
-    assert ("nigeria", "rice") not in inputs
+    rice = Arm("nigeria", "rice", ("iron",), ("intervention",))
+    salt = Arm("nigeria", "salt", ("iron",), ("intervention",))
+    assert not (inputs_dir / salt.file).exists()
+    assert "fortifiability" in load(inputs_dir, arms=(NIGERIA_WHEAT, rice, salt))
 
 
-def test_inactive_arm_needs_no_file(inputs_dir):
-    assert not (inputs_dir / "nigeria" / "rice.yaml").exists()
+def test_missing_arm_file_raises(inputs_dir):
+    (inputs_dir / NIGERIA_WHEAT.file).unlink()
+    with pytest.raises(InputError, match="nigeria/wheat.yaml does not exist"):
+        load(inputs_dir)
+
+
+def test_missing_shared_file_has_no_data_needs(inputs_dir):
+    (inputs_dir / "nigeria" / "location.yaml").unlink()
+    assert load(inputs_dir, "nigeria/location.yaml") == {}
+
+
+@pytest.mark.parametrize("inputs_file", ["nigeria/rice.yaml", "kenya/location.yaml"])
+def test_file_that_is_not_an_active_arms_raises(inputs_dir, inputs_file):
+    """The file of an inactive arm, and an unknown file, raise an error that names it."""
     rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
-    inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
-    assert ("nigeria", "rice") not in inputs
+    with pytest.raises(ValueError, match=f"'{inputs_file}' is not an inputs file") as error:
+        load(inputs_dir, inputs_file, arms=(NIGERIA_WHEAT, rice))
+    assert not isinstance(error.value, InputError)
 
 
 def test_empty_file_has_no_data_needs(inputs_dir):
     assert (inputs_dir / "nigeria" / "location.yaml").read_text().startswith("#")
-    assert ("nigeria", "wheat") in load(inputs_dir)
+    assert load(inputs_dir, "nigeria/location.yaml") == {}
 
 
 def test_real_kinds_are_well_formed():
@@ -239,7 +252,7 @@ def test_problem_collector_does_not_hide_another_error():
 
 def test_sources_are_typed(inputs_dir):
     # The sources of the group `consumption`, which each of its data needs has
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
+    consumption = load(inputs_dir)["consumption.sd"]
     nfcms = consumption.sources["nfcms_2021"]
     assert nfcms.citation == "NFCMS 2021, Tables 146 and 147"
     assert nfcms.year is None
@@ -257,7 +270,7 @@ def test_sources_are_typed(inputs_dir):
     with pytest.raises(RuntimeError, match="'other_survey' has no named values"):
         other.get_value("mean")
 
-    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.mean"]
+    u5 = load(inputs_dir)["u5_consumption.mean"]
     mean = u5.sources["nfcms_u5_mean"].get_value()
     assert (mean.file, mean.value, mean.unit) == ("nigeria_u5_mean.csv", None, "g/day")
 
@@ -279,7 +292,7 @@ def test_lookup_source_gives_its_filters():
 
 def test_data_needs_are_typed(inputs_dir):
     # `consumption.sd` gives its own reason, and takes the other two from its group
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
+    consumption = load(inputs_dir)["consumption.sd"]
     assert consumption.name == "consumption.sd"
     assert consumption.reason == "Survey SD rescaled to consumers with a constant CV"
     assert consumption.decider == "research team"
@@ -297,7 +310,7 @@ def test_data_needs_are_typed(inputs_dir):
     assert consumption.get_source_value(mean).unit == "g/day"
 
     # A data need that is not in a group has all of its own fields
-    fortifiability = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    fortifiability = load(inputs_dir)["fortifiability"]
     assert fortifiability.reason == "All wheat flour in Nigeria is industrially milled"
     assert fortifiability.decider == "research team"
     assert str(fortifiability.date_of_decision) == "2026-10-01"

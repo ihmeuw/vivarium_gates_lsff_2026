@@ -6,6 +6,7 @@ import dataclasses
 
 import pandas as pd
 
+from lsff_utils import config_utils
 from lsff_utils.data_prep import layout
 from lsff_utils.data_prep.inputs import input_data_need
 from lsff_utils.data_prep.layout import Scope
@@ -98,3 +99,8 @@ def build_arms(arm_rows: pd.DataFrame) -> list[Arm]:
         Arm.from_rows(location, vehicle, rows)
         for (location, vehicle), rows in arm_rows.groupby(["location", "vehicle"], sort=False)
     ]
+
+
+def get_configured_arms() -> list[Arm]:
+    """One Arm per location and vehicle in the arm list, including `none` arms."""
+    return build_arms(config_utils.get_location_fortificant_vehicle_intervention_scenarios())

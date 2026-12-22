@@ -48,7 +48,7 @@ def test_file_labels_are_read_as_strings_and_totals_are_dropped(tmp_path):
 
 def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
     """The loader does not convert units. It passes each value's unit on to `call`."""
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
+    consumption = load(inputs_dir)["consumption.sd"]
     assert consumption.compute_strategy == "consumer_sd"
     assert set(consumption.parameters) == {"share", "mean", "survey_sd"}
     units = {name: parameter.unit for name, parameter in consumption.parameters.items()}
@@ -64,7 +64,7 @@ def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
 
 
 def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
-    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.sd"]
+    u5 = load(inputs_dir)["u5_consumption.sd"]
     sd = u5.parameters["sd"].table
     assert set(sd.columns) == {"sex", "age_group", "value"}
     assert len(sd) == 4
@@ -75,7 +75,7 @@ def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
 
 
 def test_identity_value_in_the_kind_unit_loads(inputs_dir):
-    hb = load(inputs_dir)[("nigeria", "wheat")]["wheat_hb_effect"]
+    hb = load(inputs_dir, "global.yaml")["wheat_hb_effect"]
     assert hb.parameters["value"].table["value"].tolist() == [2.08]
     assert hb.parameters["value"].unit == "g/L"
 
@@ -103,7 +103,7 @@ def test_parameters_of_an_unresolved_data_need_raise():
 
 def _fortifiability(inputs_dir):
     """The table of the Nigeria wheat fortifiability's one parameter."""
-    need = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    need = load(inputs_dir)["fortifiability"]
     return need.parameters["value"].table
 
 
@@ -166,8 +166,8 @@ def _get_resolve_error(inputs_dir):
             load(inputs_dir)
     # The error is not one of an earlier stage
     assert resolve_data_needs.call_count == 1
-    needs_by_path = resolve_data_needs.call_args.args[0]
-    return error.value, needs_by_path[WHEAT]
+    needs = resolve_data_needs.call_args.args[0]
+    return error.value, {need.name: need for need in needs}
 
 
 def _sort_by_line(problems):
@@ -212,7 +212,7 @@ def test_lookup_that_several_data_needs_reference_is_resolved_once(inputs_dir):
         )
 
     with _spy("_read_csv") as read_csv, _spy("_resolve_lookup") as resolve_lookup:
-        arm = load(inputs_dir)[("nigeria", "wheat")]
+        arm = load(inputs_dir)
 
     expected = {"1": 0.4, "2": 0.5, "3": 0.5, "4": 0.6, "5": 0.7}
     for name in ("consumption.share", "consumption.sd"):
@@ -307,7 +307,7 @@ def test_sources_of_one_name_in_two_data_needs_keep_their_own_values(inputs_dir)
     edit(path, "    value: national_standard\n", "    value: nfcms_2021\n")
     edit(path, "    national_standard:\n", "    nfcms_2021:\n")
 
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
 
     iron = arm["iron_baseline_concentration"].parameters["value"]
     folate = arm["folate_baseline_concentration"].parameters["value"]

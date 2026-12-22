@@ -69,9 +69,9 @@ class _BroadcastError(ValueError):
 
 
 def resolve_data_needs(
-    needs_by_path: dict[str, dict[str, InputDataNeed]], inputs_dir: Path, extracts_dir: Path
+    needs: Collection[InputDataNeed], inputs_dir: Path, extracts_dir: Path
 ) -> None:
-    """Resolve each data need once, in its own file, and set its parameters.
+    """Resolve each data need of one inputs file, and set its parameters.
 
     A group owns the sources that its data needs share, and a data need that is not in a
     group owns its sources. Resolve the source values of each owner once, and then the
@@ -83,9 +83,8 @@ def resolve_data_needs(
     """
     extracts = _ExtractedTables(extracts_dir)
     with ProblemCollector() as problems:
-        for needs in needs_by_path.values():
-            for owner_needs in _split_by_owner(needs.values()):
-                _resolve_owner(owner_needs, inputs_dir, extracts, problems)
+        for owner_needs in _split_by_owner(needs):
+            _resolve_owner(owner_needs, inputs_dir, extracts, problems)
 
 
 def _split_by_owner(needs: Iterable[InputDataNeed]) -> list[list[InputDataNeed]]:

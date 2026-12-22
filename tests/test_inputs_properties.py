@@ -84,7 +84,7 @@ def test_values_written_as_yaml_resolve_to_themselves(value):
         document["fortifiability"]["sources"]["assumed_all"]["value"] = value
         path.write_text(yaml.safe_dump(document, sort_keys=False))
 
-        resolved = load(inputs)[("nigeria", "wheat")]["fortifiability"]
+        resolved = load(inputs)["fortifiability"]
 
     assert resolved.parameters["value"].table["value"].tolist() == [value]
 

@@ -126,6 +126,25 @@ class DataNeedKind:
             return self.short_name
         return f"{self.group_kind.name}.{self.short_name}"
 
+    def get_names_for_arm(self, arm: Arm) -> list[tuple[str | None, str]]:
+        """Return the filled-in names that this kind gives for one arm.
+
+        Each name is a pair: the name of the group, and the name without the group name.
+        For example, `("consumption", "share")` and `(None, "iron_baseline_coverage")`. A
+        placeholder in the name of the group kind and the same placeholder in the name of
+        this kind get the same value.
+        """
+        group_kind = self.group_kind
+        # A kind with no `{fortificant}` gives one name for the arm. `format` ignores the
+        # fortificant for such a kind, so any one value works
+        fortificants = arm.fortificants if "{fortificant}" in self.name else ("",)
+        names = []
+        for fortificant in fortificants:
+            values = {"fortificant": fortificant, "vehicle": arm.vehicle}
+            group_name = None if group_kind is None else group_kind.name.format(**values)
+            names.append((group_name, self.short_name.format(**values)))
+        return names
+
 
 def check_no_dot(name: str, owner: str) -> None:
     """Raise ValueError if a name has a dot. `owner` says what the name is of."""
