@@ -13,10 +13,9 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import layout
+from lsff_utils.data_prep import layout, strategies
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
@@ -24,7 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any
 
-    from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
+    from lsff_utils.data_prep.inputs.input_data_need import InputDataNeed, ParameterReference
 
 _DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_start", "age_end"})
 _QUINTILES = ("1", "2", "3", "4", "5")
@@ -83,9 +82,9 @@ class _BroadcastError(ValueError):
 
 
 def resolve_data_needs(
-    needs_by_path: dict[str, dict[str, DataNeed]], inputs_dir: Path, extracts_dir: Path
+    needs: Collection[InputDataNeed], inputs_dir: Path, extracts_dir: Path
 ) -> None:
-    """Resolve each data need once, in its own file, and set its parameters.
+    """Resolve each data need of one inputs file, and set its parameters.
 
     A group owns the sources that its data needs share, and a data need that is not in a
     group owns its sources. Resolve the source values of each owner once, and then the
@@ -97,18 +96,17 @@ def resolve_data_needs(
     """
     extracts = _ExtractedTables(extracts_dir)
     with ProblemCollector() as problems:
-        for needs in needs_by_path.values():
-            for owner_needs in _split_by_owner(needs.values()):
-                _resolve_owner(owner_needs, inputs_dir, extracts, problems)
+        for owner_needs in _split_by_owner(needs):
+            _resolve_owner(owner_needs, inputs_dir, extracts, problems)
 
 
-def _split_by_owner(needs: Iterable[DataNeed]) -> list[list[DataNeed]]:
+def _split_by_owner(needs: Iterable[InputDataNeed]) -> list[list[InputDataNeed]]:
     """Return the data needs of one file in lists, where each list shares its sources.
 
     The owner of the sources is a group, or a data need that is not in a group. The data
     needs of a group are in one list, and each other data need is alone in its list.
     """
-    needs_by_owner: defaultdict[str, list[DataNeed]] = defaultdict(list)
+    needs_by_owner: defaultdict[str, list[InputDataNeed]] = defaultdict(list)
     for need in needs:
         # The owner's name is a top-level key of the file, so it names one owner
         owner_name = need.name if need.group is None else need.group.name
@@ -117,7 +115,7 @@ def _split_by_owner(needs: Iterable[DataNeed]) -> list[list[DataNeed]]:
 
 
 def _resolve_owner(
-    needs: Collection[DataNeed],
+    needs: Collection[InputDataNeed],
     inputs_dir: Path,
     extracts: _ExtractedTables,
     problems: ProblemCollector,
@@ -143,7 +141,7 @@ def _resolve_owner(
 
 
 def _resolve_source_value(
-    need: DataNeed,
+    need: InputDataNeed,
     reference: ParameterReference,
     inputs_dir: Path,
     extracts: _ExtractedTables,
@@ -168,7 +166,7 @@ def _resolve_source_value(
 
 
 def _resolve_need(
-    need: DataNeed,
+    need: InputDataNeed,
     source_value_tables: Mapping[str, pd.DataFrame | None],
     problems: ProblemCollector,
 ) -> None:
@@ -204,7 +202,7 @@ def _resolve_need(
 
 
 def _resolve_parameter(
-    need: DataNeed,
+    need: InputDataNeed,
     reference: ParameterReference,
     source_value_tables: Mapping[str, pd.DataFrame | None],
     problems: ProblemCollector,
