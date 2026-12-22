@@ -75,10 +75,6 @@ for microdata_survey, microdata_settings in config["microdata"].items():
                 params.survey, params.settings, extracts_dir, microdata_record
             )
 
-rule etl:
-    input:
-        snapshot_step + microdata_steps
-
 # Data needs. One rule per YAML inputs file computes the file's data needs and writes one CSV
 # for each, so a change to one arm's YAML runs only that arm's rule. See
 # `layout.get_output_file` for the paths. The extract steps are inputs, so the rules run
@@ -118,10 +114,14 @@ for data_needs_file, data_needs_output_files in data_needs_outputs.items():
                 outputs_dir=Path(data_needs_dir),
             )
 
-# TODO: MIC-7908, add these outputs to the etl rule when every arm has its YAML.
 rule data_needs:
     input:
         [output_file for output_files in data_needs_outputs.values() for output_file in output_files]
+
+rule etl:
+    input:
+        snapshot_step + microdata_steps,
+        rules.data_needs.input,
 
 rule prep_vehicle:
     input:
