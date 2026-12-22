@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from lsff_utils import config_utils, snakemake_utils
+from lsff_utils.data_prep import arms, compute, outputs
 from lsff_utils.data_prep.extract import microdata
 from lsff_utils.data_prep.extract.snapshot import gates_foundation_is_new, snapshot_gates_foundation
 from snakemake.io import directory, touch
@@ -20,6 +21,8 @@ papermill_engine = "--engine debug" if debug else ""
 frozen = config["skip_data_prep"]
 common_setup = env_setup + "\ncd 0100_data_prep"
 
+extracts_dir = "0100_data_prep/extracts"
+
 # ETL pipeline. Its first step snapshots the Gates Foundation workbook that researchers
 # download into workbooks/ (gitignored). The workbook is new when its SHA-256 differs from
 # the one sources.csv records for its snapshot, and only a new workbook is extracted.
@@ -31,7 +34,7 @@ common_setup = env_setup + "\ncd 0100_data_prep"
 gates_foundation_workbook = "0100_data_prep/workbooks/Nutrition PST Background Data.xlsx"
 snapshot_marker = "0100_data_prep/build/gates_foundation_snapshotted"
 gates_foundation_new = gates_foundation_is_new(
-    gates_foundation_workbook, "0100_data_prep/extracts/sources.csv"
+    gates_foundation_workbook, f"{extracts_dir}/sources.csv"
 )
 snapshot_step = [snapshot_marker] if gates_foundation_new else []
 
@@ -45,13 +48,13 @@ if gates_foundation_new:
             touch(snapshot_marker)
         run:
             snapshot_gates_foundation(
-                gates_foundation_workbook, "0100_data_prep/extracts", "0100_data_prep/extracts/sources.csv"
+                gates_foundation_workbook, extracts_dir, f"{extracts_dir}/sources.csv"
             )
 
 # Microdata extraction. A survey in config.yaml's microdata block is extracted when its settings
 # differ from the ones microdata_sources.csv records for its extract. Its marker works as the
 # snapshot's does.
-microdata_record = "0100_data_prep/extracts/microdata_sources.csv"
+microdata_record = f"{extracts_dir}/microdata_sources.csv"
 microdata_steps = []
 for microdata_survey, microdata_settings in config["microdata"].items():
     if not microdata.settings_changed(microdata_survey, microdata_settings, microdata_record):
@@ -69,12 +72,54 @@ for microdata_survey, microdata_settings in config["microdata"].items():
             settings=microdata_settings,
         run:
             microdata.extract(
-                params.survey, params.settings, "0100_data_prep/extracts", microdata_record
+                params.survey, params.settings, extracts_dir, microdata_record
             )
 
 rule etl:
     input:
         snapshot_step + microdata_steps
+
+# Data needs. One rule per YAML inputs file computes the file's data needs and writes one CSV
+# for each, so a change to one arm's YAML runs only that arm's rule. See
+# `layout.get_output_file` for the paths. The extract steps are inputs, so the rules run
+# after a new extract is taken.
+inputs_dir = "0100_data_prep/inputs"
+results_dir = "0100_data_prep/results"
+data_needs_outputs = {
+    inputs_file: [f"{results_dir}/{output_file}" for output_file in output_files]
+    for inputs_file, output_files in outputs.get_required_output_files(
+        arms.get_configured_arms()
+    ).items()
+}
+
+for data_needs_file, data_needs_output_files in data_needs_outputs.items():
+    rule:
+        name: "compute_" + data_needs_file.removesuffix(".yaml").replace("/", "_")
+        input:
+            snakemake_utils.freeze(
+                [f"{inputs_dir}/{data_needs_file}"]
+                + sorted(str(path) for path in Path("src/lsff_utils/data_prep").glob("**/*.py"))
+                + sorted(str(path) for path in Path(inputs_dir, "data").glob("**/*.csv"))
+                + sorted(str(path) for path in Path(extracts_dir).glob("*_long.csv")),
+                frozen,
+            ),
+            snapshot_step + microdata_steps,
+        output:
+            data_needs_output_files
+        params:
+            inputs_file=data_needs_file,
+        run:
+            compute.compute_data_needs(
+                inputs_dir=Path(inputs_dir),
+                inputs_file=params.inputs_file,
+                extracts_dir=Path(extracts_dir),
+                outputs_dir=Path(results_dir),
+            )
+
+# TODO: MIC-7908, add these outputs to the etl rule when every arm has its YAML.
+rule data_needs:
+    input:
+        [output_file for output_files in data_needs_outputs.values() for output_file in output_files]
 
 rule prep_vehicle:
     input:
