@@ -29,16 +29,18 @@ hemoglobin:
       units: g/L
   data_needs:
     mean:
-      reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the
-        lookup is supported'
+      reason: 'Seeded from the extraction build on 2026-12-21. Women only: pregnant women for ages 15
+        and over, and women who are not pregnant for ages 5 to 15, as the pregnancy sim reads it today.
+        TODO: MIC-7910 remove the CSV when the lookup is supported'
       decider: engineering team
       date_of_decision: 2026-12-21
       compute_strategy: identity
       parameters:
         value: mean
     sd:
-      reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the
-        lookup is supported'
+      reason: 'Seeded from the extraction build on 2026-12-21. Women only: pregnant women for ages 15
+        and over, and women who are not pregnant for ages 5 to 15, as the pregnancy sim reads it today.
+        TODO: MIC-7910 remove the CSV when the lookup is supported'
       decider: engineering team
       date_of_decision: 2026-12-21
       compute_strategy: identity
