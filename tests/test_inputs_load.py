@@ -4,12 +4,11 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import arms
+from lsff_utils.data_prep import arms, compute, outputs
 from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.input_data_need import Source
-from lsff_utils.data_prep.inputs.loader import load_inputs
 from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS
 from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, line_of, load
@@ -411,13 +410,17 @@ def test_data_needs_are_typed(inputs_dir):
     )
 
 
-def test_committed_inputs_load_for_every_active_arm(real_arms):
-    """The inputs files under 0100_data_prep/inputs/ load and resolve, with the extracts
+def test_committed_inputs_give_every_required_output(real_arms, tmp_path):
+    """The inputs files under 0100_data_prep/inputs/ load and compute, with the extracts
     under 0100_data_prep/extracts/, for every arm that the real arm list makes active."""
     data_prep = REPO_ROOT / "0100_data_prep"
-    inputs_files = {
+    required = outputs.get_required_output_files(real_arms)
+    assert set(required) == {
         arm.get_file(scope) for arm in real_arms if arm.is_active() for scope in Scope
     }
-    for inputs_file in sorted(inputs_files):
-        needs = load_inputs(data_prep / "inputs", inputs_file, data_prep / "extracts")
-        assert needs, inputs_file
+    for inputs_file, output_files in required.items():
+        compute.compute_data_needs(
+            data_prep / "inputs", inputs_file, data_prep / "extracts", tmp_path
+        )
+        missing = [path for path in output_files if not (tmp_path / path).is_file()]
+        assert not missing, inputs_file
