@@ -9,6 +9,7 @@ from lsff_utils.data_prep.inputs.arms import build_arms
 from lsff_utils.data_prep.inputs.data_need import LookupSourceValue, Source
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.inputs.loader import load_inputs
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
 from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, line_of, load, use_sample_strategies
 
@@ -16,7 +17,8 @@ with use_sample_strategies():
     SAMPLE_STRATEGIES = StrategyRegistry()
 
 
-REAL_CONFIG_DIR = Path(__file__).resolve().parents[1] / "0050_config"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REAL_CONFIG_DIR = REPO_ROOT / "0050_config"
 
 
 @pytest.fixture
@@ -397,3 +399,12 @@ def test_data_needs_are_typed(inputs_dir):
         None,
         "assumed_all",
     )
+
+
+def test_committed_inputs_load_for_every_active_arm(real_arms):
+    """The inputs files under 0100_data_prep/inputs/ load and resolve, with the extracts
+    under 0100_data_prep/extracts/, for every arm that the real arm list makes active."""
+    data_prep = REPO_ROOT / "0100_data_prep"
+    inputs = load_inputs(data_prep / "inputs", data_prep / "extracts")
+    active = {(arm.location, arm.vehicle) for arm in real_arms if arm.is_active()}
+    assert set(inputs) == active

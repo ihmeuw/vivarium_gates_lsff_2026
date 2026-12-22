@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../../schema/location.schema.json
+wealth_quintile_probabilities:
+  reason: 'Seeded from the extraction build on 2026-12-21. Women only: pregnant women for ages 15 to 50,
+    and women who are not pregnant for ages 5 to 15 and 50 and over, as the pregnancy sim reads it today'
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: Ethiopia DHS 2016
+      file: ethiopia_wealth_quintile_probabilities.csv
+      units: proportion
+
+hemoglobin:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  sources:
+    mean:
+      citation: Ethiopia DHS 2016
+      file: ethiopia_hemoglobin_mean.csv
+      units: g/L
+    sd:
+      citation: Ethiopia DHS 2016
+      file: ethiopia_hemoglobin_sd.csv
+      units: g/L
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: sd
+
+birth_weight_disparities:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: dhs.birth_weight_disparities
+  sources:
+    dhs:
+      citation: Ethiopia DHS 2016
+      values:
+        birth_weight_disparities:
+          metric: birth_weight_disparities
+          units: g

@@ -1,14 +1,69 @@
 # yaml-language-server: $schema=../schema/global.schema.json
-# Sample values that show the form of the global file. They are not agreed model inputs.
-wheat_hb_effect:
-  reason: Meta-analysis of wheat flour iron fortification trials
-  decider: research team
-  date_of_decision: 2026-09-15
+bouillon_hb_effect:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
   compute_strategy: identity
   parameters:
-    value: meta_analysis
+    value: extraction_build
   sources:
-    meta_analysis:
-      citation: Fortification effect meta-analysis, Table 2
+    extraction_build:
+      citation: 'Literature extraction: Effect of iron-fortified foods on hematologic and biological outcomes:
+        systematic review of randomized controlled trials'
+      value: 4.2
+      units: g/L
+
+rice_hb_effect:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: Dorbu et al.*'
+      value: 3.24
+      units: g/L
+
+salt_hb_effect:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: Lall et al. The Effects of Salt Fortified with Multiple Nutrients
+        on Health Outcomes in Children, Adolescents, and Adults: A Systematic Review and Meta-Analysis'
+      value: 4.8
+      units: g/L
+
+wheat_hb_effect:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: Dorbu et al. Nutritional anemia reductions due to food fortification
+        among women of childbearing age: a systematic review and Bayesian meta-analysis.'
       value: 2.08
       units: g/L
+
+bw_effect:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: Anaemia, prenatal iron use, and risk of adverse pregnancy outcomes:
+        systematic review and meta-analysis'
+      value: 1.67
+      units: g/(mg/person-day)

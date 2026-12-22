@@ -1,0 +1,223 @@
+# yaml-language-server: $schema=../../schema/arm.schema.json
+consumption:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  sources:
+    share:
+      citation: 'Literature extraction: NFCMS, Table 169, p 220'
+      file: nigeria_bouillon_consumption_share.csv
+      units: proportion
+    mean:
+      citation: 'Literature extraction: NFCMS, Table 170, p 222'
+      file: nigeria_bouillon_consumption_mean.csv
+      units: g/day
+    sd:
+      citation: 'Literature extraction: NFCMS, Table 170, p 222'
+      file: nigeria_bouillon_consumption_sd.csv
+      units: g/day
+  data_needs:
+    share:
+      compute_strategy: identity
+      parameters:
+        value: share
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: sd
+
+u5_consumption:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  sources:
+    mean:
+      citation: 'Literature extraction: NFCMS, Table 171, p 223'
+      file: nigeria_bouillon_u5_consumption_mean.csv
+      units: g/day
+    sd:
+      citation: 'Literature extraction: NFCMS, Table 171, p 223'
+      file: nigeria_bouillon_u5_consumption_sd.csv
+      units: g/day
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: sd
+
+fortifiability:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      file: nigeria_bouillon_fortifiability.csv
+      units: proportion
+
+folate_baseline_coverage:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: NFCMS, Table 146, p 191'
+      value: 0.61875637105
+      units: proportion
+
+folate_baseline_effectiveness:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: NFCMS, Figure 71'
+      value: 0.0
+      units: proportion
+
+folate_baseline_concentration:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: Assumption'
+      value: 0.0
+      units: mcg/g
+
+folate_intervention_coverage:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      value: 0.92
+      units: proportion
+
+folate_intervention_effectiveness:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      value: 0.92
+      units: proportion
+
+folate_intervention_concentration:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: DFS Bouillon Standards'
+      value: 24.0
+      units: mcg/g
+
+iron_baseline_coverage:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: NFCMS, Table 146, p 191'
+      file: nigeria_bouillon_iron_baseline_coverage.csv
+      units: proportion
+
+iron_baseline_effectiveness:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: Assumption'
+      value: 0.0
+      units: proportion
+
+iron_baseline_concentration:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: Assumption'
+      value: 420.0
+      units: mcg/g
+
+iron_intervention_coverage:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      value: 0.92
+      units: proportion
+
+iron_intervention_effectiveness:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      value: 0.92
+      units: proportion
+
+iron_intervention_concentration:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: DFS Bouillon Standards'
+      value: 1320.0
+      units: mcg/g

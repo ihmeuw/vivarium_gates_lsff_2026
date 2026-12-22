@@ -1,0 +1,122 @@
+# yaml-language-server: $schema=../../schema/arm.schema.json
+consumption:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  sources:
+    hces:
+      citation: India HCES 2023-2024
+      values:
+        share:
+          metric: vehicle_consumption_any
+          units: proportion
+        mean:
+          metric: vehicle_consumption_amount_mean
+          units: g/day
+        sd:
+          metric: vehicle_consumption_amount_sd
+          units: g/day
+  data_needs:
+    share:
+      compute_strategy: identity
+      parameters:
+        value: hces.share
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: hces.mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: hces.sd
+
+fortifiability:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      file: india_salt_fortifiability.csv
+      units: proportion
+
+iron_baseline_coverage:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      file: india_salt_iron_baseline_coverage.csv
+      units: proportion
+
+iron_baseline_effectiveness:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      value: 0.57
+      units: proportion
+
+iron_baseline_concentration:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: Food Safety and Standards (Fortification of Foods) Regulations'
+      value: 975.0
+      units: mcg/g
+
+iron_intervention_coverage:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      value: 0.92
+      units: proportion
+
+iron_intervention_effectiveness:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      value: 0.92
+      units: proportion
+
+iron_intervention_concentration:
+  reason: Seeded from the extraction build on 2026-12-21
+  decider: engineering team
+  date_of_decision: 2026-12-21
+  compute_strategy: identity
+  parameters:
+    value: extraction_build
+  sources:
+    extraction_build:
+      citation: 'Literature extraction: DFS Bouillon Standards'
+      value: 975.0
+      units: mcg/g
