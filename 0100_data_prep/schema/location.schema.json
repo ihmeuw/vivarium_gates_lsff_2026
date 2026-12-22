@@ -172,6 +172,10 @@
             "string"
           ]
         },
+        "source_sheet": {
+          "description": "The workbook sheet to select, such as Burden x Vehicle Matrix. Give it when two sheets both have a value for the lookup.",
+          "type": "string"
+        },
         "units": {
           "description": "The unit of the values in the extract.",
           "enum": [

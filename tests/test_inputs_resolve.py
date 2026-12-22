@@ -139,6 +139,25 @@ def test_lookup_year_filter_may_be_a_number(inputs_dir):
     assert _fortifiability(inputs_dir).value.tolist() == [0.9]
 
 
+@pytest.mark.parametrize(
+    "sheet, expected", [("Burden x Vehicle Matrix", 0.05), ("Nigeria (stratified)", 0.5)]
+)
+def test_lookup_source_sheet_filter_chooses_between_two_sheets(inputs_dir, sheet, expected):
+    """Two sheets of the fixture give Nigeria wheat compliance for the current year."""
+    use_lookup(
+        inputs_dir,
+        [
+            "metric: compliance",
+            "wealth_quintile: total",
+            f"source_sheet: {sheet}",
+            "units: proportion",
+        ],
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["value"]
+    assert table.value.tolist() == [expected]
+
+
 def test_lookup_finds_a_value_with_no_vehicle(inputs_dir):
     use_lookup(
         inputs_dir,

@@ -156,6 +156,10 @@ _GATES_FOUNDATION_VALUE_DESCRIPTIONS = {
         "The wealth quintile to select, such as total for the national value. Leave it out "
         "to get quintiles 1 to 5."
     ),
+    "source_sheet": (
+        "The workbook sheet to select, such as Burden x Vehicle Matrix. Give it when two "
+        "sheets both have a value for the lookup."
+    ),
 }
 """The description of each filter and field of a `gates_foundation` value that the editor
 shows."""
