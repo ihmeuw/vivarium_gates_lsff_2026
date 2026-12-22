@@ -32,18 +32,18 @@ from typing import TYPE_CHECKING
 from loguru import logger
 
 from lsff_utils import paths
-from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import data_need, fields, layout, loader, parser
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep import arms, layout, strategies
+from lsff_utils.data_prep.inputs import fields, input_data_need
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Sequence, TypeAlias
 
-    from lsff_utils.data_prep.inputs.arms import Arm
-    from lsff_utils.data_prep.inputs.data_need import DataNeedKind
+    from lsff_utils.data_prep.arms import Arm
     from lsff_utils.data_prep.inputs.fields import Field
+    from lsff_utils.data_prep.inputs.input_data_need import DataNeedKind
 
 JsonSchema: TypeAlias = "dict[str, Any]"
 """A JSON Schema, or a part of one."""
@@ -173,7 +173,7 @@ def build_schemas(
       of the schema's scope, and requires none of them, because which data needs a file
       must hold depends on its arms. A name comes from a kind of that scope, with
       `{fortificant}` and `{vehicle}` filled in from each arm, as
-      `parser.get_names_for_arm` does. For a kind in a group, such as `share` of
+      `DataNeedKind.get_names_for_arm` does. For a kind in a group, such as `share` of
       `consumption`, the name is the group's name, `consumption`. Each data need
       has a description that gives the unit of its kind.
     - A group has exactly the fields of `fields.GROUP_FIELDS`, with their types.
@@ -205,7 +205,7 @@ def build_schemas(
     Parameters
     ----------
     kinds
-        The data need kinds, such as `data_need.DATA_NEED_KINDS`.
+        The data need kinds, such as `input_data_need.DATA_NEED_KINDS`.
     arms
         The arms whose fortificants and vehicles fill in the data need names. Arms that
         are not active count too, because their files may exist.
@@ -221,9 +221,9 @@ def build_schemas(
     Raises
     ------
     ValueError
-        If the kinds do not fit together, as `data_need.check_kinds` describes.
+        If the kinds do not fit together, as `input_data_need.check_kinds` describes.
     """
-    data_need.check_kinds(kinds)
+    input_data_need.check_kinds(kinds)
     schemas = {}
     for scope in Scope:
         # Arms share the location file and the global file, so each scope gets the names
@@ -235,7 +235,7 @@ def build_schemas(
             if need_kind.scope != scope:
                 continue
             for arm in arms:
-                for group_name, short_name in parser.get_names_for_arm(need_kind, arm):
+                for group_name, short_name in need_kind.get_names_for_arm(arm):
                     if group_name is None:
                         properties[short_name] = _build_described_reference(
                             need_kind, _NON_GROUP_DATA_NEED
@@ -483,8 +483,8 @@ def get_schema_line(scope: Scope) -> str:
 def write_schemas(schema_dir: Path) -> list[Path]:
     """Write the schema of each scope for the configured arms, and return the files.
 
-    The schemas come from `build_schemas` with `data_need.DATA_NEED_KINDS`, every arm of
-    `loader.get_configured_arms` and every strategy of the `StrategyRegistry`. Each one is
+    The schemas come from `build_schemas` with `input_data_need.DATA_NEED_KINDS`, every arm of
+    `arms.get_configured_arms` and every strategy of the `StrategyRegistry`. Each one is
     written to `schema_dir` under the name that `get_schema_file` gives, as JSON with
     sorted keys, an indent of two spaces and a final newline, so the same inputs always
     give the same text. `schema_dir` is created if it does not exist.
@@ -494,8 +494,8 @@ def write_schemas(schema_dir: Path) -> list[Path]:
         The path of each file written, in the order of the scopes.
     """
     schemas = build_schemas(
-        kinds=data_need.DATA_NEED_KINDS,
-        arms=loader.get_configured_arms(),
+        kinds=input_data_need.DATA_NEED_KINDS,
+        arms=arms.get_configured_arms(),
         strategy_names=StrategyRegistry().get_strategy_names(),
     )
     schema_dir.mkdir(parents=True, exist_ok=True)

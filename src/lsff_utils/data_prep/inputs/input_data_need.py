@@ -1,8 +1,8 @@
-"""Data needs: their kinds, and each form a data need takes.
+"""Data needs that are written in the YAML: their kinds, groups and sources.
 
-A `DataNeedKind` gives the rules that a data need follows. A `DataNeed` is one data need
-as written in the YAML. The resolve stage adds its parameters, ready for its compute
-strategy.
+A `DataNeedKind` gives the rules that a data need in the YAML follows. An `InputDataNeed` is
+one data need as written in the YAML. The resolve stage adds its parameters, and then its
+compute strategy gives its table.
 
 A group holds related data needs that share one set of sources. In the YAML, a
 group is a top-level key that holds `sources` and `data_needs`. A `DataNeedGroup` is one
@@ -23,17 +23,20 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING
 
+from lsff_utils.data_prep import data_need, strategies
+from lsff_utils.data_prep.data_need import DataNeed
 from lsff_utils.data_prep.inputs import reader
 from lsff_utils.data_prep.inputs.fields import LOOKUP_SOURCES
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.layout import Scope
+from lsff_utils.data_prep.strategies import ComputeStrategyError
 
 if TYPE_CHECKING:
     import datetime
     from collections.abc import Mapping, Sequence
     from typing import Any, Callable
 
-    from lsff_utils.data_prep.inputs.arms import Arm
-    from lsff_utils.data_prep.strategies import Parameter
+    from lsff_utils.data_prep.arms import Arm
+    from lsff_utils.data_prep.strategies import Parameter, Strategy
 
 
 def _is_any_arm(arm: Arm) -> bool:
@@ -62,7 +65,7 @@ class DataNeedGroupKind:
         ValueError
             If the name has a dot.
         """
-        check_no_dot(self.name, "data need group kind")
+        data_need.check_no_dot(self.name, "data need group kind")
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -102,7 +105,7 @@ class DataNeedKind:
         ValueError
             If the short name has a dot, or if a kind in a group gives a scope.
         """
-        check_no_dot(self.short_name, "data need kind")
+        data_need.check_no_dot(self.short_name, "data need kind")
         if self.group_kind is not None and self._scope is not None:
             raise ValueError(
                 f"data need kind '{self.name}' gives a scope. A kind in a group has the "
@@ -126,15 +129,24 @@ class DataNeedKind:
             return self.short_name
         return f"{self.group_kind.name}.{self.short_name}"
 
+    def get_names_for_arm(self, arm: Arm) -> list[tuple[str | None, str]]:
+        """Return the filled-in names that this kind gives for one arm.
 
-def check_no_dot(name: str, owner: str) -> None:
-    """Raise ValueError if a name has a dot. `owner` says what the name is of."""
-    # A dot separates a group name from a short name, so no name can have one
-    if "." in name:
-        raise ValueError(
-            f"{owner} '{name}' has a dot. A name cannot have a dot, because a dot "
-            "separates a group name from a short name."
-        )
+        Each name is a pair: the name of the group, and the name without the group name.
+        For example, `("consumption", "share")` and `(None, "iron_baseline_coverage")`. A
+        placeholder in the name of the group kind and the same placeholder in the name of
+        this kind get the same value.
+        """
+        group_kind = self.group_kind
+        # A kind with no `{fortificant}` gives one name for the arm. `format` ignores the
+        # fortificant for such a kind, so any one value works
+        fortificants = arm.fortificants if "{fortificant}" in self.name else ("",)
+        names = []
+        for fortificant in fortificants:
+            values = {"fortificant": fortificant, "vehicle": arm.vehicle}
+            group_name = None if group_kind is None else group_kind.name.format(**values)
+            names.append((group_name, self.short_name.format(**values)))
+        return names
 
 
 def check_kinds(kinds: Sequence[DataNeedKind]) -> None:
@@ -458,11 +470,12 @@ class DataNeedGroup:
         )
 
 
-class DataNeed:
-    """One data need: the decision behind it, its compute strategy and its sources.
+class InputDataNeed(DataNeed):
+    """A data need from the YAML: its decision, its compute strategy and its sources.
 
     The parse stage builds it from a data need in the YAML that it has checked. The
-    resolve stage then sets its parameters, and nothing else changes it.
+    resolve stage then sets its parameters, and `compute` sets its table. Nothing else
+    changes it.
 
     A data need in a group holds its group. It takes its sources from the group, and
     each of `reason`, `decider` and `date_of_decision` that it does not give itself.
@@ -481,7 +494,7 @@ class DataNeed:
     date_of_decision
         When the decision was made.
     compute_strategy
-        What `compute_strategy` gives: the name of the compute strategy.
+        The compute strategy that `compute_strategy` names. It gives the table.
     parameter_references
         What `parameters` gives: the reference of each parameter, by parameter name.
     sources
@@ -498,7 +511,7 @@ class DataNeed:
         self,
         name: str,
         kind: DataNeedKind,
-        compute_strategy: str,
+        compute_strategy: Strategy,
         parameter_references: dict[str, ParameterReference],
         path: str,
         line: int,
@@ -542,7 +555,7 @@ class DataNeed:
                 f"data need '{name}' in {path} has no {missing}. The data need or its "
                 "group must give each of them."
             )
-        self.name = name
+        super().__init__(name, path)
         self.kind = kind
         self.reason = reason
         self.decider = decider
@@ -550,14 +563,13 @@ class DataNeed:
         self.compute_strategy = compute_strategy
         self.parameter_references = parameter_references
         self.sources = sources
-        self.path = path
         self.line = line
         self.group = group
         # The resolved parameters, or None before the resolve stage sets them
         self._parameters: dict[str, Parameter] | None = None
 
     def __repr__(self) -> str:
-        return f"DataNeed(name={self.name!r}, path={self.path!r}, line={self.line})"
+        return f"InputDataNeed(name={self.name!r}, path={self.path!r}, line={self.line})"
 
     @classmethod
     def from_fields(
@@ -565,15 +577,17 @@ class DataNeed:
         name: str,
         kind: DataNeedKind,
         fields: Mapping[Any, Any],
+        compute_strategy: Strategy,
         sources: dict[str, Source] | None,
         path: str,
         line: int,
         group: DataNeedGroup | None = None,
-    ) -> DataNeed:
+    ) -> InputDataNeed:
         """Build a data need from its mapping in the YAML, and its sources or its group.
 
         `fields` is the data need's mapping as loaded, and `line` is the line of the data
-        need's key. The parse stage must have checked the mapping.
+        need's key. The parse stage must have checked the mapping. `compute_strategy` is the
+        compute strategy that the mapping names.
 
         For a data need that is not in a group, `sources` is its sources and `group` is
         None. For a data need in a group, `name` is the full name, such as
@@ -590,7 +604,7 @@ class DataNeed:
         return cls(
             name=name,
             kind=kind,
-            compute_strategy=fields["compute_strategy"],
+            compute_strategy=compute_strategy,
             parameter_references={
                 str(parameter): ParameterReference.from_text(
                     str(text), reader.get_key_line(parameters, parameter, parameters_line)
@@ -623,6 +637,37 @@ class DataNeed:
     def parameters(self, parameters: dict[str, Parameter]) -> None:
         """Set the resolved parameters. Only the resolve stage does this."""
         self._parameters = parameters
+
+    def compute(self) -> None:
+        """Run the compute strategy on the parameters, and set the table from its result.
+
+        Raises
+        ------
+        ComputeStrategyError
+            If the compute strategy fails, or gives anything but one value named `value`.
+            The message names the data need and its inputs file.
+        RuntimeError
+            If the resolve stage has not set the parameters yet.
+        """
+        where = f"data need '{self.name}' in {self.path}"
+        parameters = self.parameters
+        try:
+            table = self.compute_strategy.call(parameters)
+        # A strategy's own arithmetic can also fail, such as a division by a share of 0
+        except (ValueError, ArithmeticError) as error:
+            raise ComputeStrategyError(f"{where}: {error}") from error
+        value_names = list(table[strategies.VALUE_NAME].unique())
+        if value_names != [strategies.VALUE]:
+            raise ComputeStrategyError(
+                f"{where}: compute strategy '{self.compute_strategy.name}' gives values {value_names}. "
+                f"It must give one value named '{strategies.VALUE}'."
+            )
+        table = table.drop(columns=strategies.VALUE_NAME)
+        dimensions = [column for column in table.columns if column != strategies.VALUE]
+        # A strategy that takes whole mappings can return its rows in any order
+        if dimensions:
+            table = table.sort_values(dimensions, ignore_index=True)
+        self._table = table
 
     def get_source_value(self, reference: ParameterReference) -> SourceValue:
         """Return the value of a source that a parameter's reference points to.

@@ -1,4 +1,4 @@
-"""Parse each inputs file: check its data needs and fields, and build its DataNeeds."""
+"""Parse an inputs file: check its data needs and fields, and build its InputDataNeeds."""
 
 from __future__ import annotations
 
@@ -7,17 +7,17 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep.inputs import data_need, reader, validation
-from lsff_utils.data_prep.inputs.data_need import DataNeed, DataNeedGroup, Source
+from lsff_utils.data_prep.inputs import input_data_need, reader, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.inputs.input_data_need import DataNeedGroup, InputDataNeed, Source
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
     from typing import Any, Sequence
 
-    from lsff_utils.data_prep.inputs.arms import Arm
-    from lsff_utils.data_prep.inputs.data_need import DataNeedKind
+    from lsff_utils.data_prep.arms import Arm
+    from lsff_utils.data_prep.inputs.input_data_need import DataNeedKind
 
 
 @dataclasses.dataclass(frozen=True)
@@ -44,31 +44,29 @@ class _AllowedContents:
     such as `{"consumption": {"share": ...}}`."""
 
 
-def parse_files(
-    contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
-) -> dict[str, dict[str, DataNeed]]:
-    """Check every inputs file and build a DataNeed for each data need written in it.
+def parse_file(
+    display_path: str, contents: Any, active_arms: Sequence[Arm]
+) -> dict[str, InputDataNeed]:
+    """Check one inputs file and build an InputDataNeed for each data need written in it.
 
     Parameters
     ----------
-    contents_by_path
-        The loaded contents of each inputs file, from `reader.read_files`. The key is the
-        file's path relative to the inputs directory, such as `nigeria/wheat.yaml`,
-        `nigeria/location.yaml` or `global.yaml`. The value is the file's top-level
-        mapping, or None when the file is empty, or is a `location.yaml` or `global.yaml`
-        that does not exist.
+    display_path
+        The file's path relative to the inputs directory, such as `nigeria/wheat.yaml`,
+        `nigeria/location.yaml` or `global.yaml`.
+    contents
+        The file's loaded contents, from `reader.read_file`: its top-level mapping, or None
+        when the file is empty or missing.
     active_arms
-        The active arms. They decide which data need names each file may hold and which
-        ones each file must hold.
+        The active arms. They decide which data need names the file may hold and which
+        ones it must hold.
 
     Returns
     -------
-        The data needs of each file, as `{path: {data need name: DataNeed}}`. The path is
-        the same key as in `contents_by_path`, such as `nigeria/wheat.yaml`. The data
-        need name is the top-level key written in that file, such as `fortifiability` or
-        `iron_baseline_concentration`. For a data need in a group, it is the full name,
-        such as `consumption.share`: a group is not an entry of its own. Every path in
-        `contents_by_path` has an entry, which is empty for a file with no data needs.
+        The file's data needs, by name. The name is the top-level key written in the file,
+        such as `fortifiability` or `iron_baseline_concentration`. For a data need in a
+        group, it is the full name, such as `consumption.share`: a group is not an entry of
+        its own. Empty for a file with no data needs.
 
     Raises
     ------
@@ -78,11 +76,13 @@ def parse_files(
         names, references or units do not fit, and data needs that an arm requires but
         its file lacks.
     ValueError
-        If the data need kinds do not fit together, as `data_need.check_kinds`
+        If the data need kinds do not fit together, as `input_data_need.check_kinds`
         describes.
     """
     registry = StrategyRegistry()
-    allowed_contents_by_path = _build_allowed_contents(data_need.DATA_NEED_KINDS, active_arms)
+    allowed_contents_by_path = _build_allowed_contents(
+        input_data_need.DATA_NEED_KINDS, active_arms
+    )
     scope_for_name: dict[str, Scope] = {}
     for path, allowed_contents in allowed_contents_by_path.items():
         scope = Scope.from_path(path)
@@ -90,18 +90,15 @@ def parse_files(
             scope_for_name[name] = scope
         for group_name in allowed_contents.groups:
             scope_for_name[group_name] = scope
-    parsed = {}
     with ProblemCollector() as problems:
-        for display_path, contents in contents_by_path.items():
-            parsed[display_path] = _parse_file(
-                display_path=display_path,
-                contents=contents,
-                allowed_contents=allowed_contents_by_path[display_path],
-                scope_for_name=scope_for_name,
-                registry=registry,
-                problems=problems,
-            )
-    return parsed
+        return _parse_contents(
+            display_path=display_path,
+            contents=contents,
+            allowed_contents=allowed_contents_by_path[display_path],
+            scope_for_name=scope_for_name,
+            registry=registry,
+            problems=problems,
+        )
 
 
 def _build_allowed_contents(
@@ -143,16 +140,16 @@ def _build_allowed_contents(
     Raises
     ------
     ValueError
-        If the kinds do not fit together, as `data_need.check_kinds` describes. The YAML
+        If the kinds do not fit together, as `input_data_need.check_kinds` describes. The YAML
         files cannot cause this error.
     """
     allowed_contents_by_path: defaultdict[str, _AllowedContents]
     allowed_contents_by_path = defaultdict(_AllowedContents)
-    data_need.check_kinds(kinds)
+    input_data_need.check_kinds(kinds)
     for arm in arms:
         for need_kind in kinds:
             allowed_contents = allowed_contents_by_path[arm.get_file(need_kind.scope)]
-            for group_name, short_name in get_names_for_arm(need_kind, arm):
+            for group_name, short_name in need_kind.get_names_for_arm(arm):
                 if group_name is None:
                     allowed_data_needs = allowed_contents.data_needs
                 else:
@@ -167,35 +164,15 @@ def _build_allowed_contents(
     return allowed_contents_by_path
 
 
-def get_names_for_arm(need_kind: DataNeedKind, arm: Arm) -> list[tuple[str | None, str]]:
-    """Return the filled-in names that a kind gives for one arm.
-
-    Each name is a pair: the name of the group, and the name without the group name.
-    For example, `("consumption", "share")` and `(None, "iron_baseline_coverage")`. A
-    placeholder in the name of the group kind and the same placeholder in the name of
-    the kind get the same value.
-    """
-    group_kind = need_kind.group_kind
-    # A kind with no `{fortificant}` gives one name for the arm. `format` ignores the
-    # fortificant for such a kind, so any one value works
-    fortificants = arm.fortificants if "{fortificant}" in need_kind.name else ("",)
-    names = []
-    for fortificant in fortificants:
-        values = {"fortificant": fortificant, "vehicle": arm.vehicle}
-        group_name = None if group_kind is None else group_kind.name.format(**values)
-        names.append((group_name, need_kind.short_name.format(**values)))
-    return names
-
-
-def _parse_file(
+def _parse_contents(
     display_path: str,
     contents: Any,
     allowed_contents: _AllowedContents,
     scope_for_name: dict[str, Scope],
     registry: StrategyRegistry,
     problems: ProblemCollector,
-) -> dict[str, DataNeed]:
-    """Check one file's data needs and fields, and build its `DataNeed`s.
+) -> dict[str, InputDataNeed]:
+    """Check one file's data needs and fields, and build its `InputDataNeed`s.
 
     A top-level key of the file is the name of a data need that is not in a group, or
     the name of a group. A data need in a group is written under the `data_needs` of its
@@ -329,8 +306,8 @@ def _parse_group(
     allowed_data_needs: dict[str, _AllowedDataNeed],
     registry: StrategyRegistry,
     problems: ProblemCollector,
-) -> dict[str, DataNeed]:
-    """Check one group, and build a DataNeed for each data need under its `data_needs`.
+) -> dict[str, InputDataNeed]:
+    """Check one group, and build an InputDataNeed for each data need under its `data_needs`.
 
     Parameters
     ----------
@@ -450,8 +427,8 @@ def _parse_non_group_need(
     line: int,
     registry: StrategyRegistry,
     problems: ProblemCollector,
-) -> DataNeed | None:
-    """Check one data need's fields, sources and references, and build its DataNeed.
+) -> InputDataNeed | None:
+    """Check one data need's fields, sources and references, and build its InputDataNeed.
 
     This is for a data need that is not in a group. `_parse_group` parses the data
     needs of a group. If the data need has a problem, add it and return None.
@@ -507,8 +484,8 @@ def _build_need(
     registry: StrategyRegistry,
     problems: ProblemCollector,
     group: DataNeedGroup | None = None,
-) -> DataNeed | None:
-    """Check one data need's parameters against its sources, and build its DataNeed.
+) -> InputDataNeed | None:
+    """Check one data need's parameters against its sources, and build its InputDataNeed.
 
     `body` is the data need's mapping as loaded, whose fields and compute strategy have
     been checked, and `line` is the line of the data need's key. `sources` is the sources
@@ -520,6 +497,7 @@ def _build_need(
     If the parameters have a problem, add it and return None. Also return None if one of
     the sources has a problem, which `_parse_sources` has added.
     """
+    strategy = registry.get_strategy(body["compute_strategy"])
     count = problems.count
     validation.check_parameters(
         display_path=display_path,
@@ -529,16 +507,17 @@ def _build_need(
         parameters_line=reader.get_key_line(body, "parameters", line),
         sources=sources,
         invalid_source_names=invalid_source_names,
-        strategy=registry.get_strategy(body["compute_strategy"]),
+        strategy=strategy,
         problems=problems,
     )
     # A data need is built only if its parameters and every source have no problems
     if problems.count != count or invalid_source_names:
         return None
-    return DataNeed.from_fields(
+    return InputDataNeed.from_fields(
         name=name,
         kind=need_kind,
         fields=body,
+        compute_strategy=strategy,
         # A data need in a group reads its sources from the group
         sources=None if group is not None else sources,
         path=display_path,

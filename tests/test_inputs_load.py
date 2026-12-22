@@ -4,17 +4,14 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError, parser
-from lsff_utils.data_prep.inputs.arms import build_arms
-from lsff_utils.data_prep.inputs.data_need import GatesSourceValue, Source
+from lsff_utils.data_prep import arms
+from lsff_utils.data_prep.arms import Arm
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.layout import Scope
-from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
-from tests.conftest import NIGERIA_WHEAT, line_of, load, use_sample_strategies
-
-with use_sample_strategies():
-    SAMPLE_STRATEGIES = StrategyRegistry()
-
+from lsff_utils.data_prep.inputs.input_data_need import GatesSourceValue, Source
+from lsff_utils.data_prep.layout import Scope
+from lsff_utils.data_prep.strategies import UNITS
+from tests.conftest import NIGERIA_WHEAT, line_of, load
 
 REAL_CONFIG_DIR = Path(__file__).resolve().parents[1] / "0050_config"
 
@@ -28,13 +25,11 @@ def real_arms(monkeypatch: pytest.MonkeyPatch) -> list[Arm]:
     the package is not installed in editable mode, as in CI.
     """
     monkeypatch.setattr(config_utils, "CONFIG_DIR", REAL_CONFIG_DIR)
-    return build_arms(config_utils.get_location_fortificant_vehicle_intervention_scenarios())
+    return arms.get_configured_arms()
 
 
 def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
-    inputs = load(inputs_dir)
-
-    arm = inputs[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     assert set(arm) == {
         "consumption.share",
         "consumption.mean",
@@ -44,31 +39,28 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
         "fortifiability",
         "iron_baseline_concentration",
         "folate_baseline_concentration",
-        "wheat_hb_effect",
     }
+    assert set(load(inputs_dir, "global.yaml")) == {"wheat_hb_effect"}
 
     # A strategy that returns one number for each wealth quintile
     consumption_sd = arm["consumption.sd"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(consumption_sd.compute_strategy)
-    result = strategy.call(consumption_sd.parameters)
+    result = consumption_sd.compute_strategy.call(consumption_sd.parameters)
     assert set(result.value_name) == {"value"}
     assert len(result) == 5
 
     # A strategy that returns one number for each sex and age group
     u5_sd = arm["u5_consumption.sd"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(u5_sd.compute_strategy)
-    result = strategy.call(u5_sd.parameters)
+    result = u5_sd.compute_strategy.call(u5_sd.parameters)
     assert set(result.value_name) == {"value"}
     assert len(result) == 4
 
     concentration = arm["iron_baseline_concentration"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(concentration.compute_strategy)
-    result = strategy.call(concentration.parameters)
+    result = concentration.compute_strategy.call(concentration.parameters)
     assert result.value.tolist() == [40.0]
 
 
 def test_resolved_need_points_at_its_yaml(inputs_dir):
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     path = inputs_dir / "nigeria" / "wheat.yaml"
     fortifiability = arm["fortifiability"]
     assert fortifiability.path == "nigeria/wheat.yaml"
@@ -79,23 +71,29 @@ def test_resolved_need_points_at_its_yaml(inputs_dir):
     assert share.line == 23
 
 
-def test_arm_that_does_not_run_data_prep_is_ignored(inputs_dir):
+def test_other_inputs_files_are_not_read(inputs_dir):
+    """An invalid or missing file of another active arm does not stop a file from loading."""
     (inputs_dir / "nigeria" / "rice.yaml").write_text("not: [valid")
-    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
-    inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
-    assert ("nigeria", "rice") not in inputs
+    rice = Arm("nigeria", "rice", ("iron",), ("intervention",))
+    salt = Arm("nigeria", "salt", ("iron",), ("intervention",))
+    assert not (inputs_dir / salt.file).exists()
+    assert "fortifiability" in load(inputs_dir, arms=(NIGERIA_WHEAT, rice, salt))
 
 
-def test_inactive_arm_needs_no_file(inputs_dir):
-    assert not (inputs_dir / "nigeria" / "rice.yaml").exists()
-    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
-    inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
-    assert ("nigeria", "rice") not in inputs
+def test_missing_arm_file_raises(inputs_dir):
+    (inputs_dir / NIGERIA_WHEAT.file).unlink()
+    with pytest.raises(InputError, match="nigeria/wheat.yaml does not exist"):
+        load(inputs_dir)
+
+
+def test_missing_shared_file_has_no_data_needs(inputs_dir):
+    (inputs_dir / "nigeria" / "location.yaml").unlink()
+    assert load(inputs_dir, "nigeria/location.yaml") == {}
 
 
 def test_empty_file_has_no_data_needs(inputs_dir):
     assert (inputs_dir / "nigeria" / "location.yaml").read_text().startswith("#")
-    assert ("nigeria", "wheat") in load(inputs_dir)
+    assert load(inputs_dir, "nigeria/location.yaml") == {}
 
 
 def test_real_kinds_are_well_formed():
@@ -174,7 +172,7 @@ def test_build_allowed_contents_records_the_arms_that_require_each_name():
     ]
 
 
-def test_build_arms_gives_one_arm_per_location_and_vehicle():
+def test_configured_arms_are_one_per_location_and_vehicle(monkeypatch):
     rows = pd.DataFrame(
         [
             ("nigeria", "iron", "wheat", "low", "data_prep"),
@@ -193,7 +191,12 @@ def test_build_arms_gives_one_arm_per_location_and_vehicle():
             "run_through",
         ],
     )
-    assert build_arms(rows) == [
+    monkeypatch.setattr(
+        config_utils,
+        "get_location_fortificant_vehicle_intervention_scenarios",
+        lambda: rows,
+    )
+    assert arms.get_configured_arms() == [
         Arm("nigeria", "wheat", ("folate", "iron"), ("low", "high"), "data_prep"),
         Arm("india", "salt", ("iron",), ("intervention",), "none"),
     ]
@@ -239,7 +242,7 @@ def test_problem_collector_does_not_hide_another_error():
 
 def test_sources_are_typed(inputs_dir):
     # The sources of the group `consumption`, which each of its data needs has
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
+    consumption = load(inputs_dir)["consumption.sd"]
     nfcms = consumption.sources["nfcms_2021"]
     assert nfcms.citation == "NFCMS 2021, Tables 146 and 147"
     assert nfcms.year is None
@@ -257,7 +260,7 @@ def test_sources_are_typed(inputs_dir):
     with pytest.raises(RuntimeError, match="'other_survey' has no named values"):
         other.get_value("mean")
 
-    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.mean"]
+    u5 = load(inputs_dir)["u5_consumption.mean"]
     mean = u5.sources["nfcms_u5_mean"].get_value()
     assert (mean.file, mean.value, mean.unit) == ("nigeria_u5_mean.csv", None, "g/day")
 
@@ -279,12 +282,12 @@ def test_lookup_source_gives_its_filters():
 
 def test_data_needs_are_typed(inputs_dir):
     # `consumption.sd` gives its own reason, and takes the other two from its group
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
+    consumption = load(inputs_dir)["consumption.sd"]
     assert consumption.name == "consumption.sd"
     assert consumption.reason == "Survey SD rescaled to consumers with a constant CV"
     assert consumption.decider == "research team"
     assert str(consumption.date_of_decision) == "2026-10-02"
-    assert consumption.compute_strategy == "consumer_sd"
+    assert consumption.compute_strategy.name == "consumer_sd"
     references = consumption.parameter_references
     assert {name: str(reference) for name, reference in references.items()} == {
         "share": "nfcms_2021.share",
@@ -297,11 +300,11 @@ def test_data_needs_are_typed(inputs_dir):
     assert consumption.get_source_value(mean).unit == "g/day"
 
     # A data need that is not in a group has all of its own fields
-    fortifiability = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    fortifiability = load(inputs_dir)["fortifiability"]
     assert fortifiability.reason == "All wheat flour in Nigeria is industrially milled"
     assert fortifiability.decider == "research team"
     assert str(fortifiability.date_of_decision) == "2026-10-01"
-    assert fortifiability.compute_strategy == "identity"
+    assert fortifiability.compute_strategy.name == "identity"
     assert fortifiability.line == 63
     value = fortifiability.parameter_references["value"]
     assert (value.source_name, value.value_name, str(value)) == (

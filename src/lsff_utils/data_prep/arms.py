@@ -6,8 +6,9 @@ import dataclasses
 
 import pandas as pd
 
-from lsff_utils.data_prep.inputs import data_need, layout
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils import config_utils
+from lsff_utils.data_prep import data_need, layout
+from lsff_utils.data_prep.layout import Scope
 
 _ACTIVE_STAGES = ("data_prep", "results")
 
@@ -78,21 +79,12 @@ class Arm:
         return self.run_through in _ACTIVE_STAGES
 
 
-def build_arms(arm_rows: pd.DataFrame) -> list[Arm]:
+def get_configured_arms() -> list[Arm]:
     """Return one Arm per location and vehicle in the arm list, including `none` arms.
 
-    Parameters
-    ----------
-    arm_rows
-        One row per location, fortificant, vehicle and intervention scenario, with columns
-        `location`, `fortificant`, `vehicle`, `intervention_scenario` and `run_through`, as
-        `config_utils.get_location_fortificant_vehicle_intervention_scenarios` returns.
-        Fortificants of `all` must already be expanded.
-
-    Returns
-    -------
-        One Arm per `(location, vehicle)` pair, in the order the pairs first appear.
+    The arms are in the order that their location and vehicle first appear in the list.
     """
+    arm_rows = config_utils.get_location_fortificant_vehicle_intervention_scenarios()
     return [
         Arm.from_rows(location, vehicle, rows)
         for (location, vehicle), rows in arm_rows.groupby(["location", "vehicle"], sort=False)

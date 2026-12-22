@@ -682,7 +682,7 @@ def file_with_non_numeric_values(inputs):
 @pytest.mark.parametrize("break_inputs", CASES)
 def test_bad_inputs_report_file_line_and_fix(inputs_dir, break_inputs):
     path, line, fragment = break_inputs(inputs_dir)
-    message = load_error(inputs_dir)
+    message = load_error(inputs_dir, path)
     assert fragment in message
     location = f"{path}:{line}: " if line is not None else f"{path}:"
     matching = [problem for problem in message.splitlines() if fragment in problem]
@@ -693,10 +693,10 @@ def test_every_problem_of_a_stage_is_reported_at_once(inputs_dir):
     edit(
         inputs_dir / WHEAT, "compute_strategy: consumer_sd", "compute_strategy: consumer_sdd"
     )
-    edit(inputs_dir / "global.yaml", "wheat_hb_effect:", "wheat_hb_efect:")
+    edit(inputs_dir / WHEAT, "fortifiability:", "fortifyability:")
     message = load_error(inputs_dir)
     assert "unknown compute strategy 'consumer_sdd'" in message
-    assert "unknown data need 'wheat_hb_efect'" in message
+    assert "unknown data need 'fortifyability'" in message
 
 
 def test_a_later_stage_does_not_run_after_a_stage_fails(inputs_dir):
