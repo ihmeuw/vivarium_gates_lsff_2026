@@ -34,7 +34,7 @@ from tests.conftest import (
 )
 
 with use_sample_strategies():
-    SAMPLE_STRATEGIES = StrategyRegistry()
+    IDENTITY = StrategyRegistry().get_strategy("identity")
 
 WHEAT = "nigeria/wheat.yaml"
 FULL_NAMES = ("consumption.share", "consumption.mean", "consumption.sd")
@@ -430,7 +430,7 @@ def test_each_data_need_has_its_own_compute_strategy_and_parameters(inputs_dir):
     }
     for name, (strategy_name, references) in expected.items():
         need = arm[name]
-        assert need.compute_strategy == strategy_name, name
+        assert need.compute_strategy.name == strategy_name, name
         actual = {
             parameter: str(reference)
             for parameter, reference in need.parameter_references.items()
@@ -542,6 +542,7 @@ def test_data_need_is_not_built_without_a_decision_field(field):
         sources=None,
         path=WHEAT,
         line=5,
+        compute_strategy=IDENTITY,
     )
     with pytest.raises(ValueError, match=field) as error:
         InputDataNeed.from_fields(
@@ -570,6 +571,7 @@ def test_data_need_handles_each_decision_field_of_the_code(field):
     arguments = dict(
         name="consumption.mean",
         kind=_make_kind("mean"),
+        compute_strategy=IDENTITY,
         sources=None,
         path=WHEAT,
         line=5,
@@ -591,6 +593,7 @@ def test_data_need_is_not_built_without_sources():
             name="fortifiability",
             kind=kind,
             fields=_make_need_fields(),
+            compute_strategy=IDENTITY,
             sources=None,
             path=WHEAT,
             line=1,
@@ -723,14 +726,14 @@ def test_identity_data_need_in_a_group_resolves_its_value(inputs_dir):
     """A data need that uses identity takes the parameter `value` from a source of the
     group."""
     mean = load(inputs_dir)["consumption.mean"]
-    assert mean.compute_strategy == "identity"
+    assert mean.compute_strategy.name == "identity"
     # The parameter name is `value`, not the short name `mean`
     assert set(mean.parameters) == {"value"}
     assert mean.parameters["value"].unit == "g/day"
     table = mean.parameters["value"].table
     assert _get_values_by_quintile(table) == pytest.approx(MEAN)
 
-    result = SAMPLE_STRATEGIES.get_strategy(mean.compute_strategy).call(mean.parameters)
+    result = mean.compute_strategy.call(mean.parameters)
     assert set(result["value_name"]) == {"value"}
     assert _get_values_by_quintile(result) == pytest.approx(MEAN)
 
@@ -767,7 +770,7 @@ def test_strategy_of_a_data_need_in_a_group_gives_the_expected_values(inputs_dir
     """Calling the strategy of `consumption.sd` with its resolved parameters gives the
     expected SD for each wealth quintile."""
     sd = load(inputs_dir)["consumption.sd"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(sd.compute_strategy)
+    strategy = sd.compute_strategy
 
     result = strategy.call(sd.parameters)
 
@@ -789,7 +792,7 @@ def test_strategy_of_a_data_need_in_a_group_gives_the_expected_values(inputs_dir
 def test_strategy_of_a_data_need_in_a_group_converts_its_unit(inputs_dir):
     """Calling the strategy of `consumption.share` gives the share as a proportion."""
     share = load(inputs_dir)["consumption.share"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(share.compute_strategy)
+    strategy = share.compute_strategy
 
     result = strategy.call(share.parameters)
 
@@ -811,7 +814,7 @@ def test_data_need_outside_a_group_loads_as_before(inputs_dir):
     assert fortifiability.reason == "All wheat flour in Nigeria is industrially milled"
     assert fortifiability.decider == "research team"
     assert str(fortifiability.date_of_decision) == "2026-10-01"
-    assert fortifiability.compute_strategy == "identity"
+    assert fortifiability.compute_strategy.name == "identity"
     assert fortifiability.path == WHEAT
     assert fortifiability.line == _get_line(inputs_dir / WHEAT, "fortifiability:")
     # Its own sources, and not those of the group
@@ -836,12 +839,12 @@ def test_each_data_need_of_a_group_resolves_one_value(
     need = arm[f"u5_consumption.{short_name}"]
     assert need.kind.group_kind.name == "u5_consumption"
     assert need.kind.unit == "g/day"
-    assert need.compute_strategy == strategy_name
+    assert need.compute_strategy.name == strategy_name
     assert set(need.parameters) == parameter_names
     # Each data need of the group holds both sources of the group
     assert list(need.sources) == ["nfcms_u5_mean", "nfcms_u5_sd"]
 
-    result = SAMPLE_STRATEGIES.get_strategy(need.compute_strategy).call(need.parameters)
+    result = need.compute_strategy.call(need.parameters)
     assert set(result["value_name"]) == {"value"}
     # One value for each sex and age group
     assert len(result) == 4

@@ -7,8 +7,7 @@ import dataclasses
 import pandas as pd
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import layout
-from lsff_utils.data_prep.inputs import input_data_need
+from lsff_utils.data_prep import data_need, layout
 from lsff_utils.data_prep.layout import Scope
 
 _ACTIVE_STAGES = ("data_prep", "results")
@@ -38,10 +37,10 @@ class Arm:
             If the vehicle or a fortificant has a dot.
         """
         # A data need name can hold the vehicle or a fortificant
-        input_data_need.check_no_dot(self.vehicle, f"vehicle of the {self.location} arm")
+        data_need.check_no_dot(self.vehicle, f"vehicle of the {self.location} arm")
         owner = f"fortificant of the {self.location} {self.vehicle} arm"
         for fortificant in self.fortificants:
-            input_data_need.check_no_dot(fortificant, owner)
+            data_need.check_no_dot(fortificant, owner)
 
     @classmethod
     def from_rows(cls, location: str, vehicle: str, rows: pd.DataFrame) -> Arm:

@@ -497,6 +497,7 @@ def _build_need(
     If the parameters have a problem, add it and return None. Also return None if one of
     the sources has a problem, which `_parse_sources` has added.
     """
+    strategy = registry.get_strategy(body["compute_strategy"])
     count = problems.count
     validation.check_parameters(
         display_path=display_path,
@@ -506,7 +507,7 @@ def _build_need(
         parameters_line=reader.get_key_line(body, "parameters", line),
         sources=sources,
         invalid_source_names=invalid_source_names,
-        strategy=registry.get_strategy(body["compute_strategy"]),
+        strategy=strategy,
         problems=problems,
     )
     # A data need is built only if its parameters and every source have no problems
@@ -516,6 +517,7 @@ def _build_need(
         name=name,
         kind=need_kind,
         fields=body,
+        compute_strategy=strategy,
         # A data need in a group reads its sources from the group
         sources=None if group is not None else sources,
         path=display_path,

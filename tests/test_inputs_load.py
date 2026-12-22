@@ -9,11 +9,8 @@ from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.input_data_need import GatesSourceValue, Source
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
-from tests.conftest import NIGERIA_WHEAT, line_of, load, use_sample_strategies
-
-with use_sample_strategies():
-    SAMPLE_STRATEGIES = StrategyRegistry()
+from lsff_utils.data_prep.strategies import UNITS
+from tests.conftest import NIGERIA_WHEAT, line_of, load
 
 REAL_CONFIG_DIR = Path(__file__).resolve().parents[1] / "0050_config"
 
@@ -46,22 +43,18 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
 
     # A strategy that returns one number for each wealth quintile
     consumption_sd = arm["consumption.sd"]
-    result = SAMPLE_STRATEGIES.get_strategy(consumption_sd.compute_strategy).call(
-        consumption_sd.parameters
-    )
+    result = consumption_sd.compute_strategy.call(consumption_sd.parameters)
     assert set(result.value_name) == {"value"}
     assert len(result) == 5
 
     # A strategy that returns one number for each sex and age group
     u5_sd = arm["u5_consumption.sd"]
-    result = SAMPLE_STRATEGIES.get_strategy(u5_sd.compute_strategy).call(u5_sd.parameters)
+    result = u5_sd.compute_strategy.call(u5_sd.parameters)
     assert set(result.value_name) == {"value"}
     assert len(result) == 4
 
     concentration = arm["iron_baseline_concentration"]
-    result = SAMPLE_STRATEGIES.get_strategy(concentration.compute_strategy).call(
-        concentration.parameters
-    )
+    result = concentration.compute_strategy.call(concentration.parameters)
     assert result.value.tolist() == [40.0]
 
 
@@ -297,7 +290,7 @@ def test_data_needs_are_typed(inputs_dir):
     assert consumption.reason == "Survey SD rescaled to consumers with a constant CV"
     assert consumption.decider == "research team"
     assert str(consumption.date_of_decision) == "2026-10-02"
-    assert consumption.compute_strategy == "consumer_sd"
+    assert consumption.compute_strategy.name == "consumer_sd"
     references = consumption.parameter_references
     assert {name: str(reference) for name, reference in references.items()} == {
         "share": "nfcms_2021.share",
@@ -314,7 +307,7 @@ def test_data_needs_are_typed(inputs_dir):
     assert fortifiability.reason == "All wheat flour in Nigeria is industrially milled"
     assert fortifiability.decider == "research team"
     assert str(fortifiability.date_of_decision) == "2026-10-01"
-    assert fortifiability.compute_strategy == "identity"
+    assert fortifiability.compute_strategy.name == "identity"
     assert fortifiability.line == 63
     value = fortifiability.parameter_references["value"]
     assert (value.source_name, value.value_name, str(value)) == (

@@ -7,6 +7,7 @@ import pytest
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputDataNeed, resolve
 from lsff_utils.data_prep.inputs.errors import InputError, Problem, ProblemCollector
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
+from lsff_utils.data_prep.strategies import StrategyRegistry
 from tests.conftest import edit, line_of, load, use_lookup
 
 QUINTILES = ["1", "2", "3", "4", "5"]
@@ -49,7 +50,7 @@ def test_file_labels_are_read_as_strings_and_totals_are_dropped(tmp_path):
 def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
     """The loader does not convert units. It passes each value's unit on to `call`."""
     consumption = load(inputs_dir)["consumption.sd"]
-    assert consumption.compute_strategy == "consumer_sd"
+    assert consumption.compute_strategy.name == "consumer_sd"
     assert set(consumption.parameters) == {"share", "mean", "survey_sd"}
     units = {name: parameter.unit for name, parameter in consumption.parameters.items()}
     assert units == {"share": "%", "mean": "g/day", "survey_sd": "g/day"}
@@ -92,6 +93,7 @@ def test_parameters_of_an_unresolved_data_need_raise():
             "compute_strategy": "identity",
             "parameters": {"value": "assumed_all"},
         },
+        compute_strategy=StrategyRegistry().get_strategy("identity"),
         sources={},
         path="nigeria/wheat.yaml",
         line=1,
