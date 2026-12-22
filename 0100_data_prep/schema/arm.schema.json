@@ -588,6 +588,14 @@
       ],
       "description": "Value in proportion."
     },
+    "folate_baseline_full_coverage": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in proportion."
+    },
     "folate_intervention_concentration": {
       "allOf": [
         {
@@ -637,6 +645,14 @@
       "description": "Value in proportion."
     },
     "iron_baseline_effectiveness": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in proportion."
+    },
+    "iron_baseline_full_coverage": {
       "allOf": [
         {
           "$ref": "#/definitions/data_need"

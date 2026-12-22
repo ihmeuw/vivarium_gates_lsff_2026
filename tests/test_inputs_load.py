@@ -114,6 +114,7 @@ def test_real_kinds_are_well_formed():
         "u5_consumption.sd",
         "fortifiability",
         "{fortificant}_baseline_coverage",
+        "{fortificant}_baseline_full_coverage",
         "{fortificant}_baseline_effectiveness",
         "{fortificant}_baseline_concentration",
         "{fortificant}_intervention_coverage",
@@ -124,15 +125,13 @@ def test_real_kinds_are_well_formed():
         "partial_coverage_amount.mean",
         "partial_coverage_amount.sd",
         "wealth_quintile_probabilities",
-        "hemoglobin_pregnant.mean",
-        "hemoglobin_pregnant.sd",
-        "hemoglobin_not_pregnant.mean",
-        "hemoglobin_not_pregnant.sd",
+        "hemoglobin.mean",
+        "hemoglobin.sd",
         "maternal_disorders_incidence_disparities",
         "birth_weight_disparities",
     } <= names
     # A group is not a kind of its own
-    assert not {"consumption", "u5_consumption", "hemoglobin_pregnant"} & names
+    assert not {"consumption", "u5_consumption", "hemoglobin"} & names
     for need in DATA_NEED_KINDS:
         assert isinstance(need.scope, Scope), need.name
         assert need.unit in UNITS, need.name
@@ -170,10 +169,8 @@ def test_microdata_kinds_have_their_scopes_and_units():
         "partial_coverage_amount.mean": (Scope.ARM, "proportion"),
         "partial_coverage_amount.sd": (Scope.ARM, "proportion"),
         "wealth_quintile_probabilities": (Scope.LOCATION, "proportion"),
-        "hemoglobin_pregnant.mean": (Scope.LOCATION, "g/L"),
-        "hemoglobin_pregnant.sd": (Scope.LOCATION, "g/L"),
-        "hemoglobin_not_pregnant.mean": (Scope.LOCATION, "g/L"),
-        "hemoglobin_not_pregnant.sd": (Scope.LOCATION, "g/L"),
+        "hemoglobin.mean": (Scope.LOCATION, "g/L"),
+        "hemoglobin.sd": (Scope.LOCATION, "g/L"),
         "maternal_disorders_incidence_disparities": (Scope.LOCATION, "proportion"),
         "birth_weight_disparities": (Scope.LOCATION, "g"),
     }
@@ -192,6 +189,15 @@ def test_microdata_kinds_are_required_by_their_arms():
     wheat = allowed_contents_by_path["india/wheat.yaml"].groups["partial_coverage_amount"]
     assert rice["mean"].requiring_arms == [india_rice]
     assert wheat["mean"].requiring_arms == []
+    # Only India rice requires full coverage, which differs from any coverage there
+    rice_full = allowed_contents_by_path["india/rice.yaml"].data_needs[
+        "iron_baseline_full_coverage"
+    ]
+    wheat_full = allowed_contents_by_path["india/wheat.yaml"].data_needs[
+        "iron_baseline_full_coverage"
+    ]
+    assert rice_full.requiring_arms == [india_rice]
+    assert wheat_full.requiring_arms == []
     # Every arm requires the DHS data needs of its location file
     india = allowed_contents_by_path["india/location.yaml"]
     ethiopia = allowed_contents_by_path["ethiopia/location.yaml"]
@@ -199,7 +205,7 @@ def test_microdata_kinds_are_required_by_their_arms():
         india_rice,
         india_wheat,
     ]
-    assert ethiopia.groups["hemoglobin_pregnant"]["sd"].requiring_arms == [ethiopia_wheat]
+    assert ethiopia.groups["hemoglobin"]["sd"].requiring_arms == [ethiopia_wheat]
     # Only India and Nigeria require the maternal disorders disparities
     maternal = "maternal_disorders_incidence_disparities"
     assert india.data_needs[maternal].requiring_arms == [india_rice, india_wheat]
