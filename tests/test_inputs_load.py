@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import arms
+from lsff_utils.data_prep import arms, compute, outputs
 from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
@@ -13,7 +13,8 @@ from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS
 from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, line_of, load
 
-REAL_CONFIG_DIR = Path(__file__).resolve().parents[1] / "0050_config"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REAL_CONFIG_DIR = REPO_ROOT / "0050_config"
 
 
 @pytest.fixture
@@ -114,6 +115,7 @@ def test_real_kinds_are_well_formed():
         "u5_consumption.sd",
         "fortifiability",
         "{fortificant}_baseline_coverage",
+        "{fortificant}_baseline_full_coverage",
         "{fortificant}_baseline_effectiveness",
         "{fortificant}_baseline_concentration",
         "{fortificant}_intervention_coverage",
@@ -123,7 +125,8 @@ def test_real_kinds_are_well_formed():
         "bw_effect",
         "partial_coverage_amount.mean",
         "partial_coverage_amount.sd",
-        "wealth_quintile_probabilities",
+        "wealth_quintile_probabilities_pregnant",
+        "wealth_quintile_probabilities_not_pregnant",
         "hemoglobin_pregnant.mean",
         "hemoglobin_pregnant.sd",
         "hemoglobin_not_pregnant.mean",
@@ -169,7 +172,8 @@ def test_microdata_kinds_have_their_scopes_and_units():
     expected = {
         "partial_coverage_amount.mean": (Scope.ARM, "proportion"),
         "partial_coverage_amount.sd": (Scope.ARM, "proportion"),
-        "wealth_quintile_probabilities": (Scope.LOCATION, "proportion"),
+        "wealth_quintile_probabilities_pregnant": (Scope.LOCATION, "proportion"),
+        "wealth_quintile_probabilities_not_pregnant": (Scope.LOCATION, "proportion"),
         "hemoglobin_pregnant.mean": (Scope.LOCATION, "g/L"),
         "hemoglobin_pregnant.sd": (Scope.LOCATION, "g/L"),
         "hemoglobin_not_pregnant.mean": (Scope.LOCATION, "g/L"),
@@ -192,6 +196,15 @@ def test_microdata_kinds_are_required_by_their_arms():
     wheat = allowed_contents_by_path["india/wheat.yaml"].groups["partial_coverage_amount"]
     assert rice["mean"].requiring_arms == [india_rice]
     assert wheat["mean"].requiring_arms == []
+    # Only India rice requires full coverage, which differs from any coverage there
+    rice_full = allowed_contents_by_path["india/rice.yaml"].data_needs[
+        "iron_baseline_full_coverage"
+    ]
+    wheat_full = allowed_contents_by_path["india/wheat.yaml"].data_needs[
+        "iron_baseline_full_coverage"
+    ]
+    assert rice_full.requiring_arms == [india_rice]
+    assert wheat_full.requiring_arms == []
     # Every arm requires the DHS data needs of its location file
     india = allowed_contents_by_path["india/location.yaml"]
     ethiopia = allowed_contents_by_path["ethiopia/location.yaml"]
@@ -401,3 +414,19 @@ def test_data_needs_are_typed(inputs_dir):
         None,
         "assumed_all",
     )
+
+
+def test_committed_inputs_give_every_required_output(real_arms, tmp_path):
+    """The inputs files under 0100_data_prep/inputs/ load and compute, with the extracts
+    under 0100_data_prep/extracts/, for every arm that the real arm list makes active."""
+    data_prep = REPO_ROOT / "0100_data_prep"
+    required = outputs.get_required_output_files(real_arms)
+    assert set(required) == {
+        arm.get_file(scope) for arm in real_arms if arm.is_active() for scope in Scope
+    }
+    for inputs_file, output_files in required.items():
+        compute.compute_data_needs(
+            data_prep / "inputs", inputs_file, data_prep / "extracts", tmp_path
+        )
+        missing = [path for path in output_files if not (tmp_path / path).is_file()]
+        assert not missing, inputs_file

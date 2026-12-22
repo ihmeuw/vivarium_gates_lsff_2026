@@ -631,7 +631,15 @@
       ],
       "description": "Value in proportion."
     },
-    "wealth_quintile_probabilities": {
+    "wealth_quintile_probabilities_not_pregnant": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in proportion."
+    },
+    "wealth_quintile_probabilities_pregnant": {
       "allOf": [
         {
           "$ref": "#/definitions/data_need"

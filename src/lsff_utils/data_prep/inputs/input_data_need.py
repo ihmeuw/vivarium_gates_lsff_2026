@@ -238,6 +238,11 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
     ),
     DataNeedKind(short_name="fortifiability", unit="proportion"),
     DataNeedKind(short_name="{fortificant}_baseline_coverage", unit="proportion"),
+    DataNeedKind(
+        short_name="{fortificant}_baseline_full_coverage",
+        unit="proportion",
+        required=_is_india_rice_arm,
+    ),
     DataNeedKind(short_name="{fortificant}_baseline_effectiveness", unit="proportion"),
     DataNeedKind(short_name="{fortificant}_baseline_concentration", unit="mcg/g"),
     DataNeedKind(
@@ -268,7 +273,14 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         required=_is_iron_arm,
     ),
     DataNeedKind(
-        short_name="wealth_quintile_probabilities", _scope=Scope.LOCATION, unit="proportion"
+        short_name="wealth_quintile_probabilities_pregnant",
+        _scope=Scope.LOCATION,
+        unit="proportion",
+    ),
+    DataNeedKind(
+        short_name="wealth_quintile_probabilities_not_pregnant",
+        _scope=Scope.LOCATION,
+        unit="proportion",
     ),
     DataNeedKind(short_name="mean", group_kind=_HEMOGLOBIN_PREGNANT, unit="g/L"),
     DataNeedKind(short_name="sd", group_kind=_HEMOGLOBIN_PREGNANT, unit="g/L"),

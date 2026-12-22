@@ -1,0 +1,99 @@
+# yaml-language-server: $schema=../../schema/location.schema.json
+wealth_quintile_probabilities_pregnant:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  compute_strategy: identity
+  parameters:
+    value: dhs.wealth_quintile_probabilities
+  sources:
+    dhs:
+      citation: Ethiopia DHS 2016
+      values:
+        wealth_quintile_probabilities:
+          metric: wealth_quintile_probabilities
+          pregnant: pregnant
+          units: proportion
+
+wealth_quintile_probabilities_not_pregnant:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  compute_strategy: identity
+  parameters:
+    value: dhs.wealth_quintile_probabilities
+  sources:
+    dhs:
+      citation: Ethiopia DHS 2016
+      values:
+        wealth_quintile_probabilities:
+          metric: wealth_quintile_probabilities
+          pregnant: not_pregnant
+          units: proportion
+
+hemoglobin_pregnant:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  sources:
+    dhs:
+      citation: Ethiopia DHS 2016
+      values:
+        mean:
+          metric: hemoglobin_mean_disparities
+          pregnant: pregnant
+          units: g/L
+        sd:
+          metric: hemoglobin_sd_disparities
+          pregnant: pregnant
+          units: g/L
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: dhs.mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: dhs.sd
+
+hemoglobin_not_pregnant:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  sources:
+    dhs:
+      citation: Ethiopia DHS 2016
+      values:
+        mean:
+          metric: hemoglobin_mean_disparities
+          pregnant: not_pregnant
+          units: g/L
+        sd:
+          metric: hemoglobin_sd_disparities
+          pregnant: not_pregnant
+          units: g/L
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: dhs.mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: dhs.sd
+
+birth_weight_disparities:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  compute_strategy: identity
+  parameters:
+    value: dhs.birth_weight_disparities
+  sources:
+    dhs:
+      citation: Ethiopia DHS 2016
+      values:
+        birth_weight_disparities:
+          metric: birth_weight_disparities
+          units: g

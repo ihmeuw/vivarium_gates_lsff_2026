@@ -317,7 +317,7 @@ def test_computed_outputs_include_every_required_output(small_inputs_dir):
 def test_snakemake_runs_only_the_rule_of_the_arm():
     """A Snakemake dry run for one output of Nigeria wheat plans `compute_nigeria_wheat` and no other compute rule. Skipped if Snakemake is not installed."""
     pytest.importorskip("snakemake")
-    output_file = "0100_data_prep/results/fortifiability/nigeria/wheat.csv"
+    output_file = "0100_data_prep/data_needs/fortifiability/nigeria/wheat.csv"
     # Forced, because Snakemake plans nothing for an output that is up to date
     options = ["-n", "-f", "-c1", "--config", "write_local=true", "env_setup=true"]
     # Use the source of this checkout, and not an installed copy of another one
