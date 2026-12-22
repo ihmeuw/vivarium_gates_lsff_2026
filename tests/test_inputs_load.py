@@ -200,7 +200,7 @@ def test_microdata_kinds_are_required_by_their_arms():
         india_wheat,
     ]
     assert ethiopia.groups["hemoglobin_pregnant"]["sd"].requiring_arms == [ethiopia_wheat]
-    # Only India and Nigeria require the maternal disorders disparities
+    # Only arms that fortify with iron require the maternal disorders disparities
     maternal = "maternal_disorders_incidence_disparities"
     assert india.data_needs[maternal].requiring_arms == [india_rice, india_wheat]
     assert ethiopia.data_needs[maternal].requiring_arms == []

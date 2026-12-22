@@ -183,11 +183,6 @@ def _is_iron_arm(arm: Arm) -> bool:
     return "iron" in arm.fortificants
 
 
-def _is_maternal_disorders_arm(arm: Arm) -> bool:
-    """Only India and Nigeria arms require the data need."""
-    return arm.location in ("india", "nigeria")
-
-
 def _is_india_rice_arm(arm: Arm) -> bool:
     """Only the India rice arm requires the data need."""
     return (arm.location, arm.vehicle) == ("india", "rice")
@@ -271,7 +266,7 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         short_name="maternal_disorders_incidence_disparities",
         _scope=Scope.LOCATION,
         unit="proportion",
-        required=_is_maternal_disorders_arm,
+        required=_is_iron_arm,
     ),
     DataNeedKind(short_name="birth_weight_disparities", _scope=Scope.LOCATION, unit="g"),
 ]
