@@ -27,7 +27,7 @@ consumption:
         value: mean
     sd:
       reason: 'Nigeria rice SDs from the NFCMS CV applied to consumers (CONSUMPTION_DISTRIBUTION.md section
-        4): per capita, the NFCMS SDs as published make consumer variance negative (e.g. poorest quintile
+        4, in git history before PR 95): per capita, the NFCMS SDs as published make consumer variance negative (e.g. poorest quintile
         needs SD >= 48.1, NFCMS 24.8)'
       decider: Nathaniel
       date_of_decision: 2026-10-09
@@ -54,7 +54,7 @@ u5_consumption:
       parameters:
         value: mean
     sd:
-      reason: 'As P008, for U5 rows: per capita, the NFCMS U5 SDs (Table 173) make consumer variance negative
+      reason: 'As consumption.sd, for U5 rows: per capita, the NFCMS U5 SDs (Table 173) make consumer variance negative
         at national WRA coverage'
       decider: Nathaniel
       date_of_decision: 2026-10-09

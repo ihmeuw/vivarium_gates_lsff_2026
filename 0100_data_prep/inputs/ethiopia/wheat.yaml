@@ -38,8 +38,8 @@ consumption:
         a rough estimate among consumers from 2013 Ethiopia National Food Consumption Survey, which only
         reported median and IQR (see literature extraction sheet). 0.72 is also close to the previous
         placeholder value of 0.7, about the middle of Nigeria wheat's consumer CVs (0.53-0.83 by quintile,
-        from NFCMS via D007); SDs follow each quintile's GF mean and the 0.4 national coverage. Reported
-        as 'placeholder remains' in review.csv
+        from NFCMS, see consumption.sd in nigeria/wheat.yaml); SDs follow each quintile's GF mean and the
+        0.4 national coverage
       decider: Nathaniel
       date_of_decision: 2026-10-28
       compute_strategy: identity

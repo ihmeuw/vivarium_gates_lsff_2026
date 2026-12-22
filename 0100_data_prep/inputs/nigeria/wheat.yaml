@@ -28,7 +28,7 @@ consumption:
         value: mean
     sd:
       reason: NFCMS usual-intake SDs are incompatible with the zero-inflated model at 19-35% coverage;
-        give consumers the NFCMS CV (CONSUMPTION_DISTRIBUTION.md section 4)
+        give consumers the NFCMS CV (CONSUMPTION_DISTRIBUTION.md section 4, in git history before PR 95)
       decider: Nathaniel
       date_of_decision: 2026-10-02
       compute_strategy: identity
@@ -54,7 +54,7 @@ u5_consumption:
       parameters:
         value: mean
     sd:
-      reason: As D007, for U5 rows
+      reason: As consumption.sd, for U5 rows
       decider: Nathaniel
       date_of_decision: 2026-10-02
       compute_strategy: identity
