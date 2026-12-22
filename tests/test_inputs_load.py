@@ -125,14 +125,17 @@ def test_real_kinds_are_well_formed():
         "bw_effect",
         "partial_coverage_amount.mean",
         "partial_coverage_amount.sd",
-        "wealth_quintile_probabilities",
-        "hemoglobin.mean",
-        "hemoglobin.sd",
+        "wealth_quintile_probabilities_pregnant",
+        "wealth_quintile_probabilities_not_pregnant",
+        "hemoglobin_pregnant.mean",
+        "hemoglobin_pregnant.sd",
+        "hemoglobin_not_pregnant.mean",
+        "hemoglobin_not_pregnant.sd",
         "maternal_disorders_incidence_disparities",
         "birth_weight_disparities",
     } <= names
     # A group is not a kind of its own
-    assert not {"consumption", "u5_consumption", "hemoglobin"} & names
+    assert not {"consumption", "u5_consumption", "hemoglobin_pregnant"} & names
     for need in DATA_NEED_KINDS:
         assert isinstance(need.scope, Scope), need.name
         assert need.unit in UNITS, need.name
@@ -169,9 +172,12 @@ def test_microdata_kinds_have_their_scopes_and_units():
     expected = {
         "partial_coverage_amount.mean": (Scope.ARM, "proportion"),
         "partial_coverage_amount.sd": (Scope.ARM, "proportion"),
-        "wealth_quintile_probabilities": (Scope.LOCATION, "proportion"),
-        "hemoglobin.mean": (Scope.LOCATION, "g/L"),
-        "hemoglobin.sd": (Scope.LOCATION, "g/L"),
+        "wealth_quintile_probabilities_pregnant": (Scope.LOCATION, "proportion"),
+        "wealth_quintile_probabilities_not_pregnant": (Scope.LOCATION, "proportion"),
+        "hemoglobin_pregnant.mean": (Scope.LOCATION, "g/L"),
+        "hemoglobin_pregnant.sd": (Scope.LOCATION, "g/L"),
+        "hemoglobin_not_pregnant.mean": (Scope.LOCATION, "g/L"),
+        "hemoglobin_not_pregnant.sd": (Scope.LOCATION, "g/L"),
         "maternal_disorders_incidence_disparities": (Scope.LOCATION, "proportion"),
         "birth_weight_disparities": (Scope.LOCATION, "g"),
     }
@@ -206,7 +212,7 @@ def test_microdata_kinds_are_required_by_their_arms():
         india_rice,
         india_wheat,
     ]
-    assert ethiopia.groups["hemoglobin"]["sd"].requiring_arms == [ethiopia_wheat]
+    assert ethiopia.groups["hemoglobin_pregnant"]["sd"].requiring_arms == [ethiopia_wheat]
     # Only arms that fortify with iron require the maternal disorders disparities
     maternal = "maternal_disorders_incidence_disparities"
     assert india.data_needs[maternal].requiring_arms == [india_rice, india_wheat]

@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=../../schema/arm.schema.json
 consumption:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   sources:
     hces:
       citation: India HCES 2023-2024
@@ -31,10 +31,9 @@ consumption:
         value: hces.sd
 
 fortifiability:
-  reason: 'No recorded decision. In results/ since at least 2026-11-23, from git history. TODO: MIC-7910
-    remove the CSV when the lookup is supported'
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: 'No recorded decision. TODO: MIC-7910 remove the CSV when the lookup is supported'
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -74,9 +73,9 @@ folate_baseline_effectiveness:
       units: proportion
 
 folate_baseline_concentration:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -87,9 +86,9 @@ folate_baseline_concentration:
       units: mcg/g
 
 folate_intervention_coverage:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -100,9 +99,9 @@ folate_intervention_coverage:
       units: proportion
 
 folate_intervention_effectiveness:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -113,9 +112,9 @@ folate_intervention_effectiveness:
       units: proportion
 
 folate_intervention_concentration:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -155,9 +154,9 @@ iron_baseline_effectiveness:
       units: proportion
 
 iron_baseline_concentration:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -168,9 +167,9 @@ iron_baseline_concentration:
       units: mcg/g
 
 iron_intervention_coverage:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -181,9 +180,9 @@ iron_intervention_coverage:
       units: proportion
 
 iron_intervention_effectiveness:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -194,9 +193,9 @@ iron_intervention_effectiveness:
       units: proportion
 
 iron_intervention_concentration:
-  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
-  decider: research team
-  date_of_decision: 2026-11-23
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build

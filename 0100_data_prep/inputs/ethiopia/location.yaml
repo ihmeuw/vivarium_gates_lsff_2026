@@ -1,53 +1,92 @@
 # yaml-language-server: $schema=../../schema/location.schema.json
-wealth_quintile_probabilities:
-  reason: 'No recorded decision. In results/ since at least 2024-08-07, from git history. Women only:
-    pregnant women for ages 15 to 50, and women who are not pregnant for ages 5 to 15 and 50 and over,
-    as the pregnancy sim reads it today. TODO: MIC-7910 remove the CSV when the lookup is supported'
-  decider: research team
-  date_of_decision: 2024-08-07
+wealth_quintile_probabilities_pregnant:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
-    value: extraction_build
+    value: dhs.wealth_quintile_probabilities
   sources:
-    extraction_build:
+    dhs:
       citation: Ethiopia DHS 2016
-      file: ethiopia_wealth_quintile_probabilities.csv
-      units: proportion
+      values:
+        wealth_quintile_probabilities:
+          metric: wealth_quintile_probabilities
+          pregnant: pregnant
+          units: proportion
 
-hemoglobin:
+wealth_quintile_probabilities_not_pregnant:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  compute_strategy: identity
+  parameters:
+    value: dhs.wealth_quintile_probabilities
   sources:
-    mean:
+    dhs:
       citation: Ethiopia DHS 2016
-      file: ethiopia_hemoglobin_mean.csv
-      units: g/L
-    sd:
+      values:
+        wealth_quintile_probabilities:
+          metric: wealth_quintile_probabilities
+          pregnant: not_pregnant
+          units: proportion
+
+hemoglobin_pregnant:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  sources:
+    dhs:
       citation: Ethiopia DHS 2016
-      file: ethiopia_hemoglobin_sd.csv
-      units: g/L
+      values:
+        mean:
+          metric: hemoglobin_mean_disparities
+          pregnant: pregnant
+          units: g/L
+        sd:
+          metric: hemoglobin_sd_disparities
+          pregnant: pregnant
+          units: g/L
   data_needs:
     mean:
-      reason: 'No recorded decision. In results/ since at least 2024-08-07, from git history. Women only:
-        pregnant women for ages 15 and over, and women who are not pregnant for ages 5 to 15, as the pregnancy
-        sim reads it today. TODO: MIC-7910 remove the CSV when the lookup is supported'
-      decider: research team
-      date_of_decision: 2024-08-07
       compute_strategy: identity
       parameters:
-        value: mean
+        value: dhs.mean
     sd:
-      reason: 'No recorded decision. In results/ since at least 2024-08-07, from git history. Women only:
-        pregnant women for ages 15 and over, and women who are not pregnant for ages 5 to 15, as the pregnancy
-        sim reads it today. TODO: MIC-7910 remove the CSV when the lookup is supported'
-      decider: research team
-      date_of_decision: 2024-08-07
       compute_strategy: identity
       parameters:
-        value: sd
+        value: dhs.sd
+
+hemoglobin_not_pregnant:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  sources:
+    dhs:
+      citation: Ethiopia DHS 2016
+      values:
+        mean:
+          metric: hemoglobin_mean_disparities
+          pregnant: not_pregnant
+          units: g/L
+        sd:
+          metric: hemoglobin_sd_disparities
+          pregnant: not_pregnant
+          units: g/L
+  data_needs:
+    mean:
+      compute_strategy: identity
+      parameters:
+        value: dhs.mean
+    sd:
+      compute_strategy: identity
+      parameters:
+        value: dhs.sd
 
 birth_weight_disparities:
-  reason: No recorded decision. In results/ since at least 2024-08-07, from git history
-  decider: research team
-  date_of_decision: 2024-08-07
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: dhs.birth_weight_disparities

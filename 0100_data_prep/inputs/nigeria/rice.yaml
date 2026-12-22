@@ -1,5 +1,8 @@
 # yaml-language-server: $schema=../../schema/arm.schema.json
 consumption:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   sources:
     share:
       citation: 'Literature extraction: INTAKE'
@@ -15,16 +18,10 @@ consumption:
       units: g/day
   data_needs:
     share:
-      reason: No recorded decision. In results/ since at least 2024-08-31, from git history
-      decider: research team
-      date_of_decision: 2024-08-31
       compute_strategy: identity
       parameters:
         value: share
     mean:
-      reason: No recorded decision. In results/ since at least 2026-10-09, from git history
-      decider: research team
-      date_of_decision: 2026-10-09
       compute_strategy: identity
       parameters:
         value: mean
@@ -39,9 +36,9 @@ consumption:
         value: sd
 
 u5_consumption:
-  reason: No recorded decision. In results/ since at least 2026-10-09, from git history
-  decider: research team
-  date_of_decision: 2026-10-09
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   sources:
     mean:
       citation: 'Literature extraction: NFCMS, Table 173, p 223'
@@ -66,10 +63,9 @@ u5_consumption:
         value: sd
 
 fortifiability:
-  reason: 'No recorded decision. In results/ since at least 2026-10-05, from git history. TODO: MIC-7910
-    remove the CSV when the lookup is supported'
-  decider: research team
-  date_of_decision: 2026-10-05
+  reason: 'No recorded decision. TODO: MIC-7910 remove the CSV when the lookup is supported'
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -80,9 +76,9 @@ fortifiability:
       units: proportion
 
 folate_baseline_coverage:
-  reason: No recorded decision. In results/ since at least 2024-08-31, from git history
-  decider: research team
-  date_of_decision: 2024-08-31
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -93,9 +89,9 @@ folate_baseline_coverage:
       units: proportion
 
 folate_baseline_effectiveness:
-  reason: No recorded decision. In results/ since at least 2026-11-04, from git history
-  decider: research team
-  date_of_decision: 2026-11-04
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -106,9 +102,9 @@ folate_baseline_effectiveness:
       units: proportion
 
 folate_baseline_concentration:
-  reason: No recorded decision. In results/ since at least 2024-08-31, from git history
-  decider: research team
-  date_of_decision: 2024-08-31
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -119,9 +115,9 @@ folate_baseline_concentration:
       units: mcg/g
 
 folate_intervention_coverage:
-  reason: No recorded decision. In results/ since at least 2026-10-05, from git history
-  decider: research team
-  date_of_decision: 2026-10-05
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -132,9 +128,9 @@ folate_intervention_coverage:
       units: proportion
 
 folate_intervention_effectiveness:
-  reason: No recorded decision. In results/ since at least 2026-10-05, from git history
-  decider: research team
-  date_of_decision: 2026-10-05
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -145,9 +141,9 @@ folate_intervention_effectiveness:
       units: proportion
 
 folate_intervention_concentration:
-  reason: No recorded decision. In results/ since at least 2024-08-31, from git history
-  decider: research team
-  date_of_decision: 2024-08-31
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -158,9 +154,9 @@ folate_intervention_concentration:
       units: mcg/g
 
 iron_baseline_coverage:
-  reason: No recorded decision. In results/ since at least 2024-08-31, from git history
-  decider: research team
-  date_of_decision: 2024-08-31
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -171,9 +167,9 @@ iron_baseline_coverage:
       units: proportion
 
 iron_baseline_effectiveness:
-  reason: No recorded decision. In results/ since at least 2026-11-04, from git history
-  decider: research team
-  date_of_decision: 2026-11-04
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -184,9 +180,9 @@ iron_baseline_effectiveness:
       units: proportion
 
 iron_baseline_concentration:
-  reason: No recorded decision. In results/ since at least 2024-08-31, from git history
-  decider: research team
-  date_of_decision: 2024-08-31
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -197,9 +193,9 @@ iron_baseline_concentration:
       units: mcg/g
 
 iron_intervention_coverage:
-  reason: No recorded decision. In results/ since at least 2026-10-05, from git history
-  decider: research team
-  date_of_decision: 2026-10-05
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -210,9 +206,9 @@ iron_intervention_coverage:
       units: proportion
 
 iron_intervention_effectiveness:
-  reason: No recorded decision. In results/ since at least 2026-10-05, from git history
-  decider: research team
-  date_of_decision: 2026-10-05
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -223,9 +219,9 @@ iron_intervention_effectiveness:
       units: proportion
 
 iron_intervention_concentration:
-  reason: No recorded decision. In results/ since at least 2024-08-31, from git history
-  decider: research team
-  date_of_decision: 2024-08-31
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
