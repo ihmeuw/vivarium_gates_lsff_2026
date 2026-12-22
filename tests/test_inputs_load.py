@@ -4,7 +4,8 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.arms import Arm, build_arms
+from lsff_utils.data_prep import arms
+from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.input_data_need import GatesSourceValue, Source
@@ -24,7 +25,7 @@ def real_arms(monkeypatch: pytest.MonkeyPatch) -> list[Arm]:
     the package is not installed in editable mode, as in CI.
     """
     monkeypatch.setattr(config_utils, "CONFIG_DIR", REAL_CONFIG_DIR)
-    return build_arms(config_utils.get_location_fortificant_vehicle_intervention_scenarios())
+    return arms.get_configured_arms()
 
 
 def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
@@ -171,7 +172,7 @@ def test_build_allowed_contents_records_the_arms_that_require_each_name():
     ]
 
 
-def test_build_arms_gives_one_arm_per_location_and_vehicle():
+def test_configured_arms_are_one_per_location_and_vehicle(monkeypatch):
     rows = pd.DataFrame(
         [
             ("nigeria", "iron", "wheat", "low", "data_prep"),
@@ -190,7 +191,12 @@ def test_build_arms_gives_one_arm_per_location_and_vehicle():
             "run_through",
         ],
     )
-    assert build_arms(rows) == [
+    monkeypatch.setattr(
+        config_utils,
+        "get_location_fortificant_vehicle_intervention_scenarios",
+        lambda: rows,
+    )
+    assert arms.get_configured_arms() == [
         Arm("nigeria", "wheat", ("folate", "iron"), ("low", "high"), "data_prep"),
         Arm("india", "salt", ("iron",), ("intervention",), "none"),
     ]

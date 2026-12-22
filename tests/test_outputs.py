@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import layout, outputs
-from lsff_utils.data_prep.arms import Arm, build_arms
+from lsff_utils.data_prep import arms, layout, outputs
+from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.inputs import DataNeedGroupKind, DataNeedKind, input_data_need
 from lsff_utils.data_prep.layout import Scope
 from tests.conftest import NIGERIA_WHEAT, TEST_KINDS
@@ -26,7 +26,7 @@ def real_arms(monkeypatch: pytest.MonkeyPatch) -> list[Arm]:
     can be outside the repository, as in CI.
     """
     monkeypatch.setattr(config_utils, "CONFIG_DIR", REAL_CONFIG_DIR)
-    return build_arms(config_utils.get_location_fortificant_vehicle_intervention_scenarios())
+    return arms.get_configured_arms()
 
 
 @pytest.fixture
