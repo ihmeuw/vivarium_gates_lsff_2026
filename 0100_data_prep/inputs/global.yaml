@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=../schema/global.schema.json
 bouillon_hb_effect:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -14,9 +14,9 @@ bouillon_hb_effect:
       units: g/L
 
 rice_hb_effect:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -27,9 +27,9 @@ rice_hb_effect:
       units: g/L
 
 salt_hb_effect:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -41,9 +41,9 @@ salt_hb_effect:
       units: g/L
 
 wheat_hb_effect:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -55,9 +55,9 @@ wheat_hb_effect:
       units: g/L
 
 bw_effect:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
   compute_strategy: identity
   parameters:
     value: extraction_build

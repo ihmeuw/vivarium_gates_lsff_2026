@@ -203,7 +203,10 @@ def _is_india_rice_arm(arm: Arm) -> bool:
 _CONSUMPTION = DataNeedGroupKind(name="consumption")
 _U5_CONSUMPTION = DataNeedGroupKind(name="u5_consumption")
 _PARTIAL_COVERAGE_AMOUNT = DataNeedGroupKind(name="partial_coverage_amount")
-_HEMOGLOBIN = DataNeedGroupKind(name="hemoglobin", scope=Scope.LOCATION)
+_HEMOGLOBIN_PREGNANT = DataNeedGroupKind(name="hemoglobin_pregnant", scope=Scope.LOCATION)
+_HEMOGLOBIN_NOT_PREGNANT = DataNeedGroupKind(
+    name="hemoglobin_not_pregnant", scope=Scope.LOCATION
+)
 
 DATA_NEED_KINDS: list[DataNeedKind] = [
     DataNeedKind(short_name="share", group_kind=_CONSUMPTION, unit="proportion"),
@@ -270,10 +273,19 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         required=_is_iron_arm,
     ),
     DataNeedKind(
-        short_name="wealth_quintile_probabilities", _scope=Scope.LOCATION, unit="proportion"
+        short_name="wealth_quintile_probabilities_pregnant",
+        _scope=Scope.LOCATION,
+        unit="proportion",
     ),
-    DataNeedKind(short_name="mean", group_kind=_HEMOGLOBIN, unit="g/L"),
-    DataNeedKind(short_name="sd", group_kind=_HEMOGLOBIN, unit="g/L"),
+    DataNeedKind(
+        short_name="wealth_quintile_probabilities_not_pregnant",
+        _scope=Scope.LOCATION,
+        unit="proportion",
+    ),
+    DataNeedKind(short_name="mean", group_kind=_HEMOGLOBIN_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="sd", group_kind=_HEMOGLOBIN_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="mean", group_kind=_HEMOGLOBIN_NOT_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="sd", group_kind=_HEMOGLOBIN_NOT_PREGNANT, unit="g/L"),
     DataNeedKind(
         short_name="maternal_disorders_incidence_disparities",
         _scope=Scope.LOCATION,
