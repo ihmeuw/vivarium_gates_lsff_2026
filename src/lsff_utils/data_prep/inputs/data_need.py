@@ -302,29 +302,24 @@ class SourceValue:
     a dimension."""
 
     @classmethod
-    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> SourceValue:
-        """Build one value of a source from fields that give `value` or `file`.
-
-        `fields` is the mapping of a source or of a named value, as loaded. The parse
-        stage must have checked it.
-        """
-        return cls(
-            value=fields.get("value"),
-            file=fields.get("file"),
-            unit=fields["units"],
-            line=line,
-        )
-
-    @classmethod
-    def from_lookup_fields(
+    def from_fields(
         cls, source_name: str, fields: Mapping[Any, Any], line: int
     ) -> SourceValue:
-        """Build one value of a lookup source from its filters and units.
+        """Build one value of a source from its fields: a `value` or `file` and its units,
+        or, for a lookup source, its filters and units.
 
-        Every field but `units` is a filter. The source's defaults in
-        `LOOKUP_FILTER_DEFAULTS` fill the filters that are not given. `fields` is the
-        mapping of a named value, as loaded. The parse stage must have checked it.
+        For a lookup source, every field but `units` is a filter, and the source's
+        defaults in `LOOKUP_FILTER_DEFAULTS` fill the filters that are not given. `fields`
+        is the mapping of a source or of a named value, as loaded. The parse stage must
+        have checked it.
         """
+        if source_name not in LOOKUP_SOURCES:
+            return cls(
+                value=fields.get("value"),
+                file=fields.get("file"),
+                unit=fields["units"],
+                line=line,
+            )
         given = {column: value for column, value in fields.items() if column != "units"}
         return cls(
             value=None,
@@ -368,13 +363,11 @@ class Source:
             value = {}
             for value_name, value_fields in named_fields.items():
                 value_line = reader.get_key_line(named_fields, value_name, line)
-                value[str(value_name)] = (
-                    SourceValue.from_lookup_fields(name, value_fields, value_line)
-                    if name in LOOKUP_SOURCES
-                    else SourceValue.from_fields(value_fields, value_line)
+                value[str(value_name)] = SourceValue.from_fields(
+                    name, value_fields, value_line
                 )
         else:
-            value = SourceValue.from_fields(fields, line)
+            value = SourceValue.from_fields(name, fields, line)
         return cls(
             name=name,
             citation=fields.get("citation"),
