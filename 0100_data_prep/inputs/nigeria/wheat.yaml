@@ -5,8 +5,7 @@ consumption:
   date_of_decision: 2026-12-21
   sources:
     share:
-      citation: 'Literature extraction: NFCMS, Table 146, p 191; Literature extraction: Nigeria National
-        Food Consumption and Micronutrient Status Survey (NFCMS), Table 146, p 191'
+      citation: 'Literature extraction: NFCMS, Table 146, p 191'
       file: nigeria_wheat_consumption_share.csv
       units: proportion
     mean:
