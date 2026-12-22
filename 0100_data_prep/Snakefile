@@ -82,11 +82,13 @@ rule etl:
 # Data needs. One rule per YAML inputs file computes the file's data needs and writes one CSV
 # for each, so a change to one arm's YAML runs only that arm's rule. See
 # `layout.get_output_file` for the paths. The extract steps are inputs, so the rules run
-# after a new extract is taken.
+# after a new extract is taken. The CSVs do not go to results/, because some of them have the
+# same paths as today's results, which the simulations still read.
+# TODO: MIC-7911, decide the final folder when today's results are retired.
 inputs_dir = "0100_data_prep/inputs"
-results_dir = "0100_data_prep/results"
+data_needs_dir = "0100_data_prep/data_needs"
 data_needs_outputs = {
-    inputs_file: [f"{results_dir}/{output_file}" for output_file in output_files]
+    inputs_file: [f"{data_needs_dir}/{output_file}" for output_file in output_files]
     for inputs_file, output_files in outputs.get_required_output_files(
         arms.get_configured_arms()
     ).items()
@@ -113,7 +115,7 @@ for data_needs_file, data_needs_output_files in data_needs_outputs.items():
                 inputs_dir=Path(inputs_dir),
                 inputs_file=params.inputs_file,
                 extracts_dir=Path(extracts_dir),
-                outputs_dir=Path(results_dir),
+                outputs_dir=Path(data_needs_dir),
             )
 
 # TODO: MIC-7908, add these outputs to the etl rule when every arm has its YAML.
