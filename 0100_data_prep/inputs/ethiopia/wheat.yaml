@@ -13,7 +13,8 @@ consumption:
       file: ethiopia_wheat_consumption_mean.csv
       units: g/day
     sd:
-      citation: 'PLACEHOLDER (decision D037): assumed consumer CV'
+      citation: 'PLACEHOLDER: assumed consumer CV of 0.72, a rough estimate from the 2013 Ethiopia National Food
+        Consumption Survey, applied to the GF Nutrition PST means'
       file: ethiopia_wheat_consumption_sd.csv
       units: g/day
   data_needs:

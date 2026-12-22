@@ -45,7 +45,7 @@ fortifiability:
     value: extraction_build
   sources:
     extraction_build:
-      citation: Decision P011
+      citation: India HCES 2023-2024 and the Gates Foundation workbook, computed in prep_extracted.ipynb
       file: india_rice_fortifiability.csv
       units: proportion
 
