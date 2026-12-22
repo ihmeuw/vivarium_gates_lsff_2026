@@ -1,4 +1,4 @@
-"""Parse each inputs file: check its data needs and fields, and build its DataNeeds."""
+"""Parse each inputs file: check its data needs and fields, and build its InputDataNeeds."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep.inputs import input_data_need, reader, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.input_data_need import DataNeed, DataNeedGroup, Source
+from lsff_utils.data_prep.inputs.input_data_need import DataNeedGroup, InputDataNeed, Source
 from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
@@ -46,8 +46,8 @@ class _AllowedContents:
 
 def parse_files(
     contents_by_path: dict[str, Any], active_arms: Sequence[Arm]
-) -> dict[str, dict[str, DataNeed]]:
-    """Check every inputs file and build a DataNeed for each data need written in it.
+) -> dict[str, dict[str, InputDataNeed]]:
+    """Check every inputs file and build an InputDataNeed for each data need written in it.
 
     Parameters
     ----------
@@ -63,7 +63,7 @@ def parse_files(
 
     Returns
     -------
-        The data needs of each file, as `{path: {data need name: DataNeed}}`. The path is
+        The data needs of each file, as `{path: {data need name: InputDataNeed}}`. The path is
         the same key as in `contents_by_path`, such as `nigeria/wheat.yaml`. The data
         need name is the top-level key written in that file, such as `fortifiability` or
         `iron_baseline_concentration`. For a data need in a group, it is the full name,
@@ -196,8 +196,8 @@ def _parse_file(
     scope_for_name: dict[str, Scope],
     registry: StrategyRegistry,
     problems: ProblemCollector,
-) -> dict[str, DataNeed]:
-    """Check one file's data needs and fields, and build its `DataNeed`s.
+) -> dict[str, InputDataNeed]:
+    """Check one file's data needs and fields, and build its `InputDataNeed`s.
 
     A top-level key of the file is the name of a data need that is not in a group, or
     the name of a group. A data need in a group is written under the `data_needs` of its
@@ -331,8 +331,8 @@ def _parse_group(
     allowed_data_needs: dict[str, _AllowedDataNeed],
     registry: StrategyRegistry,
     problems: ProblemCollector,
-) -> dict[str, DataNeed]:
-    """Check one group, and build a DataNeed for each data need under its `data_needs`.
+) -> dict[str, InputDataNeed]:
+    """Check one group, and build an InputDataNeed for each data need under its `data_needs`.
 
     Parameters
     ----------
@@ -452,8 +452,8 @@ def _parse_non_group_need(
     line: int,
     registry: StrategyRegistry,
     problems: ProblemCollector,
-) -> DataNeed | None:
-    """Check one data need's fields, sources and references, and build its DataNeed.
+) -> InputDataNeed | None:
+    """Check one data need's fields, sources and references, and build its InputDataNeed.
 
     This is for a data need that is not in a group. `_parse_group` parses the data
     needs of a group. If the data need has a problem, add it and return None.
@@ -509,8 +509,8 @@ def _build_need(
     registry: StrategyRegistry,
     problems: ProblemCollector,
     group: DataNeedGroup | None = None,
-) -> DataNeed | None:
-    """Check one data need's parameters against its sources, and build its DataNeed.
+) -> InputDataNeed | None:
+    """Check one data need's parameters against its sources, and build its InputDataNeed.
 
     `body` is the data need's mapping as loaded, whose fields and compute strategy have
     been checked, and `line` is the line of the data need's key. `sources` is the sources
@@ -537,7 +537,7 @@ def _build_need(
     # A data need is built only if its parameters and every source have no problems
     if problems.count != count or invalid_source_names:
         return None
-    return DataNeed.from_fields(
+    return InputDataNeed.from_fields(
         name=name,
         kind=need_kind,
         fields=body,

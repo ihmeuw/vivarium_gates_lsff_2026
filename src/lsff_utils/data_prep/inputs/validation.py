@@ -3,7 +3,7 @@
 The checks also cover the fields of a group and of a data need in a group. The data
 needs of a group use the sources of the group.
 
-The parser calls these checks before it builds a DataNeed. Each check adds its problems
+The parser calls these checks before it builds an InputDataNeed. Each check adds its problems
 to a ProblemCollector. The checks of a file as a whole are in the parser, and the checks
 of values and files are in the resolve stage.
 """

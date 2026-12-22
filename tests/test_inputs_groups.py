@@ -12,10 +12,10 @@ import pytest
 
 from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.inputs import (
-    DataNeed,
     DataNeedGroup,
     DataNeedGroupKind,
     DataNeedKind,
+    InputDataNeed,
     InputError,
     fields,
     input_data_need,
@@ -539,21 +539,21 @@ def test_data_need_is_not_built_without_a_decision_field(field):
     )
     arguments = dict(name="consumption.mean", kind=kind, sources=None, path=WHEAT, line=5)
     with pytest.raises(ValueError, match=field) as error:
-        DataNeed.from_fields(
+        InputDataNeed.from_fields(
             fields=_make_need_fields(**{field: None}), group=group, **arguments
         )
     # This is an error in the code, not a problem in the inputs
     assert not isinstance(error.value, InputError)
 
     # The data need is built if it gives the field itself
-    need = DataNeed.from_fields(fields=_make_need_fields(), group=group, **arguments)
+    need = InputDataNeed.from_fields(fields=_make_need_fields(), group=group, **arguments)
     assert getattr(need, field) == _make_need_fields()[field]
 
 
 @pytest.mark.parametrize("field", fields.DECISION_FIELDS)
 def test_data_need_handles_each_decision_field_of_the_code(field):
     """A data need takes each field in `fields.DECISION_FIELDS` from its group, unless it
-    gives the field itself. A new decision field that `DataNeed` or `DataNeedGroup` does
+    gives the field itself. A new decision field that `InputDataNeed` or `DataNeedGroup` does
     not handle fails here."""
     group = DataNeedGroup.from_fields(
         name="consumption",
@@ -571,10 +571,10 @@ def test_data_need_handles_each_decision_field_of_the_code(field):
         group=group,
     )
     need_fields = {"compute_strategy": "identity", "parameters": {"value": "assumed_all"}}
-    need = DataNeed.from_fields(fields=need_fields, **arguments)
+    need = InputDataNeed.from_fields(fields=need_fields, **arguments)
     assert getattr(need, field) == f"group {field}"
 
-    need = DataNeed.from_fields(fields={**need_fields, field: "own value"}, **arguments)
+    need = InputDataNeed.from_fields(fields={**need_fields, field: "own value"}, **arguments)
     assert getattr(need, field) == "own value"
 
 
@@ -582,7 +582,7 @@ def test_data_need_is_not_built_without_sources():
     """Building a data need raises ValueError if it has no sources and no group."""
     kind = DataNeedKind(short_name="fortifiability", unit="proportion")
     with pytest.raises(ValueError, match="sources"):
-        DataNeed.from_fields(
+        InputDataNeed.from_fields(
             name="fortifiability",
             kind=kind,
             fields=_make_need_fields(),

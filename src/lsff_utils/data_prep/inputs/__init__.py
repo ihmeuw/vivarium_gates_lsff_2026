@@ -1,9 +1,9 @@
 from lsff_utils.data_prep.inputs.errors import InputError, Problem
 from lsff_utils.data_prep.inputs.input_data_need import (
     DATA_NEED_KINDS,
-    DataNeed,
     DataNeedGroup,
     DataNeedGroupKind,
     DataNeedKind,
+    InputDataNeed,
 )
 from lsff_utils.data_prep.inputs.loader import ArmInputs, load_inputs

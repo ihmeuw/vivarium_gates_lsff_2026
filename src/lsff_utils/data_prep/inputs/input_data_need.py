@@ -1,6 +1,6 @@
 """Data needs: their kinds, and each form a data need takes.
 
-A `DataNeedKind` gives the rules that a data need follows. A `DataNeed` is one data need
+A `DataNeedKind` gives the rules that a data need follows. An `InputDataNeed` is one data need
 as written in the YAML. The resolve stage adds its parameters, ready for its compute
 strategy.
 
@@ -458,7 +458,7 @@ class DataNeedGroup:
         )
 
 
-class DataNeed:
+class InputDataNeed:
     """One data need: the decision behind it, its compute strategy and its sources.
 
     The parse stage builds it from a data need in the YAML that it has checked. The
@@ -557,7 +557,7 @@ class DataNeed:
         self._parameters: dict[str, Parameter] | None = None
 
     def __repr__(self) -> str:
-        return f"DataNeed(name={self.name!r}, path={self.path!r}, line={self.line})"
+        return f"InputDataNeed(name={self.name!r}, path={self.path!r}, line={self.line})"
 
     @classmethod
     def from_fields(
@@ -569,7 +569,7 @@ class DataNeed:
         path: str,
         line: int,
         group: DataNeedGroup | None = None,
-    ) -> DataNeed:
+    ) -> InputDataNeed:
         """Build a data need from its mapping in the YAML, and its sources or its group.
 
         `fields` is the data need's mapping as loaded, and `line` is the line of the data

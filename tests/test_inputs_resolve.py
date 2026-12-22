@@ -4,7 +4,7 @@ from unittest import mock
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed, resolve
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputDataNeed, resolve
 from lsff_utils.data_prep.inputs.errors import InputError, Problem, ProblemCollector
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
 from tests.conftest import edit, line_of, load, use_lookup
@@ -82,7 +82,7 @@ def test_identity_value_in_the_kind_unit_loads(inputs_dir):
 
 def test_parameters_of_an_unresolved_data_need_raise():
     kind = next(kind for kind in DATA_NEED_KINDS if kind.name == "fortifiability")
-    need = DataNeed.from_fields(
+    need = InputDataNeed.from_fields(
         name="fortifiability",
         kind=kind,
         fields={

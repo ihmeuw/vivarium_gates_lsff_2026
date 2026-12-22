@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any
 
-    from lsff_utils.data_prep.inputs.input_data_need import DataNeed, ParameterReference
+    from lsff_utils.data_prep.inputs.input_data_need import InputDataNeed, ParameterReference
 
 _DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
 _QUINTILES = ("1", "2", "3", "4", "5")
@@ -69,7 +69,7 @@ class _BroadcastError(ValueError):
 
 
 def resolve_data_needs(
-    needs_by_path: dict[str, dict[str, DataNeed]], inputs_dir: Path, extracts_dir: Path
+    needs_by_path: dict[str, dict[str, InputDataNeed]], inputs_dir: Path, extracts_dir: Path
 ) -> None:
     """Resolve each data need once, in its own file, and set its parameters.
 
@@ -88,13 +88,13 @@ def resolve_data_needs(
                 _resolve_owner(owner_needs, inputs_dir, extracts, problems)
 
 
-def _split_by_owner(needs: Iterable[DataNeed]) -> list[list[DataNeed]]:
+def _split_by_owner(needs: Iterable[InputDataNeed]) -> list[list[InputDataNeed]]:
     """Return the data needs of one file in lists, where each list shares its sources.
 
     The owner of the sources is a group, or a data need that is not in a group. The data
     needs of a group are in one list, and each other data need is alone in its list.
     """
-    needs_by_owner: defaultdict[str, list[DataNeed]] = defaultdict(list)
+    needs_by_owner: defaultdict[str, list[InputDataNeed]] = defaultdict(list)
     for need in needs:
         # The owner's name is a top-level key of the file, so it names one owner
         owner_name = need.name if need.group is None else need.group.name
@@ -103,7 +103,7 @@ def _split_by_owner(needs: Iterable[DataNeed]) -> list[list[DataNeed]]:
 
 
 def _resolve_owner(
-    needs: Collection[DataNeed],
+    needs: Collection[InputDataNeed],
     inputs_dir: Path,
     extracts: _ExtractedTables,
     problems: ProblemCollector,
@@ -129,7 +129,7 @@ def _resolve_owner(
 
 
 def _resolve_source_value(
-    need: DataNeed,
+    need: InputDataNeed,
     reference: ParameterReference,
     inputs_dir: Path,
     extracts: _ExtractedTables,
@@ -154,7 +154,7 @@ def _resolve_source_value(
 
 
 def _resolve_need(
-    need: DataNeed,
+    need: InputDataNeed,
     source_value_tables: Mapping[str, pd.DataFrame | None],
     problems: ProblemCollector,
 ) -> None:
@@ -190,7 +190,7 @@ def _resolve_need(
 
 
 def _resolve_parameter(
-    need: DataNeed,
+    need: InputDataNeed,
     reference: ParameterReference,
     source_value_tables: Mapping[str, pd.DataFrame | None],
     problems: ProblemCollector,
