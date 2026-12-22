@@ -7,14 +7,12 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from lsff_utils.data_prep.inputs import layout
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
+from lsff_utils.data_prep.layout import Scope
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Any, Sequence
-
-    from lsff_utils.data_prep.inputs.arms import Arm
+    from typing import Any
 
 
 class LineMapping(dict):  # type: ignore[type-arg]
@@ -86,38 +84,22 @@ _Loader.add_implicit_resolver(
 )
 
 
-def read_files(inputs_dir: Path, active_arms: Sequence[Arm]) -> dict[str, Any]:
-    """Read the active arms' inputs files by path.
+def read_file(inputs_dir: Path, inputs_file: str) -> Any:
+    """Return the contents of one inputs file, or None if it is empty.
 
-    Raise one InputError with every missing arm file and every file that is not valid YAML.
+    `inputs_file` is relative to `inputs_dir`. A `location.yaml` or `global.yaml` that does
+    not exist is read like an empty file. Raise InputError if an arm file does not exist, or
+    if the file is not valid YAML.
     """
-    arm_for_file = {arm.file: arm for arm in active_arms}
-    contents_by_path: dict[str, Any] = {}
+    path = inputs_dir / inputs_file
     with ProblemCollector() as problems:
-        for display_path in sorted(_list_arm_files(active_arms)):
-            path = inputs_dir / display_path
-            if not path.is_file():
-                arm = arm_for_file.get(display_path)
-                if arm is None:
-                    # Optional; read like an empty file
-                    contents_by_path[display_path] = None
-                else:
-                    message = (
-                        f"{display_path} does not exist; it is required for arm "
-                        f"{arm.location} {arm.vehicle}"
-                    )
-                    problems.add(display_path, 1, message)
-                continue
-            contents_by_path[display_path] = _read_yaml(path, display_path, problems)
-    return contents_by_path
-
-
-def _list_arm_files(arms: Sequence[Arm]) -> set[str]:
-    """`global.yaml`, plus the arm file and `location.yaml` of each arm."""
-    files = {layout.GLOBAL_FILE}
-    for arm in arms:
-        files |= {arm.file, arm.location_file}
-    return files
+        if path.is_file():
+            return _read_yaml(path, inputs_file, problems)
+        if Scope.from_path(inputs_file) == Scope.ARM:
+            arm_name = inputs_file.removesuffix(".yaml").replace("/", " ")
+            message = f"{inputs_file} does not exist; it is required for arm {arm_name}"
+            problems.add(inputs_file, 1, message)
+    return None
 
 
 def _read_yaml(path: Path, display_path: str, problems: ProblemCollector) -> Any:

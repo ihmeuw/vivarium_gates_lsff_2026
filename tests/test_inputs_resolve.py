@@ -4,9 +4,10 @@ from unittest import mock
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, DataNeed, resolve
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputDataNeed, resolve
 from lsff_utils.data_prep.inputs.errors import InputError, Problem, ProblemCollector
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
+from lsff_utils.data_prep.strategies import StrategyRegistry
 from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, edit, line_of, load, use_lookup
 
 QUINTILES = ["1", "2", "3", "4", "5"]
@@ -48,8 +49,8 @@ def test_file_labels_are_read_as_strings_and_totals_are_dropped(tmp_path):
 
 def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
     """The loader does not convert units. It passes each value's unit on to `call`."""
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
-    assert consumption.compute_strategy == "consumer_sd"
+    consumption = load(inputs_dir)["consumption.sd"]
+    assert consumption.compute_strategy.name == "consumer_sd"
     assert set(consumption.parameters) == {"share", "mean", "survey_sd"}
     units = {name: parameter.unit for name, parameter in consumption.parameters.items()}
     assert units == {"share": "%", "mean": "g/day", "survey_sd": "g/day"}
@@ -64,7 +65,7 @@ def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
 
 
 def test_sex_only_value_is_broadcast_across_ages(inputs_dir):
-    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.sd"]
+    u5 = load(inputs_dir)["u5_consumption.sd"]
     sd = u5.parameters["sd"].table
     assert set(sd.columns) == {"sex", "age_start", "age_end", "value"}
     assert len(sd) == 4
@@ -75,14 +76,14 @@ def test_sex_only_value_is_broadcast_across_ages(inputs_dir):
 
 
 def test_identity_value_in_the_kind_unit_loads(inputs_dir):
-    hb = load(inputs_dir)[("nigeria", "wheat")]["wheat_hb_effect"]
+    hb = load(inputs_dir, "global.yaml")["wheat_hb_effect"]
     assert hb.parameters["value"].table["value"].tolist() == [2.08]
     assert hb.parameters["value"].unit == "g/L"
 
 
 def test_parameters_of_an_unresolved_data_need_raise():
     kind = next(kind for kind in DATA_NEED_KINDS if kind.name == "fortifiability")
-    need = DataNeed.from_fields(
+    need = InputDataNeed.from_fields(
         name="fortifiability",
         kind=kind,
         fields={
@@ -92,6 +93,7 @@ def test_parameters_of_an_unresolved_data_need_raise():
             "compute_strategy": "identity",
             "parameters": {"value": "assumed_all"},
         },
+        compute_strategy=StrategyRegistry().get_strategy("identity"),
         sources={},
         path="nigeria/wheat.yaml",
         line=1,
@@ -103,7 +105,7 @@ def test_parameters_of_an_unresolved_data_need_raise():
 
 def _fortifiability(inputs_dir):
     """The table of the Nigeria wheat fortifiability's one parameter."""
-    need = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    need = load(inputs_dir)["fortifiability"]
     return need.parameters["value"].table
 
 
@@ -188,7 +190,7 @@ def test_microdata_lookup_combines_with_a_data_file(inputs_dir):
         "          metric: vehicle_consumption_amount_sd\n"
         "          wealth_quintile: 3\n          units: g/day\n",
     )
-    need = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.sd"]
+    need = load(inputs_dir)["u5_consumption.sd"]
     mean = need.parameters["mean"].table
     sd = need.parameters["sd"].table
     assert list(mean.columns) == list(sd.columns) == ["sex", "age_start", "age_end", "value"]
@@ -241,7 +243,7 @@ def _table(need, parameter="value"):
 def test_dhs_location_data_needs_resolve(inputs_dir):
     """The fixture nigeria/location.yaml gives Nigeria's DHS data needs, and each
     resolves to a table of the DHS extract."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir, "nigeria/location.yaml")
     probabilities = arm["wealth_quintile_probabilities"]
     assert probabilities.path == "nigeria/location.yaml"
     assert _table(probabilities).index.names == [
@@ -269,7 +271,7 @@ def test_dhs_location_data_needs_resolve(inputs_dir):
 def test_hces_arm_data_needs_resolve(inputs_dir):
     """The fixture india/rice.yaml gives the India rice arm's HCES data needs, and each
     resolves to a table of the HCES extract."""
-    arm = load(inputs_dir, arms=(NIGERIA_WHEAT, INDIA_RICE))[("india", "rice")]
+    arm = load(inputs_dir, INDIA_RICE.file, (NIGERIA_WHEAT, INDIA_RICE))
     mean = _table(arm["consumption.mean"])
     assert mean.index.names == ["sex", "age_start", "age_end", "wealth_quintile"]
     assert set(mean.index.droplevel("wealth_quintile")) == {
@@ -305,8 +307,8 @@ def _get_resolve_error(inputs_dir):
             load(inputs_dir)
     # The error is not one of an earlier stage
     assert resolve_data_needs.call_count == 1
-    needs_by_path = resolve_data_needs.call_args.args[0]
-    return error.value, needs_by_path[WHEAT]
+    needs = resolve_data_needs.call_args.args[0]
+    return error.value, {need.name: need for need in needs}
 
 
 def _sort_by_line(problems):
@@ -327,8 +329,7 @@ def test_file_that_several_parameters_reference_is_read_once(inputs_dir):
     with _spy("_read_csv") as read_csv:
         load(inputs_dir)
 
-    # The fixture nigeria/location.yaml also looks up DHS values
-    assert _count_reads(read_csv) == {**{name: 1 for name in names}, "dhs_long.csv": 1}
+    assert _count_reads(read_csv) == {name: 1 for name in names}
 
 
 def test_lookup_that_several_data_needs_reference_is_resolved_once(inputs_dir):
@@ -352,7 +353,7 @@ def test_lookup_that_several_data_needs_reference_is_resolved_once(inputs_dir):
         )
 
     with _spy("_read_csv") as read_csv, _spy("_resolve_lookup") as resolve_lookup:
-        arm = load(inputs_dir)[("nigeria", "wheat")]
+        arm = load(inputs_dir)
 
     expected = {"1": 0.4, "2": 0.5, "3": 0.5, "4": 0.6, "5": 0.7}
     for name in ("consumption.share", "consumption.sd"):
@@ -450,7 +451,7 @@ def test_sources_of_one_name_in_two_data_needs_keep_their_own_values(inputs_dir)
     edit(path, "    value: national_standard\n", "    value: nfcms_2021\n")
     edit(path, "    national_standard:\n", "    nfcms_2021:\n")
 
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
 
     iron = arm["iron_baseline_concentration"].parameters["value"]
     folate = arm["folate_baseline_concentration"].parameters["value"]

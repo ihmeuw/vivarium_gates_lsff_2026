@@ -22,9 +22,10 @@ import yaml
 from loguru import logger
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import layout, loader, schema
-from lsff_utils.data_prep.inputs.arms import Arm
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep import layout
+from lsff_utils.data_prep.arms import Arm, get_configured_arms
+from lsff_utils.data_prep.inputs import loader, schema
+from lsff_utils.data_prep.layout import Scope
 
 if TYPE_CHECKING:
     from typing import Any
@@ -196,7 +197,7 @@ class Seed:
 
 def main() -> None:
     """Write every inputs file, then check that each loads to today's values."""
-    arms = [arm for arm in loader.get_configured_arms() if arm.is_active()]
+    arms = [arm for arm in get_configured_arms() if arm.is_active()]
     citations = _Citations()
     decisions = _read_decisions()
     seeds_by_path: dict[str, list[Seed]] = {}
@@ -211,7 +212,7 @@ def main() -> None:
     for display_path, seeds in seeds_by_path.items():
         _add_lookup_todos(seeds)
         _write_file(display_path, seeds)
-    _check(seeds_by_path, arms)
+    _check(seeds_by_path)
 
 
 def _add_lookup_todos(seeds: list[Seed]) -> None:
@@ -739,18 +740,16 @@ def _decision_fields(decision: Decision) -> dict[str, Any]:
     }
 
 
-def _check(seeds_by_path: dict[str, list[Seed]], arms: list[Arm]) -> None:
+def _check(seeds_by_path: dict[str, list[Seed]]) -> None:
     """Load the written files, and raise if a data need does not resolve to today's values."""
-    inputs = loader.load_inputs(INPUTS_DIR, EXTRACTS_DIR)
     problems = []
-    for arm in arms:
-        needs = inputs[(arm.location, arm.vehicle)]
-        for display_path in (arm.file, arm.location_file, layout.GLOBAL_FILE):
-            for seed in seeds_by_path[display_path]:
-                table = needs[seed.name].parameters["value"].table
-                problem = _compare(table, seed.expected)
-                if problem:
-                    problems.append(f"{arm.file} {seed.name}: {problem}")
+    for display_path, seeds in seeds_by_path.items():
+        needs = loader.load_inputs(INPUTS_DIR, display_path, EXTRACTS_DIR)
+        for seed in seeds:
+            table = needs[seed.name].parameters["value"].table
+            problem = _compare(table, seed.expected)
+            if problem:
+                problems.append(f"{display_path} {seed.name}: {problem}")
     if problems:
         raise ValueError("seeded values differ from today's:\n" + "\n".join(problems))
     logger.info("Every seeded data need loads to today's values")

@@ -10,19 +10,19 @@ import re
 import pandas as pd
 import pytest
 
+from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.inputs import (
-    Arm,
-    DataNeed,
     DataNeedGroup,
     DataNeedGroupKind,
     DataNeedKind,
+    InputDataNeed,
     InputError,
-    data_need,
     fields,
+    input_data_need,
     parser,
     schema,
 )
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 from tests.conftest import (
     NIGERIA_WHEAT,
@@ -34,7 +34,7 @@ from tests.conftest import (
 )
 
 with use_sample_strategies():
-    SAMPLE_STRATEGIES = StrategyRegistry()
+    IDENTITY = StrategyRegistry().get_strategy("identity")
 
 WHEAT = "nigeria/wheat.yaml"
 FULL_NAMES = ("consumption.share", "consumption.mean", "consumption.sd")
@@ -121,9 +121,9 @@ def _append(path, text):
     path.write_text(path.read_text() + text)
 
 
-def _get_problems(inputs_dir):
-    """Each problem of the InputError from loading `inputs_dir`, as `<path>:<line>: ...`."""
-    return load_error(inputs_dir).splitlines()
+def _get_problems(inputs_dir, inputs_file=WHEAT):
+    """Each problem of the InputError from loading a file, as `<path>:<line>: ...`."""
+    return load_error(inputs_dir, inputs_file).splitlines()
 
 
 def _make_problem(line, message, path=WHEAT):
@@ -225,7 +225,7 @@ def test_group_kind_name_with_a_dot_is_an_error():
 def _check_kinds_do_not_fit(kinds):
     """Check that `check_kinds` raises ValueError, and return the message."""
     with pytest.raises(ValueError) as error:
-        data_need.check_kinds(kinds)
+        input_data_need.check_kinds(kinds)
     # The YAML files cannot cause this error
     assert not isinstance(error.value, InputError)
     return str(error.value)
@@ -265,7 +265,7 @@ def test_two_group_kinds_of_one_name_are_an_error():
     # Two equal group kinds are one group kind
     equal = DataNeedGroupKind(name="consumption")
     kinds = [_make_kind("share"), _make_kind("mean", equal)]
-    data_need.check_kinds(kinds)
+    input_data_need.check_kinds(kinds)
     groups = parser._build_allowed_contents(kinds, [NIGERIA_WHEAT])[WHEAT].groups
     assert set(groups) == {"consumption"}
     assert set(groups["consumption"]) == {"share", "mean"}
@@ -353,7 +353,7 @@ def test_placeholder_in_a_group_kind_and_its_kind_gets_one_value():
     and never `iron_intervention.folate_dose`."""
     group_kind = DataNeedGroupKind(name="{fortificant}_intervention")
     kind = _make_kind("{fortificant}_dose", group_kind, unit="mcg/g")
-    names = parser.get_names_for_arm(kind, NIGERIA_WHEAT)
+    names = kind.get_names_for_arm(NIGERIA_WHEAT)
     assert sorted(names) == [
         ("folate_intervention", "folate_dose"),
         ("iron_intervention", "iron_dose"),
@@ -363,10 +363,12 @@ def test_placeholder_in_a_group_kind_and_its_kind_gets_one_value():
 def test_real_kinds_fit_together():
     """Building the allowed names from `DATA_NEED_KINDS` raises no error."""
     allowed_contents_by_path = parser._build_allowed_contents(
-        data_need.DATA_NEED_KINDS, [NIGERIA_WHEAT]
+        input_data_need.DATA_NEED_KINDS, [NIGERIA_WHEAT]
     )
     # The real kinds hold a group kind
-    group_kinds = [kind.group_kind for kind in data_need.DATA_NEED_KINDS if kind.group_kind]
+    group_kinds = [
+        kind.group_kind for kind in input_data_need.DATA_NEED_KINDS if kind.group_kind
+    ]
     assert "consumption" in {group_kind.name for group_kind in group_kinds}
     allowed_data_needs = allowed_contents_by_path[WHEAT].groups["consumption"]
     for name in FULL_NAMES:
@@ -380,7 +382,7 @@ def test_real_kinds_fit_together():
 def test_group_loads_one_data_need_for_each_entry(inputs_dir):
     """The sample arm file gives `consumption.share`, `consumption.mean` and
     `consumption.sd`, and no entry named `consumption`."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     assert set(arm) == {
         *FULL_NAMES,
         "u5_consumption.mean",
@@ -388,13 +390,6 @@ def test_group_loads_one_data_need_for_each_entry(inputs_dir):
         "fortifiability",
         "iron_baseline_concentration",
         "folate_baseline_concentration",
-        "wheat_hb_effect",
-        "wealth_quintile_probabilities",
-        "birth_weight_disparities",
-        "hemoglobin_pregnant.mean",
-        "hemoglobin_pregnant.sd",
-        "hemoglobin_not_pregnant.mean",
-        "hemoglobin_not_pregnant.sd",
     }
     assert "consumption" not in arm
     assert not {"share", "mean", "sd"} & set(arm)
@@ -407,7 +402,7 @@ def test_data_need_in_a_group_has_its_full_name_and_its_kind(inputs_dir, short_n
     """A loaded data need of a group has its full name, its own kind, the path of the
     file and the line of its key under `data_needs`."""
     name = f"consumption.{short_name}"
-    need = load(inputs_dir)[("nigeria", "wheat")][name]
+    need = load(inputs_dir)[name]
     assert need.name == name
     assert need.kind.short_name == short_name
     assert need.kind.name == name
@@ -420,7 +415,7 @@ def test_data_need_in_a_group_has_its_full_name_and_its_kind(inputs_dir, short_n
 
 def test_each_data_need_has_its_own_compute_strategy_and_parameters(inputs_dir):
     """The data needs of one group name different strategies and parameters."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     expected = {
         "consumption.share": ("consumer_share", {"share": "nfcms_2021.share"}),
         "consumption.mean": ("identity", {"value": "nfcms_2021.mean"}),
@@ -435,7 +430,7 @@ def test_each_data_need_has_its_own_compute_strategy_and_parameters(inputs_dir):
     }
     for name, (strategy_name, references) in expected.items():
         need = arm[name]
-        assert need.compute_strategy == strategy_name, name
+        assert need.compute_strategy.name == strategy_name, name
         actual = {
             parameter: str(reference)
             for parameter, reference in need.parameter_references.items()
@@ -453,7 +448,7 @@ def test_each_data_need_has_its_own_compute_strategy_and_parameters(inputs_dir):
 
 def test_data_needs_of_a_group_share_its_sources(inputs_dir):
     """Every data need of a group has the sources of the group."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     path = inputs_dir / WHEAT
     first = arm[FULL_NAMES[0]]
     for name in FULL_NAMES:
@@ -476,7 +471,7 @@ def test_data_needs_of_a_group_share_its_sources(inputs_dir):
 def test_data_needs_of_a_group_hold_one_group(inputs_dir):
     """Every data need of a group holds the same `DataNeedGroup`, which has the group's
     name, decision fields, sources, file and line."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     group = arm[FULL_NAMES[0]].group
     assert group.name == "consumption"
     assert group.reason == GROUP_DECISION["reason"]
@@ -499,7 +494,7 @@ def test_data_needs_of_a_group_hold_one_group(inputs_dir):
 def test_data_need_that_gives_a_decision_field_does_not_change_its_group(inputs_dir):
     """`consumption.sd` gives its own reason, and the group and the other data needs keep
     the reason of the group."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     sd = arm["consumption.sd"]
     assert sd.reason == SD_REASON
     assert sd.group.reason == GROUP_DECISION["reason"]
@@ -509,7 +504,7 @@ def test_data_need_that_gives_a_decision_field_does_not_change_its_group(inputs_
 
 def test_data_need_that_is_not_in_a_group_has_no_group(inputs_dir):
     """`fortifiability` has no group, and gives its own decision fields and sources."""
-    fortifiability = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    fortifiability = load(inputs_dir)["fortifiability"]
     assert fortifiability.group is None
     assert fortifiability.reason == "All wheat flour in Nigeria is industrially milled"
     assert fortifiability.decider == "research team"
@@ -541,23 +536,30 @@ def test_data_need_is_not_built_without_a_decision_field(field):
         path=WHEAT,
         line=1,
     )
-    arguments = dict(name="consumption.mean", kind=kind, sources=None, path=WHEAT, line=5)
+    arguments = dict(
+        name="consumption.mean",
+        kind=kind,
+        sources=None,
+        path=WHEAT,
+        line=5,
+        compute_strategy=IDENTITY,
+    )
     with pytest.raises(ValueError, match=field) as error:
-        DataNeed.from_fields(
+        InputDataNeed.from_fields(
             fields=_make_need_fields(**{field: None}), group=group, **arguments
         )
     # This is an error in the code, not a problem in the inputs
     assert not isinstance(error.value, InputError)
 
     # The data need is built if it gives the field itself
-    need = DataNeed.from_fields(fields=_make_need_fields(), group=group, **arguments)
+    need = InputDataNeed.from_fields(fields=_make_need_fields(), group=group, **arguments)
     assert getattr(need, field) == _make_need_fields()[field]
 
 
 @pytest.mark.parametrize("field", fields.DECISION_FIELDS)
 def test_data_need_handles_each_decision_field_of_the_code(field):
     """A data need takes each field in `fields.DECISION_FIELDS` from its group, unless it
-    gives the field itself. A new decision field that `DataNeed` or `DataNeedGroup` does
+    gives the field itself. A new decision field that `InputDataNeed` or `DataNeedGroup` does
     not handle fails here."""
     group = DataNeedGroup.from_fields(
         name="consumption",
@@ -569,16 +571,17 @@ def test_data_need_handles_each_decision_field_of_the_code(field):
     arguments = dict(
         name="consumption.mean",
         kind=_make_kind("mean"),
+        compute_strategy=IDENTITY,
         sources=None,
         path=WHEAT,
         line=5,
         group=group,
     )
     need_fields = {"compute_strategy": "identity", "parameters": {"value": "assumed_all"}}
-    need = DataNeed.from_fields(fields=need_fields, **arguments)
+    need = InputDataNeed.from_fields(fields=need_fields, **arguments)
     assert getattr(need, field) == f"group {field}"
 
-    need = DataNeed.from_fields(fields={**need_fields, field: "own value"}, **arguments)
+    need = InputDataNeed.from_fields(fields={**need_fields, field: "own value"}, **arguments)
     assert getattr(need, field) == "own value"
 
 
@@ -586,10 +589,11 @@ def test_data_need_is_not_built_without_sources():
     """Building a data need raises ValueError if it has no sources and no group."""
     kind = DataNeedKind(short_name="fortifiability", unit="proportion")
     with pytest.raises(ValueError, match="sources"):
-        DataNeed.from_fields(
+        InputDataNeed.from_fields(
             name="fortifiability",
             kind=kind,
             fields=_make_need_fields(),
+            compute_strategy=IDENTITY,
             sources=None,
             path=WHEAT,
             line=1,
@@ -605,7 +609,7 @@ def test_group_that_gives_no_decision_field_has_none(inputs_dir, wheat):
         lines = wheat.read_text().splitlines(keepends=True)
         lines.insert(_get_line(wheat, f"    {short_name}:"), "      decider: data team\n")
         wheat.write_text("".join(lines))
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     for name in FULL_NAMES:
         assert arm[name].group.decider is None, name
         assert arm[name].decider == "data team", name
@@ -615,7 +619,7 @@ def test_group_that_gives_no_decision_field_has_none(inputs_dir, wheat):
 def test_data_need_takes_decision_fields_from_the_group(inputs_dir, name):
     """A data need with no decision fields gets the reason, decider and date of the
     group."""
-    need = load(inputs_dir)[("nigeria", "wheat")][name]
+    need = load(inputs_dir)[name]
     assert need.reason == GROUP_DECISION["reason"]
     assert need.decider == GROUP_DECISION["decider"]
     assert str(need.date_of_decision) == GROUP_DECISION["date_of_decision"]
@@ -631,7 +635,7 @@ def test_data_need_takes_decision_fields_from_the_group(inputs_dir, name):
 )
 def test_data_need_overrides_one_decision_field(inputs_dir, field, value):
     """A data need that gives one decision field keeps it. The group gives the other two."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     # `consumption.sd` gives its own reason in the sample arm file
     sd = arm["consumption.sd"]
     assert sd.reason == SD_REASON
@@ -644,7 +648,7 @@ def test_data_need_overrides_one_decision_field(inputs_dir, field, value):
         "    mean:\n      compute_strategy: identity\n",
         f"    mean:\n      {field}: {value}\n      compute_strategy: identity\n",
     )
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     expected = {**GROUP_DECISION, field: value}
     mean = arm["consumption.mean"]
     actual = {name: str(getattr(mean, name)) for name in GROUP_DECISION}
@@ -684,7 +688,7 @@ def test_group_with_no_decision_fields_loads_if_each_data_need_gives_them(inputs
         "      compute_strategy: consumer_sd\n",
     )
 
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
 
     expected = {
         "consumption.share": ("Share from the survey", "first analyst", "2026-11-01"),
@@ -698,7 +702,7 @@ def test_group_with_no_decision_fields_loads_if_each_data_need_gives_them(inputs
 
 def test_two_data_needs_resolve_the_same_source_value(inputs_dir):
     """Two data needs that reference one value of a source get equal tables and units."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     share = arm["consumption.share"].parameters
     mean = arm["consumption.mean"].parameters
     sd = arm["consumption.sd"].parameters
@@ -721,15 +725,15 @@ def test_two_data_needs_resolve_the_same_source_value(inputs_dir):
 def test_identity_data_need_in_a_group_resolves_its_value(inputs_dir):
     """A data need that uses identity takes the parameter `value` from a source of the
     group."""
-    mean = load(inputs_dir)[("nigeria", "wheat")]["consumption.mean"]
-    assert mean.compute_strategy == "identity"
+    mean = load(inputs_dir)["consumption.mean"]
+    assert mean.compute_strategy.name == "identity"
     # The parameter name is `value`, not the short name `mean`
     assert set(mean.parameters) == {"value"}
     assert mean.parameters["value"].unit == "g/day"
     table = mean.parameters["value"].table
     assert _get_values_by_quintile(table) == pytest.approx(MEAN)
 
-    result = SAMPLE_STRATEGIES.get_strategy("identity").call(mean.parameters)
+    result = mean.compute_strategy.call(mean.parameters)
     assert set(result["value_name"]) == {"value"}
     assert _get_values_by_quintile(result) == pytest.approx(MEAN)
 
@@ -750,7 +754,7 @@ def test_data_need_in_a_group_resolves_a_lookup_source_of_the_group(inputs_dir, 
     )
     wheat.write_text(text)
 
-    share = load(inputs_dir)[("nigeria", "wheat")]["consumption.share"]
+    share = load(inputs_dir)["consumption.share"]
     assert share.group.sources["gates_foundation"].citation is None
     assert share.parameters["share"].unit == "proportion"
     assert _get_values_by_quintile(share.parameters["share"].table) == {
@@ -765,8 +769,8 @@ def test_data_need_in_a_group_resolves_a_lookup_source_of_the_group(inputs_dir, 
 def test_strategy_of_a_data_need_in_a_group_gives_the_expected_values(inputs_dir):
     """Calling the strategy of `consumption.sd` with its resolved parameters gives the
     expected SD for each wealth quintile."""
-    sd = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(sd.compute_strategy)
+    sd = load(inputs_dir)["consumption.sd"]
+    strategy = sd.compute_strategy
 
     result = strategy.call(sd.parameters)
 
@@ -787,8 +791,8 @@ def test_strategy_of_a_data_need_in_a_group_gives_the_expected_values(inputs_dir
 
 def test_strategy_of_a_data_need_in_a_group_converts_its_unit(inputs_dir):
     """Calling the strategy of `consumption.share` gives the share as a proportion."""
-    share = load(inputs_dir)[("nigeria", "wheat")]["consumption.share"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(share.compute_strategy)
+    share = load(inputs_dir)["consumption.share"]
+    strategy = share.compute_strategy
 
     result = strategy.call(share.parameters)
 
@@ -803,14 +807,14 @@ def test_strategy_of_a_data_need_in_a_group_converts_its_unit(inputs_dir):
 
 def test_data_need_outside_a_group_loads_as_before(inputs_dir):
     """`fortifiability` in the same file loads with its own sources."""
-    fortifiability = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    fortifiability = load(inputs_dir)["fortifiability"]
     assert fortifiability.name == "fortifiability"
     assert fortifiability.kind.name == "fortifiability"
     assert fortifiability.kind.group_kind is None
     assert fortifiability.reason == "All wheat flour in Nigeria is industrially milled"
     assert fortifiability.decider == "research team"
     assert str(fortifiability.date_of_decision) == "2026-10-01"
-    assert fortifiability.compute_strategy == "identity"
+    assert fortifiability.compute_strategy.name == "identity"
     assert fortifiability.path == WHEAT
     assert fortifiability.line == _get_line(inputs_dir / WHEAT, "fortifiability:")
     # Its own sources, and not those of the group
@@ -829,18 +833,18 @@ def test_each_data_need_of_a_group_resolves_one_value(
 ):
     """`u5_consumption.mean` and `u5_consumption.sd` each resolve one value, whether the
     strategy takes one parameter or two."""
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     assert "u5_consumption" not in arm
 
     need = arm[f"u5_consumption.{short_name}"]
     assert need.kind.group_kind.name == "u5_consumption"
     assert need.kind.unit == "g/day"
-    assert need.compute_strategy == strategy_name
+    assert need.compute_strategy.name == strategy_name
     assert set(need.parameters) == parameter_names
     # Each data need of the group holds both sources of the group
     assert list(need.sources) == ["nfcms_u5_mean", "nfcms_u5_sd"]
 
-    result = SAMPLE_STRATEGIES.get_strategy(need.compute_strategy).call(need.parameters)
+    result = need.compute_strategy.call(need.parameters)
     assert set(result["value_name"]) == {"value"}
     # One value for each sex and age group
     assert len(result) == 4
@@ -1058,7 +1062,7 @@ def test_group_in_a_file_of_another_scope_is_reported(inputs_dir):
     )
     arm_file = Scope.ARM.describe_file()
     assert arm_file == "<location>/<vehicle>.yaml"
-    assert _get_problems(inputs_dir) == [
+    assert _get_problems(inputs_dir, "global.yaml") == [
         _make_problem(
             _get_line(path, "consumption:"),
             f"'consumption' belongs in {arm_file}",

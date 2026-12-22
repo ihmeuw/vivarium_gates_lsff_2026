@@ -1,7 +1,5 @@
 """Helpers that the HCES and DHS extractors share, and the format of a microdata extract."""
 
-from collections.abc import Sequence
-
 import numpy as np
 import pandas as pd
 
@@ -46,7 +44,7 @@ def to_long(
     values: pd.Series,
     metric: str,
     vehicle: str | None = None,
-    columns: Sequence[str] = EXTRACT_COLUMNS,
+    columns: list[str] = EXTRACT_COLUMNS,
 ) -> pd.DataFrame:
     """One metric's values, indexed by some of its stratum columns, as rows with no location.
 
@@ -58,4 +56,4 @@ def to_long(
         raise ValueError(
             f"{metric} has columns that are not extract columns: {sorted(unknown)}"
         )
-    return df.assign(vehicle=vehicle, metric=metric).reindex(columns=list(columns))
+    return df.assign(vehicle=vehicle, metric=metric).reindex(columns=columns)

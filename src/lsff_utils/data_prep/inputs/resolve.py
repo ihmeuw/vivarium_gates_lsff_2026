@@ -13,11 +13,9 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import layout
-from lsff_utils.data_prep.inputs.data_need import LookupSourceValue
+from lsff_utils.data_prep import layout, strategies
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
@@ -25,7 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any
 
-    from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
+    from lsff_utils.data_prep.inputs.input_data_need import InputDataNeed, ParameterReference
 
 _DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_start", "age_end"})
 _QUINTILES = ("1", "2", "3", "4", "5")
@@ -84,9 +82,9 @@ class _BroadcastError(ValueError):
 
 
 def resolve_data_needs(
-    needs_by_path: dict[str, dict[str, DataNeed]], inputs_dir: Path, extracts_dir: Path
+    needs: Collection[InputDataNeed], inputs_dir: Path, extracts_dir: Path
 ) -> None:
-    """Resolve each data need once, in its own file, and set its parameters.
+    """Resolve each data need of one inputs file, and set its parameters.
 
     A group owns the sources that its data needs share, and a data need that is not in a
     group owns its sources. Resolve the source values of each owner once, and then the
@@ -98,18 +96,17 @@ def resolve_data_needs(
     """
     extracts = _ExtractedTables(extracts_dir)
     with ProblemCollector() as problems:
-        for needs in needs_by_path.values():
-            for owner_needs in _split_by_owner(needs.values()):
-                _resolve_owner(owner_needs, inputs_dir, extracts, problems)
+        for owner_needs in _split_by_owner(needs):
+            _resolve_owner(owner_needs, inputs_dir, extracts, problems)
 
 
-def _split_by_owner(needs: Iterable[DataNeed]) -> list[list[DataNeed]]:
+def _split_by_owner(needs: Iterable[InputDataNeed]) -> list[list[InputDataNeed]]:
     """Return the data needs of one file in lists, where each list shares its sources.
 
     The owner of the sources is a group, or a data need that is not in a group. The data
     needs of a group are in one list, and each other data need is alone in its list.
     """
-    needs_by_owner: defaultdict[str, list[DataNeed]] = defaultdict(list)
+    needs_by_owner: defaultdict[str, list[InputDataNeed]] = defaultdict(list)
     for need in needs:
         # The owner's name is a top-level key of the file, so it names one owner
         owner_name = need.name if need.group is None else need.group.name
@@ -118,7 +115,7 @@ def _split_by_owner(needs: Iterable[DataNeed]) -> list[list[DataNeed]]:
 
 
 def _resolve_owner(
-    needs: Collection[DataNeed],
+    needs: Collection[InputDataNeed],
     inputs_dir: Path,
     extracts: _ExtractedTables,
     problems: ProblemCollector,
@@ -144,7 +141,7 @@ def _resolve_owner(
 
 
 def _resolve_source_value(
-    need: DataNeed,
+    need: InputDataNeed,
     reference: ParameterReference,
     inputs_dir: Path,
     extracts: _ExtractedTables,
@@ -156,7 +153,7 @@ def _resolve_source_value(
     """
     source_value = need.get_source_value(reference)
     try:
-        if isinstance(source_value, LookupSourceValue):
+        if source_value.filters is not None:
             extract = extracts.get(reference.source_name)
             return _resolve_lookup(extract, source_value.filters, need.path)
         if source_value.file is not None:
@@ -169,7 +166,7 @@ def _resolve_source_value(
 
 
 def _resolve_need(
-    need: DataNeed,
+    need: InputDataNeed,
     source_value_tables: Mapping[str, pd.DataFrame | None],
     problems: ProblemCollector,
 ) -> None:
@@ -205,7 +202,7 @@ def _resolve_need(
 
 
 def _resolve_parameter(
-    need: DataNeed,
+    need: InputDataNeed,
     reference: ParameterReference,
     source_value_tables: Mapping[str, pd.DataFrame | None],
     problems: ProblemCollector,
@@ -434,18 +431,19 @@ def _get_dimensions(table: pd.DataFrame) -> list[str]:
 def _convert_values(table: pd.DataFrame) -> pd.DataFrame:
     """Return the table with its `value`, `age_start` and `age_end` columns as floats.
 
-    Raise if the table has no rows, a value is not a finite number or an age is not a
-    number.
+    Raise if the table has no rows, the table has only one of the age columns, a value is
+    not a finite number or an age is not a number.
     """
     if table.empty:
         raise ValueError("has no rows")
+    age_columns = [column for column in _AGE_COLUMNS if column in table.columns]
+    if len(age_columns) == 1:
+        raise ValueError(f"has {age_columns[0]} without the other age column")
     values = pd.to_numeric(table[strategies.VALUE].str.strip(), errors="coerce")
     if values.isna().any() or not values.map(math.isfinite).all():
         raise ValueError("has non-numeric values")
     table = table.assign(**{strategies.VALUE: values.astype(float)})
-    for column in _AGE_COLUMNS:
-        if column not in table.columns:
-            continue
+    for column in age_columns:
         ages = pd.to_numeric(table[column].str.strip(), errors="coerce")
         not_numbers = sorted(set(table.loc[ages.isna(), column]))
         if not_numbers:
@@ -461,9 +459,6 @@ def _check_combinations(table: pd.DataFrame) -> None:
     dimension columns must have one row.
     """
     dimensions = _get_dimensions(table)
-    age_columns = [column for column in _AGE_COLUMNS if column in dimensions]
-    if len(age_columns) == 1:
-        raise ValueError(f"has {age_columns[0]} without the other age column")
     if "wealth_quintile" in dimensions:
         missing_quintiles = sorted(set(_QUINTILES) - set(table["wealth_quintile"]))
         if missing_quintiles:
@@ -521,12 +516,12 @@ def _broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 def _get_dimension_groups(table: pd.DataFrame) -> list[tuple[str, ...]]:
     """The table's dimensions, with `age_start` and `age_end` together as one."""
-    groups: list[tuple[str, ...]] = []
-    for column in _get_dimensions(table):
-        if column not in _AGE_COLUMNS:
-            groups.append((column,))
-        elif _AGE_COLUMNS not in groups:
-            groups.append(_AGE_COLUMNS)
+    dimensions = _get_dimensions(table)
+    groups: list[tuple[str, ...]] = [
+        (column,) for column in dimensions if column not in _AGE_COLUMNS
+    ]
+    if "age_start" in dimensions:
+        groups.append(_AGE_COLUMNS)
     return groups
 
 

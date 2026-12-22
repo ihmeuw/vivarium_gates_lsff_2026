@@ -4,18 +4,15 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError, parser
-from lsff_utils.data_prep.inputs.arms import build_arms
-from lsff_utils.data_prep.inputs.data_need import LookupSourceValue, Source
+from lsff_utils.data_prep import arms
+from lsff_utils.data_prep.arms import Arm
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.inputs.input_data_need import Source
 from lsff_utils.data_prep.inputs.loader import load_inputs
-from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
-from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, line_of, load, use_sample_strategies
-
-with use_sample_strategies():
-    SAMPLE_STRATEGIES = StrategyRegistry()
-
+from lsff_utils.data_prep.layout import Scope
+from lsff_utils.data_prep.strategies import UNITS
+from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, line_of, load
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_CONFIG_DIR = REPO_ROOT / "0050_config"
@@ -30,13 +27,11 @@ def real_arms(monkeypatch: pytest.MonkeyPatch) -> list[Arm]:
     the package is not installed in editable mode, as in CI.
     """
     monkeypatch.setattr(config_utils, "CONFIG_DIR", REAL_CONFIG_DIR)
-    return build_arms(config_utils.get_location_fortificant_vehicle_intervention_scenarios())
+    return arms.get_configured_arms()
 
 
 def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
-    inputs = load(inputs_dir)
-
-    arm = inputs[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     assert set(arm) == {
         "consumption.share",
         "consumption.mean",
@@ -46,7 +41,9 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
         "fortifiability",
         "iron_baseline_concentration",
         "folate_baseline_concentration",
-        "wheat_hb_effect",
+    }
+    assert set(load(inputs_dir, "global.yaml")) == {"wheat_hb_effect"}
+    assert set(load(inputs_dir, "nigeria/location.yaml")) == {
         "wealth_quintile_probabilities",
         "birth_weight_disparities",
         "hemoglobin_pregnant.mean",
@@ -57,26 +54,23 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
 
     # A strategy that returns one number for each wealth quintile
     consumption_sd = arm["consumption.sd"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(consumption_sd.compute_strategy)
-    result = strategy.call(consumption_sd.parameters)
+    result = consumption_sd.compute_strategy.call(consumption_sd.parameters)
     assert set(result.value_name) == {"value"}
     assert len(result) == 5
 
     # A strategy that returns one number for each sex and age group
     u5_sd = arm["u5_consumption.sd"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(u5_sd.compute_strategy)
-    result = strategy.call(u5_sd.parameters)
+    result = u5_sd.compute_strategy.call(u5_sd.parameters)
     assert set(result.value_name) == {"value"}
     assert len(result) == 4
 
     concentration = arm["iron_baseline_concentration"]
-    strategy = SAMPLE_STRATEGIES.get_strategy(concentration.compute_strategy)
-    result = strategy.call(concentration.parameters)
+    result = concentration.compute_strategy.call(concentration.parameters)
     assert result.value.tolist() == [40.0]
 
 
 def test_resolved_need_points_at_its_yaml(inputs_dir):
-    arm = load(inputs_dir)[("nigeria", "wheat")]
+    arm = load(inputs_dir)
     path = inputs_dir / "nigeria" / "wheat.yaml"
     fortifiability = arm["fortifiability"]
     assert fortifiability.path == "nigeria/wheat.yaml"
@@ -87,23 +81,29 @@ def test_resolved_need_points_at_its_yaml(inputs_dir):
     assert share.line == 23
 
 
-def test_arm_that_does_not_run_data_prep_is_ignored(inputs_dir):
+def test_other_inputs_files_are_not_read(inputs_dir):
+    """An invalid or missing file of another active arm does not stop a file from loading."""
     (inputs_dir / "nigeria" / "rice.yaml").write_text("not: [valid")
-    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
-    inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
-    assert ("nigeria", "rice") not in inputs
+    rice = Arm("nigeria", "rice", ("iron",), ("intervention",))
+    salt = Arm("nigeria", "salt", ("iron",), ("intervention",))
+    assert not (inputs_dir / salt.file).exists()
+    assert "fortifiability" in load(inputs_dir, arms=(NIGERIA_WHEAT, rice, salt))
 
 
-def test_inactive_arm_needs_no_file(inputs_dir):
-    assert not (inputs_dir / "nigeria" / "rice.yaml").exists()
-    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
-    inputs = load(inputs_dir, arms=(NIGERIA_WHEAT, rice))
-    assert ("nigeria", "rice") not in inputs
+def test_missing_arm_file_raises(inputs_dir):
+    (inputs_dir / NIGERIA_WHEAT.file).unlink()
+    with pytest.raises(InputError, match="nigeria/wheat.yaml does not exist"):
+        load(inputs_dir)
+
+
+def test_missing_shared_file_has_no_data_needs(inputs_dir):
+    (inputs_dir / "india" / "location.yaml").unlink()
+    assert load(inputs_dir, "india/location.yaml", (NIGERIA_WHEAT, INDIA_RICE)) == {}
 
 
 def test_empty_file_has_no_data_needs(inputs_dir):
     assert (inputs_dir / "india" / "location.yaml").read_text().startswith("#")
-    assert ("india", "rice") in load(inputs_dir, arms=(NIGERIA_WHEAT, INDIA_RICE))
+    assert load(inputs_dir, "india/location.yaml", (NIGERIA_WHEAT, INDIA_RICE)) == {}
 
 
 def test_real_kinds_are_well_formed():
@@ -208,7 +208,7 @@ def test_microdata_kinds_are_required_by_their_arms():
         india_wheat,
     ]
     assert ethiopia.groups["hemoglobin"]["sd"].requiring_arms == [ethiopia_wheat]
-    # Only India and Nigeria require the maternal disorders disparities
+    # Only arms that fortify with iron require the maternal disorders disparities
     maternal = "maternal_disorders_incidence_disparities"
     assert india.data_needs[maternal].requiring_arms == [india_rice, india_wheat]
     assert ethiopia.data_needs[maternal].requiring_arms == []
@@ -239,7 +239,7 @@ def test_build_allowed_contents_records_the_arms_that_require_each_name():
     ]
 
 
-def test_build_arms_gives_one_arm_per_location_and_vehicle():
+def test_configured_arms_are_one_per_location_and_vehicle(monkeypatch):
     rows = pd.DataFrame(
         [
             ("nigeria", "iron", "wheat", "low", "data_prep"),
@@ -258,7 +258,12 @@ def test_build_arms_gives_one_arm_per_location_and_vehicle():
             "run_through",
         ],
     )
-    assert build_arms(rows) == [
+    monkeypatch.setattr(
+        config_utils,
+        "get_location_fortificant_vehicle_intervention_scenarios",
+        lambda: rows,
+    )
+    assert arms.get_configured_arms() == [
         Arm("nigeria", "wheat", ("folate", "iron"), ("low", "high"), "data_prep"),
         Arm("india", "salt", ("iron",), ("intervention",), "none"),
     ]
@@ -304,7 +309,7 @@ def test_problem_collector_does_not_hide_another_error():
 
 def test_sources_are_typed(inputs_dir):
     # The sources of the group `consumption`, which each of its data needs has
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
+    consumption = load(inputs_dir)["consumption.sd"]
     nfcms = consumption.sources["nfcms_2021"]
     assert nfcms.citation == "NFCMS 2021, Tables 146 and 147"
     assert nfcms.year is None
@@ -322,7 +327,7 @@ def test_sources_are_typed(inputs_dir):
     with pytest.raises(RuntimeError, match="'other_survey' has no named values"):
         other.get_value("mean")
 
-    u5 = load(inputs_dir)[("nigeria", "wheat")]["u5_consumption.mean"]
+    u5 = load(inputs_dir)["u5_consumption.mean"]
     mean = u5.sources["nfcms_u5_mean"].get_value()
     assert (mean.file, mean.value, mean.unit) == ("nigeria_u5_mean.csv", None, "g/day")
 
@@ -336,13 +341,19 @@ def test_lookup_source_gives_its_filters():
     source = Source.from_fields("gates_foundation", fields, line=3)
     assert source.citation is None
     share = source.get_value("share")
-    assert isinstance(share, LookupSourceValue)
     assert share.filters == {
         "year": "current",
         "metric": "coverage",
         "wealth_quintile": "total",
     }
     assert (share.unit, share.value, share.file) == ("proportion", None, None)
+
+
+def test_source_that_is_not_a_lookup_has_no_filters():
+    source = Source.from_fields("nfcms", {"value": 0.4, "units": "proportion"}, line=3)
+    value = source.get_value()
+    assert value.filters is None
+    assert (value.value, value.file, value.unit) == (0.4, None, "proportion")
 
 
 @pytest.mark.parametrize("name", ["dhs", "hces"])
@@ -358,7 +369,6 @@ def test_microdata_source_gives_only_the_filters_it_is_given(name):
         }
     }
     mean = Source.from_fields(name, fields, line=3).get_value("mean")
-    assert isinstance(mean, LookupSourceValue)
     assert mean.filters == {
         "metric": "hemoglobin_mean_disparities",
         "sex": "female",
@@ -369,12 +379,12 @@ def test_microdata_source_gives_only_the_filters_it_is_given(name):
 
 def test_data_needs_are_typed(inputs_dir):
     # `consumption.sd` gives its own reason, and takes the other two from its group
-    consumption = load(inputs_dir)[("nigeria", "wheat")]["consumption.sd"]
+    consumption = load(inputs_dir)["consumption.sd"]
     assert consumption.name == "consumption.sd"
     assert consumption.reason == "Survey SD rescaled to consumers with a constant CV"
     assert consumption.decider == "research team"
     assert str(consumption.date_of_decision) == "2026-10-02"
-    assert consumption.compute_strategy == "consumer_sd"
+    assert consumption.compute_strategy.name == "consumer_sd"
     references = consumption.parameter_references
     assert {name: str(reference) for name, reference in references.items()} == {
         "share": "nfcms_2021.share",
@@ -387,11 +397,11 @@ def test_data_needs_are_typed(inputs_dir):
     assert consumption.get_source_value(mean).unit == "g/day"
 
     # A data need that is not in a group has all of its own fields
-    fortifiability = load(inputs_dir)[("nigeria", "wheat")]["fortifiability"]
+    fortifiability = load(inputs_dir)["fortifiability"]
     assert fortifiability.reason == "All wheat flour in Nigeria is industrially milled"
     assert fortifiability.decider == "research team"
     assert str(fortifiability.date_of_decision) == "2026-10-01"
-    assert fortifiability.compute_strategy == "identity"
+    assert fortifiability.compute_strategy.name == "identity"
     assert fortifiability.line == 63
     value = fortifiability.parameter_references["value"]
     assert (value.source_name, value.value_name, str(value)) == (
@@ -405,6 +415,9 @@ def test_committed_inputs_load_for_every_active_arm(real_arms):
     """The inputs files under 0100_data_prep/inputs/ load and resolve, with the extracts
     under 0100_data_prep/extracts/, for every arm that the real arm list makes active."""
     data_prep = REPO_ROOT / "0100_data_prep"
-    inputs = load_inputs(data_prep / "inputs", data_prep / "extracts")
-    active = {(arm.location, arm.vehicle) for arm in real_arms if arm.is_active()}
-    assert set(inputs) == active
+    inputs_files = {
+        arm.get_file(scope) for arm in real_arms if arm.is_active() for scope in Scope
+    }
+    for inputs_file in sorted(inputs_files):
+        needs = load_inputs(data_prep / "inputs", inputs_file, data_prep / "extracts")
+        assert needs, inputs_file
