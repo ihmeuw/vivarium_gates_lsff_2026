@@ -8,10 +8,10 @@ from lsff_utils.data_prep import arms
 from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.input_data_need import GatesSourceValue, Source
+from lsff_utils.data_prep.inputs.input_data_need import Source
 from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS
-from tests.conftest import NIGERIA_WHEAT, line_of, load
+from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, line_of, load
 
 REAL_CONFIG_DIR = Path(__file__).resolve().parents[1] / "0050_config"
 
@@ -41,6 +41,14 @@ def test_sample_inputs_load_into_tables_call_accepts(inputs_dir):
         "folate_baseline_concentration",
     }
     assert set(load(inputs_dir, "global.yaml")) == {"wheat_hb_effect"}
+    assert set(load(inputs_dir, "nigeria/location.yaml")) == {
+        "wealth_quintile_probabilities",
+        "birth_weight_disparities",
+        "hemoglobin_pregnant.mean",
+        "hemoglobin_pregnant.sd",
+        "hemoglobin_not_pregnant.mean",
+        "hemoglobin_not_pregnant.sd",
+    }
 
     # A strategy that returns one number for each wealth quintile
     consumption_sd = arm["consumption.sd"]
@@ -87,13 +95,13 @@ def test_missing_arm_file_raises(inputs_dir):
 
 
 def test_missing_shared_file_has_no_data_needs(inputs_dir):
-    (inputs_dir / "nigeria" / "location.yaml").unlink()
-    assert load(inputs_dir, "nigeria/location.yaml") == {}
+    (inputs_dir / "india" / "location.yaml").unlink()
+    assert load(inputs_dir, "india/location.yaml", (NIGERIA_WHEAT, INDIA_RICE)) == {}
 
 
 def test_empty_file_has_no_data_needs(inputs_dir):
-    assert (inputs_dir / "nigeria" / "location.yaml").read_text().startswith("#")
-    assert load(inputs_dir, "nigeria/location.yaml") == {}
+    assert (inputs_dir / "india" / "location.yaml").read_text().startswith("#")
+    assert load(inputs_dir, "india/location.yaml", (NIGERIA_WHEAT, INDIA_RICE)) == {}
 
 
 def test_real_kinds_are_well_formed():
@@ -113,9 +121,18 @@ def test_real_kinds_are_well_formed():
         "{fortificant}_intervention_concentration",
         "{vehicle}_hb_effect",
         "bw_effect",
+        "partial_coverage_amount.mean",
+        "partial_coverage_amount.sd",
+        "wealth_quintile_probabilities",
+        "hemoglobin_pregnant.mean",
+        "hemoglobin_pregnant.sd",
+        "hemoglobin_not_pregnant.mean",
+        "hemoglobin_not_pregnant.sd",
+        "maternal_disorders_incidence_disparities",
+        "birth_weight_disparities",
     } <= names
     # A group is not a kind of its own
-    assert not {"consumption", "u5_consumption"} & names
+    assert not {"consumption", "u5_consumption", "hemoglobin_pregnant"} & names
     for need in DATA_NEED_KINDS:
         assert isinstance(need.scope, Scope), need.name
         assert need.unit in UNITS, need.name
@@ -145,6 +162,48 @@ def test_build_allowed_contents_fills_in_the_names_of_each_file():
     assert iron_concentration.kind.name == "{fortificant}_baseline_concentration"
     assert "wheat_hb_effect" in global_data_needs
     assert global_data_needs["bw_effect"].kind.name == "bw_effect"
+
+
+def test_microdata_kinds_have_their_scopes_and_units():
+    kinds = {need.name: need for need in DATA_NEED_KINDS}
+    expected = {
+        "partial_coverage_amount.mean": (Scope.ARM, "proportion"),
+        "partial_coverage_amount.sd": (Scope.ARM, "proportion"),
+        "wealth_quintile_probabilities": (Scope.LOCATION, "proportion"),
+        "hemoglobin_pregnant.mean": (Scope.LOCATION, "g/L"),
+        "hemoglobin_pregnant.sd": (Scope.LOCATION, "g/L"),
+        "hemoglobin_not_pregnant.mean": (Scope.LOCATION, "g/L"),
+        "hemoglobin_not_pregnant.sd": (Scope.LOCATION, "g/L"),
+        "maternal_disorders_incidence_disparities": (Scope.LOCATION, "proportion"),
+        "birth_weight_disparities": (Scope.LOCATION, "g"),
+    }
+    for name, (scope, unit) in expected.items():
+        assert (kinds[name].scope, kinds[name].unit) == (scope, unit), name
+
+
+def test_microdata_kinds_are_required_by_their_arms():
+    india_rice = Arm("india", "rice", ("iron", "folate"), ("intervention",))
+    india_wheat = Arm("india", "wheat", ("iron", "folate"), ("intervention",))
+    ethiopia_wheat = Arm("ethiopia", "wheat", ("folate",), ("intervention",))
+    arms = [india_rice, india_wheat, ethiopia_wheat]
+    allowed_contents_by_path = parser._build_allowed_contents(DATA_NEED_KINDS, arms)
+    # Only India rice requires the partial coverage amount, but any arm file may hold it
+    rice = allowed_contents_by_path["india/rice.yaml"].groups["partial_coverage_amount"]
+    wheat = allowed_contents_by_path["india/wheat.yaml"].groups["partial_coverage_amount"]
+    assert rice["mean"].requiring_arms == [india_rice]
+    assert wheat["mean"].requiring_arms == []
+    # Every arm requires the DHS data needs of its location file
+    india = allowed_contents_by_path["india/location.yaml"]
+    ethiopia = allowed_contents_by_path["ethiopia/location.yaml"]
+    assert india.data_needs["birth_weight_disparities"].requiring_arms == [
+        india_rice,
+        india_wheat,
+    ]
+    assert ethiopia.groups["hemoglobin_pregnant"]["sd"].requiring_arms == [ethiopia_wheat]
+    # Only arms that fortify with iron require the maternal disorders disparities
+    maternal = "maternal_disorders_incidence_disparities"
+    assert india.data_needs[maternal].requiring_arms == [india_rice, india_wheat]
+    assert ethiopia.data_needs[maternal].requiring_arms == []
 
 
 def test_build_allowed_contents_records_the_arms_that_require_each_name():
@@ -274,10 +333,40 @@ def test_lookup_source_gives_its_filters():
     source = Source.from_fields("gates_foundation", fields, line=3)
     assert source.citation is None
     share = source.get_value("share")
-    assert isinstance(share, GatesSourceValue)
-    assert (share.metric, share.year, share.wealth_quintile) == ("coverage", None, "total")
-    assert share.filters == {"metric": "coverage", "wealth_quintile": "total"}
+    assert share.filters == {
+        "year": "current",
+        "metric": "coverage",
+        "wealth_quintile": "total",
+    }
     assert (share.unit, share.value, share.file) == ("proportion", None, None)
+
+
+def test_source_that_is_not_a_lookup_has_no_filters():
+    source = Source.from_fields("nfcms", {"value": 0.4, "units": "proportion"}, line=3)
+    value = source.get_value()
+    assert value.filters is None
+    assert (value.value, value.file, value.unit) == (0.4, None, "proportion")
+
+
+@pytest.mark.parametrize("name", ["dhs", "hces"])
+def test_microdata_source_gives_only_the_filters_it_is_given(name):
+    fields = {
+        "values": {
+            "mean": {
+                "metric": "hemoglobin_mean_disparities",
+                "sex": "female",
+                "pregnant": "pregnant",
+                "units": "g/L",
+            }
+        }
+    }
+    mean = Source.from_fields(name, fields, line=3).get_value("mean")
+    assert mean.filters == {
+        "metric": "hemoglobin_mean_disparities",
+        "sex": "female",
+        "pregnant": "pregnant",
+    }
+    assert (mean.unit, mean.value, mean.file) == ("g/L", None, None)
 
 
 def test_data_needs_are_typed(inputs_dir):

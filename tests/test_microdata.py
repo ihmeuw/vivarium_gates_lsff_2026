@@ -44,6 +44,19 @@ def test_to_long_fills_missing_columns() -> None:
     assert df.value.tolist() == [0.1, 0.2]
 
 
+def test_to_long_gives_only_the_columns_it_is_given() -> None:
+    values = pd.Series([0.1], index=pd.Index([1], name="wealth_quintile"))
+    df = utilities.to_long(values, "some_metric", "rice", hces.HCES_COLUMNS)
+    assert list(df.columns) == hces.HCES_COLUMNS
+    assert "pregnant" not in df.columns
+
+
+def test_to_long_rejects_a_column_it_is_not_given() -> None:
+    values = pd.Series([0.1], index=pd.Index(["pregnant"], name="pregnant"))
+    with pytest.raises(ValueError, match="pregnant"):
+        utilities.to_long(values, "some_metric", columns=hces.HCES_COLUMNS)
+
+
 def test_to_long_rejects_unknown_columns() -> None:
     values = pd.Series([0.1], index=pd.Index(["x"], name="state"))
     with pytest.raises(ValueError, match="state"):
@@ -68,6 +81,23 @@ def test_write_extract_is_stable(tmp_path: pathlib.Path) -> None:
     written = pd.read_csv(first)
     assert written.location.tolist() == ["india", "nigeria", "nigeria"]
     assert written.wealth_quintile.tolist() == [1, 1, 2]
+
+
+def test_write_extract_writes_rows_without_a_pregnant_column(tmp_path: pathlib.Path) -> None:
+    """An HCES extract has no `pregnant` column, and is still written in a fixed order."""
+    rows = (
+        utilities.to_long(
+            pd.Series([2.0, 1.0], index=pd.Index([2, 1], name="wealth_quintile")),
+            "a",
+            "rice",
+            hces.HCES_COLUMNS,
+        )
+    ).assign(location="india")
+    path = tmp_path / "hces_long.csv"
+    microdata._write_extract(rows, path)
+    written = pd.read_csv(path)
+    assert "pregnant" not in written.columns
+    assert written.wealth_quintile.tolist() == [1, 2]
 
 
 def test_write_extract_rejects_duplicates(tmp_path: pathlib.Path) -> None:
@@ -333,7 +363,13 @@ def test_extract_matches_old_tables(survey: str) -> None:
             rows = rows[rows.vehicle == vehicle]
         dimensions = [c for c in old.columns if c != "value"]
         assert (
-            rows[[c for c in utilities.KEY_COLUMNS[3:] if c not in dimensions]]
+            rows[
+                [
+                    c
+                    for c in utilities.KEY_COLUMNS[3:]
+                    if c not in dimensions and c in rows.columns
+                ]
+            ]
             .isna()
             .all()
             .all()

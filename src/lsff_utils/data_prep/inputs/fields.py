@@ -21,16 +21,8 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.schema import JsonSchema
 
-SOURCE_KINDS = ("value", "values", "file", "hces", "dhs")
+SOURCE_KINDS = ("value", "values", "file")
 VALUE_KINDS = ("value", "file")
-UNSUPPORTED_KINDS = ("hces", "dhs")
-
-LOOKUP_SOURCES = ("gates_foundation",)
-"""The source names that look their values up in an extract instead of giving them."""
-
-GATES_FOUNDATION_FILTERS = ("metric", "year", "wealth_quintile")
-"""The columns of the GF snapshot that a `gates_foundation` lookup may select rows by. The
-arm gives the location and vehicle."""
 
 
 def _is_number(value: Any) -> bool:
@@ -101,6 +93,7 @@ _DATE_OR_STRING = _FieldKind(_is_date_or_string, "a date or a string", _STRING_S
 _NUMBER_OR_STRING = _FieldKind(
     _is_number_or_string, "a number or a string", {"type": ["number", "string"]}
 )
+_NUMBER = _FieldKind(_is_finite_number, "a finite number", {"type": "number"})
 _VALUE = _FieldKind(
     _is_finite_number,
     "a finite number; give a table in a CSV with 'file'",
@@ -239,11 +232,46 @@ LOOKUP_SOURCE_FIELDS: dict[str, Field] = {
 }
 """The fields of a lookup source: a source whose name is one of `LOOKUP_SOURCES`."""
 
-LOOKUP_VALUE_FIELDS: dict[str, Field] = {
+GATES_FOUNDATION_VALUE_FIELDS: dict[str, Field] = {
     "units": Field(_STRING),
     "metric": Field(_NUMBER_OR_STRING),
     "year": Field(_NUMBER_OR_STRING, required=False),
     "wealth_quintile": Field(_NUMBER_OR_STRING, required=False),
 }
-"""The fields of a value of a lookup source: its units, and each of
-`GATES_FOUNDATION_FILTERS`."""
+"""The fields of a value of a `gates_foundation` source: its units, and the columns of the
+GF snapshot that it may select rows by. The file gives the location and vehicle."""
+
+HCES_VALUE_FIELDS: dict[str, Field] = {
+    "units": Field(_STRING),
+    "metric": Field(_STRING),
+    "sex": Field(_STRING, required=False),
+    "age_start": Field(_NUMBER, required=False),
+    "age_end": Field(_NUMBER, required=False),
+    "wealth_quintile": Field(_NUMBER_OR_STRING, required=False),
+}
+"""The fields of a value of an `hces` source: its units, and the columns of the HCES
+extract that it may select rows by. The file gives the location and vehicle."""
+
+DHS_VALUE_FIELDS: dict[str, Field] = {
+    **HCES_VALUE_FIELDS,
+    "pregnant": Field(_STRING, required=False),
+}
+"""The fields of a value of a `dhs` source: those of an `hces` value and `pregnant`, which
+only the DHS extract has."""
+
+LOOKUP_VALUE_FIELDS: dict[str, dict[str, Field]] = {
+    "gates_foundation": GATES_FOUNDATION_VALUE_FIELDS,
+    "dhs": DHS_VALUE_FIELDS,
+    "hces": HCES_VALUE_FIELDS,
+}
+"""The fields of a value of each lookup source, by source name."""
+
+LOOKUP_SOURCES = tuple(LOOKUP_VALUE_FIELDS)
+"""The source names that look their values up in an extract instead of giving them."""
+
+LOOKUP_FILTER_DEFAULTS: dict[str, dict[str, str]] = {"gates_foundation": {"year": "current"}}
+"""The filters that a value of each lookup source has when it does not give them, by
+source name."""
+
+ARM_ONLY_LOOKUP_SOURCES = ("hces",)
+"""The lookup sources whose values are per vehicle, so only an arm file may hold them."""

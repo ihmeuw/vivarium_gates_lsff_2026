@@ -12,15 +12,19 @@ RECORD_COLUMNS = ["survey", "location", "setting", "value"]
 
 
 def _write_extract(df: pd.DataFrame, path: str | pathlib.Path) -> None:
-    """Write extract rows to path in a fixed order, so the same rows give the same file."""
+    """Write extract rows to path in a fixed order, so the same rows give the same file.
+
+    The rows may leave out key columns that the survey does not have, such as `pregnant`.
+    """
     df = df.copy()
+    key_columns = [column for column in KEY_COLUMNS if column in df.columns]
     for column in ["age_start", "age_end"]:
         df[column] = df[column].astype(float)
     df["wealth_quintile"] = pd.to_numeric(df.wealth_quintile.astype(object)).astype("Int64")
-    duplicated = df.duplicated(KEY_COLUMNS)
+    duplicated = df.duplicated(key_columns)
     if duplicated.any():
         raise ValueError(f"The extract has duplicate rows:\n{df[duplicated]}")
-    df.sort_values(KEY_COLUMNS, na_position="first").to_csv(
+    df.sort_values(key_columns, na_position="first").to_csv(
         path, index=False, lineterminator="\n"
     )
 

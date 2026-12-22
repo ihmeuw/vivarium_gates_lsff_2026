@@ -6,7 +6,7 @@ import pytest
 from tests.conftest import edit, line_of, load_error, use_lookup
 
 WHEAT = "nigeria/wheat.yaml"
-NEEDS_ONE_KIND = "source 'assumed_all' needs exactly one of value, values, file, hces, dhs"
+NEEDS_ONE_KIND = "source 'assumed_all' needs exactly one of value, values, file"
 CASES = []
 
 
@@ -157,17 +157,17 @@ def source_with_two_kinds(inputs):
 
 
 @case
-def lookup_source_not_supported_yet(inputs):
+def lookup_name_as_a_source_field(inputs):
     path = inputs / WHEAT
-    edit(path, "      value: 1.0", "      hces:\n        data_source: NFCMS, Table 12")
-    return WHEAT, line_of(path, "assumed_all:"), "'hces' sources are not supported yet"
+    edit(path, "      value: 1.0", "      value: 1.0\n      hces:\n        metric: share")
+    return WHEAT, line_of(path, "hces:"), "unknown field 'hces' in source 'assumed_all'"
 
 
-def _get_lookup_value_line(path):
+def _get_lookup_value_line(path, source="gates_foundation"):
     """The line of the key of the one value of the lookup source that `use_lookup` writes."""
     # The value's key is two lines below the source's key, after `values:`. Other lines
     # of the file also hold `value:` with the same indent
-    return line_of(path, "    gates_foundation:") + 2
+    return line_of(path, f"    {source}:") + 2
 
 
 @case
@@ -207,6 +207,76 @@ def lookup_with_two_rows_for_one_value(inputs):
 
 
 @case
+def lookup_with_partly_blank_ages(inputs):
+    path = use_lookup(inputs, ["metric: partly_blank_ages", "units: proportion"], "hces")
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "hces"),
+        "metric partly_blank_ages has rows with and without age_start: sex female, "
+        "age_start 0.0, age_end 5.0, wealth_quintile 1, value 2; sex female, age_start "
+        "0.0, age_end 5.0, wealth_quintile 2, value 3; sex female, age_start 0.0, age_end "
+        "5.0, wealth_quintile 3, value 4; sex female, age_start 0.0, age_end 5.0, "
+        "wealth_quintile 4, value 5; sex female, age_start 0.0, age_end 5.0, "
+        "wealth_quintile 5, value 6; and 5 more",
+    )
+
+
+@case
+def extract_row_with_one_age(inputs):
+    edit(inputs.parent / "extracts" / "hces_long.csv", "Female,0.0,5.0,", "Female,0.0,,")
+    path = use_lookup(
+        inputs, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
+    )
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "hces"),
+        "metric vehicle_consumption_amount_sd has rows with and without age_end",
+    )
+
+
+@case
+def extract_row_with_an_age_that_is_not_a_number(inputs):
+    edit(inputs.parent / "extracts" / "hces_long.csv", "Female,0.0,5.0,", "Female,zero,5.0,")
+    path = use_lookup(
+        inputs, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
+    )
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "hces"),
+        "metric vehicle_consumption_amount_sd has age_start values that are not numbers "
+        "['zero']",
+    )
+
+
+@case
+def lookup_with_more_than_one_pregnant_value(inputs):
+    path = use_lookup(
+        inputs, ["metric: hemoglobin_mean_disparities", "units: proportion"], "dhs"
+    )
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "dhs"),
+        "metric hemoglobin_mean_disparities has more than one pregnant value "
+        "['not_pregnant', 'pregnant']; add a 'pregnant' filter",
+    )
+
+
+@case
+def microdata_lookup_with_no_matching_row(inputs):
+    path = use_lookup(
+        inputs,
+        ["metric: hemoglobin_mean_disparities", "sex: other", "units: proportion"],
+        "dhs",
+    )
+    return (
+        WHEAT,
+        _get_lookup_value_line(path, "dhs"),
+        "source 'dhs': no row of the extract has location nigeria, vehicle wheat, "
+        "metric hemoglobin_mean_disparities, sex other",
+    )
+
+
+@case
 def lookup_with_no_extract(inputs):
     (inputs.parent / "extracts" / "gates_foundation_long.csv").unlink()
     path = use_lookup(inputs, ["metric: coverage", "units: proportion"])
@@ -236,6 +306,42 @@ def lookup_with_no_metric(inputs):
         WHEAT,
         _get_lookup_value_line(path),
         "value 'value' of source 'gates_foundation' is missing 'metric'",
+    )
+
+
+@case
+def gates_lookup_with_a_microdata_filter(inputs):
+    path = use_lookup(inputs, ["metric: coverage", "sex: female", "units: proportion"])
+    return (
+        WHEAT,
+        line_of(path, "sex: female"),
+        "unknown field 'sex' in value 'value' of source 'gates_foundation'",
+    )
+
+
+@case
+def microdata_lookup_with_a_gates_filter(inputs):
+    path = use_lookup(
+        inputs, ["metric: vehicle_consumption_any", "year: 2035", "units: proportion"], "hces"
+    )
+    return (
+        WHEAT,
+        line_of(path, "year: 2035"),
+        "unknown field 'year' in value 'value' of source 'hces'",
+    )
+
+
+@case
+def hces_lookup_with_a_pregnant_filter(inputs):
+    path = use_lookup(
+        inputs,
+        ["metric: vehicle_consumption_any", "pregnant: pregnant", "units: proportion"],
+        "hces",
+    )
+    return (
+        WHEAT,
+        line_of(path, "pregnant: pregnant"),
+        "unknown field 'pregnant' in value 'value' of source 'hces'",
     )
 
 
@@ -587,7 +693,7 @@ def parameters_disagree_on_a_dimension(inputs):
     path = inputs / WHEAT
     edit(path, "file: nigeria_u5_sd.csv", "file: female_sd.csv")
     (inputs / "data" / "female_sd.csv").write_text(
-        "sex,age_group,value\nfemale,0_to_5,54.8\nfemale,5_to_15,54.8\n"
+        "sex,age_start,age_end,value\nfemale,0,5,54.8\nfemale,5,15,54.8\n"
     )
     return (
         WHEAT,
@@ -635,23 +741,30 @@ def file_with_an_absolute_path(inputs):
 
 @case
 def file_without_value_column(inputs):
-    line = _point_u5_mean_at(inputs, "x.csv", "sex,age_group,mean\nfemale,0_to_5,27.1\n")
+    line = _point_u5_mean_at(inputs, "x.csv", "sex,age_start,age_end,mean\nfemale,0,5,27.1\n")
     return WHEAT, line, "file 'x.csv' has no 'value' column"
 
 
 @case
 def file_with_unknown_dimension(inputs):
-    line = _point_u5_mean_at(inputs, "x.csv", "sex,age,value\nfemale,0_to_5,27.1\n")
+    line = _point_u5_mean_at(inputs, "x.csv", "sex,age,value\nfemale,0,27.1\n")
     return WHEAT, line, "file 'x.csv' has unknown dimension columns ['age']"
 
 
 @case
 def file_missing_combinations(inputs):
     contents = (
-        "sex,age_group,value\nfemale,0_to_5,27.1\nfemale,5_to_15,32.7\nmale,0_to_5,28.0\n"
+        "sex,age_start,age_end,value\n" "female,0,5,27.1\nfemale,5,15,32.7\nmale,0,5,28.0\n"
     )
     line = _point_u5_mean_at(inputs, "x.csv", contents)
     return WHEAT, line, "file 'x.csv' is missing combinations"
+
+
+@case
+def file_with_one_age_column(inputs):
+    contents = "sex,age_start,value\nfemale,0,27.1\nmale,0,28.0\n"
+    line = _point_u5_mean_at(inputs, "x.csv", contents)
+    return WHEAT, line, "file 'x.csv' has age_start without the other age column"
 
 
 @case

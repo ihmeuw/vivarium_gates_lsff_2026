@@ -12,6 +12,7 @@ from sklearn.decomposition import PCA
 from statsmodels.stats.weightstats import DescrStatsW
 
 from lsff_utils.data_prep.extract.utilities import (
+    EXTRACT_COLUMNS,
     add_age_group,
     to_long,
     weighted_avg_and_std,
@@ -95,9 +96,15 @@ ITEM_CODES = {
 PURCHASE_SOURCES = [1, 3]
 """The level 5 source codes for "only purchase" and "both purchase and home-grown"."""
 
+HCES_COLUMNS = [column for column in EXTRACT_COLUMNS if column != "pregnant"]
+"""The columns of the HCES extract: no `pregnant`, because HCES does not record pregnancy."""
+
 
 def extract_tables(settings: Mapping) -> pd.DataFrame:
-    """The HCES extract rows of every vehicle in one location's survey files, with no location."""
+    """The HCES extract rows of every vehicle in one location's survey files, with no location.
+
+    The rows have the columns in `HCES_COLUMNS`.
+    """
     directory = pathlib.Path(settings["directory"])
     files = {int(level): directory / name for level, name in settings["level_files"].items()}
     households, members_raw = _load_households(files)
@@ -116,7 +123,7 @@ def extract_tables(settings: Mapping) -> pd.DataFrame:
         for metric, values in vehicle_tables(
             vehicle_consumption, households, members, codes["pds"]
         ).items():
-            tables.append(to_long(values, metric, vehicle))
+            tables.append(to_long(values, metric, vehicle, HCES_COLUMNS))
     return pd.concat(tables, ignore_index=True)
 
 

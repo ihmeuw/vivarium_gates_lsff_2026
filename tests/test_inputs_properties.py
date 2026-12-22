@@ -12,7 +12,7 @@ from hypothesis import strategies as gen
 
 from lsff_utils.data_prep.inputs import InputError
 from lsff_utils.data_prep.inputs.resolve import _broadcast
-from tests.conftest import SAMPLE_INPUTS, load
+from tests.conftest import SAMPLE_EXTRACTS, SAMPLE_INPUTS, load
 
 finite_values = gen.floats(min_value=-1e6, max_value=1e6, allow_nan=False)
 proportions = gen.floats(min_value=0, max_value=1, allow_nan=False)
@@ -20,12 +20,14 @@ labels = gen.text(alphabet="abcdefgh_", min_size=1, max_size=8)
 
 
 class SampleCopy:
-    """A fresh copy of the sample inputs, for tests that Hypothesis runs many times."""
+    """A fresh copy of the sample inputs, next to a copy of the sample extracts, for tests
+    that Hypothesis runs many times."""
 
     def __enter__(self):
         self._directory = tempfile.TemporaryDirectory()
         target = pathlib.Path(self._directory.name) / "inputs"
         shutil.copytree(SAMPLE_INPUTS, target)
+        shutil.copytree(SAMPLE_EXTRACTS, target.parent / "extracts")
         return target
 
     def __exit__(self, *exc):
@@ -39,7 +41,7 @@ def grids(draw):
     second = draw(gen.lists(labels, unique=True, min_size=1, max_size=3))
     rows = list(itertools.product(first, second))
     values = draw(gen.lists(finite_values, min_size=len(rows), max_size=len(rows)))
-    full = pd.DataFrame(rows, columns=["sex", "age_group"]).assign(value=values)
+    full = pd.DataFrame(rows, columns=["sex", "scenario"]).assign(value=values)
     narrow_values = draw(gen.lists(finite_values, min_size=len(first), max_size=len(first)))
     narrow = pd.DataFrame({"sex": first, "value": narrow_values})
     return full, narrow
@@ -50,7 +52,7 @@ def test_broadcast_repeats_a_value_over_extra_dimensions(drawn):
     full, narrow = drawn
     result = _broadcast({"mean": full, "sd": narrow})
 
-    assert set(result["sd"].columns) == {"sex", "age_group", "value"}
+    assert set(result["sd"].columns) == {"sex", "scenario", "value"}
     assert len(result["sd"]) == len(full)
     expected = dict(zip(narrow.sex, narrow.value))
     for _, row in result["sd"].iterrows():
@@ -62,8 +64,8 @@ def test_broadcast_leaves_tables_with_the_same_dimensions_unchanged(drawn):
     full, _ = drawn
     result = _broadcast({"mean": full, "sd": full.copy()})
     for name in ("mean", "sd"):
-        actual = result[name].sort_values(["sex", "age_group"]).reset_index(drop=True)
-        expected = full.sort_values(["sex", "age_group"]).reset_index(drop=True)
+        actual = result[name].sort_values(["sex", "scenario"]).reset_index(drop=True)
+        expected = full.sort_values(["sex", "scenario"]).reset_index(drop=True)
         pd.testing.assert_frame_equal(actual[expected.columns], expected, check_dtype=False)
 
 

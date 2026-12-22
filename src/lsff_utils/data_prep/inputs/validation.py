@@ -181,9 +181,17 @@ def check_source(
     owner = f"source '{name}'"
     # A source with a reserved name looks its values up in an extract
     is_lookup = name in fields.LOOKUP_SOURCES
+    scope = Scope.from_path(display_path)
     # A lookup takes its location from its file, and the global file has none
-    if is_lookup and Scope.from_path(display_path) == Scope.GLOBAL:
+    if is_lookup and scope == Scope.GLOBAL:
         message = f"{owner} looks its values up by location, so it cannot be in {GLOBAL_FILE}"
+        problems.add(display_path, line, message)
+    # Some lookups also take their vehicle from the file, and only an arm file has one
+    elif name in fields.ARM_ONLY_LOOKUP_SOURCES and scope != Scope.ARM:
+        message = (
+            f"{owner} looks its values up by vehicle, so it must be in an arm file, "
+            f"{Scope.ARM.describe_file()}"
+        )
         problems.add(display_path, line, message)
     # The fields must be known and typed, with `values` for a lookup or else a citation
     _check_fields(
@@ -204,10 +212,6 @@ def check_source(
     if len(kinds) != 1:
         message = f"{owner} needs exactly one of {', '.join(fields.SOURCE_KINDS)}"
         problems.add(display_path, line, message)
-    # Only `value`, `values` and `file` are supported so far
-    elif kinds[0] in fields.UNSUPPORTED_KINDS:
-        message = f"'{kinds[0]}' sources are not supported yet"
-        problems.add(display_path, line, message)
     elif kinds[0] in fields.VALUE_KINDS:
         _check_source_unit(
             name=name, body=body, line=line, display_path=display_path, problems=problems
@@ -226,7 +230,10 @@ def _check_lookup_source(
     display_path: str,
     problems: ProblemCollector,
 ) -> None:
-    """Add the problems of a lookup source's values, which give its filters and units."""
+    """Add the problems of a lookup source's values, which give its filters and units.
+
+    Each lookup source has its own filters, so a filter of another source is unknown.
+    """
     # For `values` that is not a mapping of mappings, _check_fields reported the problem
     if not fields.is_mapping_of_mappings(body.get("values")):
         return
@@ -235,7 +242,7 @@ def _check_lookup_source(
         body=body,
         line=line,
         display_path=display_path,
-        value_fields=fields.LOOKUP_VALUE_FIELDS,
+        value_fields=fields.LOOKUP_VALUE_FIELDS[name],
         kinds=(),
         problems=problems,
     )

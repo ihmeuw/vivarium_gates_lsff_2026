@@ -58,8 +58,8 @@ _NON_GROUP_DATA_NEED = "data_need"
 _SOURCE = "source"
 _NAMED_VALUE = "named_value"
 _GROUP_DATA_NEED = "group_data_need"
-_LOOKUP_SOURCE = "lookup_source"
-_LOOKUP_VALUE = "lookup_value"
+_LOOKUP_SOURCE = "{name}_source"
+_LOOKUP_VALUE = "{name}_value"
 
 _GROUP_DESCRIPTIONS = {
     "reason": "The default reason of the data needs of the group.",
@@ -148,7 +148,7 @@ _LOOKUP_SOURCE_DESCRIPTIONS = {
 }
 """The description of each field of a lookup source that the editor shows."""
 
-_LOOKUP_VALUE_DESCRIPTIONS = {
+_GATES_FOUNDATION_VALUE_DESCRIPTIONS = {
     "units": "The unit of the values in the extract.",
     "metric": "The metric to select, such as coverage or g_per_capita.",
     "year": "The year to select, such as 2035. Leave it out for current.",
@@ -157,7 +157,38 @@ _LOOKUP_VALUE_DESCRIPTIONS = {
         "to get quintiles 1 to 5."
     ),
 }
-"""The description of each filter and field of a lookup value that the editor shows."""
+"""The description of each filter and field of a `gates_foundation` value that the editor
+shows."""
+
+_MICRODATA_VALUE_DESCRIPTIONS = {
+    "units": "The unit of the values in the extract.",
+    "metric": "The metric to select, such as hemoglobin_mean_disparities.",
+    "sex": "The sex to select: female or male. Leave it out to keep sex as a dimension.",
+    "age_start": (
+        "The start of the age group to select, such as 15. Leave it out to keep ages as a "
+        "dimension."
+    ),
+    "age_end": (
+        "The end of the age group to select, such as 125. Leave it out to keep ages as a "
+        "dimension."
+    ),
+    "pregnant": (
+        "The pregnancy status to select: pregnant or not_pregnant. Give it when the rows "
+        "have both."
+    ),
+    "wealth_quintile": (
+        "The wealth quintile to select, such as 3. Leave it out to get quintiles 1 to 5."
+    ),
+}
+"""The description of each filter and field of a `dhs` or `hces` value that the editor
+shows."""
+
+_LOOKUP_VALUE_DESCRIPTIONS = {
+    "gates_foundation": _GATES_FOUNDATION_VALUE_DESCRIPTIONS,
+    "dhs": _MICRODATA_VALUE_DESCRIPTIONS,
+    "hces": _MICRODATA_VALUE_DESCRIPTIONS,
+}
+"""The descriptions of the fields of a value of each lookup source, by source name."""
 
 
 def build_schemas(
@@ -187,18 +218,19 @@ def build_schemas(
       is one of `strategy_names`. `parameters` maps each parameter name to a string.
       `sources` maps each source name to a source.
     - A source has the fields of `fields.SOURCE_FIELDS`, with their types, and requires
-      `citation`. It gives exactly one of `value`, `values` and `file`. The kinds in
-      `fields.UNSUPPORTED_KINDS` are not allowed. A source with `value` or `file`
-      requires `units`, which is one of `strategies.KNOWN_UNITS`. A source with `values`
-      has no `units` of its own, and `values` holds at least one named value.
+      `citation`. It gives exactly one of `value`, `values` and `file`. A source with
+      `value` or `file` requires `units`, which is one of `strategies.KNOWN_UNITS`. A
+      source with `values` has no `units` of its own, and `values` holds at least one
+      named value.
     - A named value has exactly the fields of `fields.NAMED_VALUE_FIELDS`, with their
       types. It requires `units`, which is one of `strategies.KNOWN_UNITS`, and gives
       exactly one of `value` and `file`.
     - A source named in `fields.LOOKUP_SOURCES` is a lookup source instead. It has the
       fields of `fields.LOOKUP_SOURCE_FIELDS` and requires `values`, which holds at least
-      one lookup value. Its `citation` is optional. A lookup value has the fields of
-      `fields.LOOKUP_VALUE_FIELDS`, and requires `metric` and `units`, which is one of
-      `strategies.KNOWN_UNITS`. The global file allows no lookup source.
+      one lookup value. Its `citation` is optional. A lookup value has the fields that
+      `fields.LOOKUP_VALUE_FIELDS` gives for its source, and requires `metric` and
+      `units`, which is one of `strategies.KNOWN_UNITS`. The global file allows no lookup
+      source, and only the arm file allows one of `fields.ARM_ONLY_LOOKUP_SOURCES`.
 
     The result does not depend on the order of `kinds`, of `arms` or of `strategy_names`.
 
@@ -262,8 +294,7 @@ def build_schemas(
                 _GROUP_DATA_NEED: _build_need_schema(strategy_names, scope, in_group=True),
                 _SOURCE: _build_source_schema(),
                 _NAMED_VALUE: _build_named_value_schema(),
-                _LOOKUP_SOURCE: _build_lookup_source_schema(),
-                _LOOKUP_VALUE: _build_lookup_value_schema(),
+                **_build_lookup_definitions(),
             },
         }
     return schemas
@@ -348,37 +379,39 @@ def _build_need_schema(
 def _add_source_rules(sources: JsonSchema, scope: Scope) -> None:
     """Add the rule of each source to the schema of a `sources` field of a scope.
 
-    A lookup source takes its location from its file, so the global file allows none.
+    A lookup source takes its location from its file, so the global file allows none. A
+    lookup source in `fields.ARM_ONLY_LOOKUP_SOURCES` also takes its vehicle from its
+    file, so only the arm file allows it.
     """
-    lookup_source = (
-        {"$ref": _get_reference(_LOOKUP_SOURCE)} if scope != Scope.GLOBAL else False
-    )
-    sources["properties"] = {name: lookup_source for name in fields.LOOKUP_SOURCES}
+    properties: JsonSchema = {}
+    for name in fields.LOOKUP_SOURCES:
+        is_allowed = (
+            scope == Scope.ARM
+            if name in fields.ARM_ONLY_LOOKUP_SOURCES
+            else scope != Scope.GLOBAL
+        )
+        properties[name] = (
+            {"$ref": _get_reference(_LOOKUP_SOURCE.format(name=name))}
+            if is_allowed
+            else False
+        )
+    sources["properties"] = properties
     sources["additionalProperties"] = {"$ref": _get_reference(_SOURCE)}
 
 
 def _build_source_schema() -> JsonSchema:
     """Return the schema of one source, with the rules of `fields.check_source`."""
-    supported_kinds = [
-        kind for kind in fields.SOURCE_KINDS if kind not in fields.UNSUPPORTED_KINDS
-    ]
-    # Leaving out the unsupported kinds makes them unknown fields, which are not allowed
-    allowed_fields = {
-        name: field
-        for name, field in fields.SOURCE_FIELDS.items()
-        if name not in fields.UNSUPPORTED_KINDS
-    }
-    properties = _build_properties(allowed_fields, _SOURCE_DESCRIPTIONS)
+    properties = _build_properties(fields.SOURCE_FIELDS, _SOURCE_DESCRIPTIONS)
     properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
     properties["values"]["minProperties"] = 1
     properties["values"]["additionalProperties"] = {"$ref": _get_reference(_NAMED_VALUE)}
 
-    # One alternative for each supported kind. Each alternative forbids the other kinds,
-    # so a source matches at most one of them.
+    # One alternative for each kind. Each alternative forbids the other kinds, so a
+    # source matches at most one of them.
     alternatives = []
-    for kind in supported_kinds:
+    for kind in fields.SOURCE_KINDS:
         required = [kind]
-        forbidden = [other for other in supported_kinds if other != kind]
+        forbidden = [other for other in fields.SOURCE_KINDS if other != kind]
         # A number or a file must have a unit. The units of named values go under each
         # value, not on the source.
         if kind in fields.VALUE_KINDS:
@@ -395,7 +428,7 @@ def _build_source_schema() -> JsonSchema:
         "type": "object",
         "additionalProperties": False,
         "properties": properties,
-        "required": fields.list_required_fields(allowed_fields),
+        "required": fields.list_required_fields(fields.SOURCE_FIELDS),
         "oneOf": alternatives,
     }
 
@@ -414,11 +447,22 @@ def _build_named_value_schema() -> JsonSchema:
     }
 
 
-def _build_lookup_source_schema() -> JsonSchema:
-    """Return the schema of a source that looks its values up in an extract."""
+def _build_lookup_definitions() -> dict[str, JsonSchema]:
+    """Return the schema of each lookup source and of its values, by definition name."""
+    definitions = {}
+    for name in fields.LOOKUP_SOURCES:
+        definitions[_LOOKUP_SOURCE.format(name=name)] = _build_lookup_source_schema(name)
+        definitions[_LOOKUP_VALUE.format(name=name)] = _build_lookup_value_schema(name)
+    return definitions
+
+
+def _build_lookup_source_schema(name: str) -> JsonSchema:
+    """Return the schema of a lookup source, which looks its values up in an extract."""
     properties = _build_properties(fields.LOOKUP_SOURCE_FIELDS, _LOOKUP_SOURCE_DESCRIPTIONS)
     properties["values"]["minProperties"] = 1
-    properties["values"]["additionalProperties"] = {"$ref": _get_reference(_LOOKUP_VALUE)}
+    properties["values"]["additionalProperties"] = {
+        "$ref": _get_reference(_LOOKUP_VALUE.format(name=name))
+    }
     return {
         "type": "object",
         "additionalProperties": False,
@@ -427,15 +471,16 @@ def _build_lookup_source_schema() -> JsonSchema:
     }
 
 
-def _build_lookup_value_schema() -> JsonSchema:
+def _build_lookup_value_schema(name: str) -> JsonSchema:
     """Return the schema of one entry under the `values` of a lookup source."""
-    properties = _build_properties(fields.LOOKUP_VALUE_FIELDS, _LOOKUP_VALUE_DESCRIPTIONS)
+    value_fields = fields.LOOKUP_VALUE_FIELDS[name]
+    properties = _build_properties(value_fields, _LOOKUP_VALUE_DESCRIPTIONS[name])
     properties["units"]["enum"] = sorted(strategies.KNOWN_UNITS)
     return {
         "type": "object",
         "additionalProperties": False,
         "properties": properties,
-        "required": fields.list_required_fields(fields.LOOKUP_VALUE_FIELDS),
+        "required": fields.list_required_fields(value_fields),
     }
 
 

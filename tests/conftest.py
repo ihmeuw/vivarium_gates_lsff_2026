@@ -21,6 +21,7 @@ from tests import sample_strategies
 SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
 SAMPLE_EXTRACTS = pathlib.Path(__file__).parent / "fixtures" / "extracts"
 NIGERIA_WHEAT = Arm("nigeria", "wheat", ("iron", "folate"), ("intervention",))
+INDIA_RICE = Arm("india", "rice", ("folate",), ("intervention",))
 
 
 def make_parameters(tables, units):
@@ -40,8 +41,17 @@ def _is_iron_arm(arm):
     return "iron" in arm.fortificants
 
 
+def _is_india_rice_arm(arm):
+    return (arm.location, arm.vehicle) == ("india", "rice")
+
+
 CONSUMPTION = DataNeedGroupKind(name="consumption")
 U5_CONSUMPTION = DataNeedGroupKind(name="u5_consumption")
+PARTIAL_COVERAGE_AMOUNT = DataNeedGroupKind(name="partial_coverage_amount")
+HEMOGLOBIN_PREGNANT = DataNeedGroupKind(name="hemoglobin_pregnant", scope=Scope.LOCATION)
+HEMOGLOBIN_NOT_PREGNANT = DataNeedGroupKind(
+    name="hemoglobin_not_pregnant", scope=Scope.LOCATION
+)
 
 TEST_KINDS = [
     DataNeedKind(short_name="share", group_kind=CONSUMPTION, unit="proportion"),
@@ -73,6 +83,37 @@ TEST_KINDS = [
         unit="g/L",
         required=_is_iron_arm,
     ),
+    DataNeedKind(
+        short_name="mean",
+        group_kind=PARTIAL_COVERAGE_AMOUNT,
+        unit="proportion",
+        required=_is_india_rice_arm,
+    ),
+    DataNeedKind(
+        short_name="sd",
+        group_kind=PARTIAL_COVERAGE_AMOUNT,
+        unit="proportion",
+        required=_is_india_rice_arm,
+    ),
+    DataNeedKind(
+        short_name="wealth_quintile_probabilities",
+        _scope=Scope.LOCATION,
+        unit="proportion",
+        required=_is_nigeria_arm,
+    ),
+    DataNeedKind(
+        short_name="birth_weight_disparities",
+        _scope=Scope.LOCATION,
+        unit="g",
+        required=_is_nigeria_arm,
+    ),
+    *[
+        DataNeedKind(
+            short_name=short_name, group_kind=group_kind, unit="g/L", required=_is_nigeria_arm
+        )
+        for group_kind in (HEMOGLOBIN_PREGNANT, HEMOGLOBIN_NOT_PREGNANT)
+        for short_name in ("mean", "sd")
+    ],
 ]
 
 
@@ -125,19 +166,19 @@ def line_of(path, text, occurrence=1):
     return lines[occurrence - 1]
 
 
-def use_lookup(inputs_dir, value_fields):
-    """Make the Nigeria wheat fortifiability use a gates_foundation lookup.
+def use_lookup(inputs_dir, value_fields, source="gates_foundation"):
+    """Make the Nigeria wheat fortifiability use a lookup of the given source.
 
     The lookup's one value, `value`, has these fields, such as `metric: coverage`.
     Return the path of the arm file.
     """
     path = inputs_dir / "nigeria/wheat.yaml"
-    edit(path, "    value: assumed_all", "    value: gates_foundation.value")
+    edit(path, "    value: assumed_all", f"    value: {source}.value")
     edit(
         path,
         "    assumed_all:\n      citation: Research team assumption\n      value: 1.0\n"
         "      units: proportion\n",
-        "    gates_foundation:\n      values:\n        value:\n"
+        f"    {source}:\n      values:\n        value:\n"
         + "".join(f"          {line}\n" for line in value_fields),
     )
     return path

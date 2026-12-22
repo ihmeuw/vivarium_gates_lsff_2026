@@ -17,11 +17,17 @@ from loguru import logger
 from lsff_utils import config_utils
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.arms import Arm
-from lsff_utils.data_prep.inputs import schema, validation
+from lsff_utils.data_prep.inputs import fields, schema, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
-from tests.conftest import NIGERIA_WHEAT, SAMPLE_INPUTS, TEST_KINDS, use_sample_strategies
+from tests.conftest import (
+    INDIA_RICE,
+    NIGERIA_WHEAT,
+    SAMPLE_INPUTS,
+    TEST_KINDS,
+    use_sample_strategies,
+)
 
 with use_sample_strategies():
     SAMPLE_STRATEGY_NAMES = StrategyRegistry().get_strategy_names()
@@ -36,7 +42,7 @@ NEED_FIELDS = (
     "parameters",
     "sources",
 )
-UNSUPPORTED_KINDS = ("gates_foundation", "lit", "hces", "dhs")
+NON_SOURCE_KINDS = ("gates_foundation", "lit", "hces", "dhs")
 SCHEMA_FILES = {
     Scope.ARM: "arm.schema.json",
     Scope.LOCATION: "location.schema.json",
@@ -186,12 +192,20 @@ def test_fixture_global_file_is_valid():
     assert _get_errors(_build_test_schemas()[Scope.GLOBAL], content) == []
 
 
-def test_fixture_location_file_is_valid():
-    """The fixture nigeria/location.yaml, which has no data needs, is valid against the
-    location schema."""
-    content = _read_yaml(SAMPLE_INPUTS / "nigeria" / "location.yaml")
-    assert content == {}
+@pytest.mark.parametrize("location", ["nigeria", "india"])
+def test_fixture_location_file_is_valid(location):
+    """The fixture location files are valid against the location schema: Nigeria's,
+    which has the DHS data needs, and India's, which has none."""
+    content = _read_yaml(SAMPLE_INPUTS / location / "location.yaml")
     assert _get_errors(_build_test_schemas()[Scope.LOCATION], content) == []
+
+
+def test_fixture_india_rice_file_is_valid():
+    """The fixture india/rice.yaml, which uses hces lookups, is valid against the arm
+    schema of the India rice arm."""
+    schemas = schema.build_schemas(TEST_KINDS, [INDIA_RICE], SAMPLE_STRATEGY_NAMES)
+    content = _read_yaml(SAMPLE_INPUTS / "india" / "rice.yaml")
+    assert _get_errors(schemas[Scope.ARM], content) == []
 
 
 # Data need names
@@ -263,10 +277,11 @@ def test_no_data_need_is_required(scope):
 @pytest.mark.parametrize("name", ["fortifiability", "wheat_hb_effect", "dhs_wealth"])
 def test_location_schema_allows_no_data_needs(name):
     """With no location-level kind, any data need in a location file is invalid."""
-    assert all(kind.scope != Scope.LOCATION for kind in TEST_KINDS)
+    kinds = [kind for kind in TEST_KINDS if kind.scope != Scope.LOCATION]
+    schemas = schema.build_schemas(kinds, [NIGERIA_WHEAT], SAMPLE_STRATEGY_NAMES)
     # The body is valid, so only the name can make the file invalid
     assert _get_need_errors(_make_need()) == []
-    assert _get_errors(_build_test_schemas()[Scope.LOCATION], {name: _make_need()})
+    assert _get_errors(schemas[Scope.LOCATION], {name: _make_need()})
 
 
 # The fields of a data need
@@ -406,9 +421,10 @@ def test_source_with_two_value_kinds_is_invalid():
     assert _get_source_errors(_make_value_source(file="nigeria_u5_mean.csv"))
 
 
-@pytest.mark.parametrize("kind", UNSUPPORTED_KINDS)
-def test_source_of_an_unsupported_kind_is_invalid(kind):
-    """A source that gives gates_foundation, lit, hces or dhs is invalid."""
+@pytest.mark.parametrize("kind", NON_SOURCE_KINDS)
+def test_source_of_an_unknown_kind_is_invalid(kind):
+    """A source that gives gates_foundation, lit, hces or dhs as a field is invalid. A
+    lookup is a source with one of these names, not a field of a source."""
     lookup = {"data_source": "NFCMS, Table 12"}
     assert _get_source_errors(_make_value_source()) == []
     # In place of the value
@@ -543,7 +559,7 @@ SOURCE_BODIES = [
     ),
     *[
         pytest.param({"citation": "NFCMS 2021", kind: LOOKUP}, id=f"{kind}_alone")
-        for kind in UNSUPPORTED_KINDS
+        for kind in NON_SOURCE_KINDS
     ],
     # The units of a source
     pytest.param({"citation": "NFCMS 2021", "value": 1.0}, id="value_without_units"),
@@ -606,12 +622,12 @@ def test_schema_and_loader_agree_on_a_source(body):
 
 
 def _make_lookup_source(**lookup_values):
-    """A valid gates_foundation lookup source, with the given values added or replaced."""
+    """A valid lookup source, with the given values added or replaced."""
     values = {"share": {"metric": "coverage", "units": "proportion"}}
     return {"values": {**values, **lookup_values}}
 
 
-LOOKUP_BODIES = [
+GATES_FOUNDATION_BODIES = [
     # Valid lookups
     pytest.param(_make_lookup_source(), id="lookup"),
     pytest.param({**_make_lookup_source(), "citation": "GF workbook"}, id="with_citation"),
@@ -654,26 +670,79 @@ LOOKUP_BODIES = [
         _make_lookup_source(share={"metric": ["coverage"], "units": "%"}),
         id="filter_a_list",
     ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "sex": "female", "units": "%"}),
+        id="microdata_filter",
+    ),
 ]
 """gates_foundation source bodies, valid and invalid, that the schema and the loader must
 judge alike."""
 
+MICRODATA_BODIES = [
+    pytest.param(_make_lookup_source(), id="lookup"),
+    pytest.param(
+        _make_lookup_source(
+            share={
+                "metric": "hemoglobin_mean_disparities",
+                "sex": "female",
+                "age_start": 15,
+                "age_end": 125,
+                "pregnant": "pregnant",
+                "wealth_quintile": 3,
+                "units": "g/L",
+            }
+        ),
+        id="with_filters",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "year": 2035, "units": "%"}),
+        id="gates_foundation_filter",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "location": "india", "units": "%"}),
+        id="extract_column_that_is_not_a_filter",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "age_start": "15", "units": "%"}),
+        id="age_start_a_string",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "sex": 1, "units": "%"}),
+        id="sex_a_number",
+    ),
+    pytest.param(_make_lookup_source(share={"units": "%"}), id="missing_metric"),
+]
+"""dhs and hces source bodies, valid and invalid, that the schema and the loader must
+judge alike."""
 
-@pytest.mark.parametrize("body", LOOKUP_BODIES)
-def test_schema_and_loader_agree_on_a_lookup_source(body):
-    """The schema accepts a gates_foundation source exactly when the loader's check of the
-    source accepts it."""
+LOOKUP_CASES = [
+    *[
+        pytest.param("gates_foundation", *case.values, id=case.id)
+        for case in GATES_FOUNDATION_BODIES
+    ],
+    *[
+        pytest.param(name, *case.values, id=f"{name}-{case.id}")
+        for name in ("dhs", "hces")
+        for case in MICRODATA_BODIES
+    ],
+]
+
+
+@pytest.mark.parametrize("name, body", LOOKUP_CASES)
+def test_schema_and_loader_agree_on_a_lookup_source(name, body):
+    """The schema accepts a lookup source exactly when the loader's check of the source
+    accepts it."""
     problems = ProblemCollector()
     loader_accepts = validation.check_source(
-        name="gates_foundation",
+        name=name,
         body=body,
         line=1,
         display_path="nigeria/wheat.yaml",
         problems=problems,
     )
     need = _make_need(
-        parameters={"value": "gates_foundation.share"},
-        sources={"gates_foundation": body},
+        parameters={"value": f"{name}.share"},
+        sources={name: body},
     )
     schema_errors = _get_need_errors(need)
     schema_accepts = schema_errors == []
@@ -1012,3 +1081,44 @@ def test_schemas_with_groups_do_not_depend_on_argument_order():
     assert schemas == reordered
     # The group is in the schemas that the test compares
     assert "consumption" in schemas[Scope.ARM]["properties"]
+
+
+# Where a lookup source may be
+
+_FILE_OF_SCOPE = {
+    Scope.ARM: ("nigeria/wheat.yaml", "fortifiability"),
+    Scope.LOCATION: ("nigeria/location.yaml", "wealth_quintile_probabilities"),
+    Scope.GLOBAL: ("global.yaml", "wheat_hb_effect"),
+}
+"""A file of each scope, and a data need that the file may hold."""
+
+_ALLOWED_SCOPES = {
+    "gates_foundation": {Scope.ARM, Scope.LOCATION},
+    "dhs": {Scope.ARM, Scope.LOCATION},
+    "hces": {Scope.ARM},
+}
+"""The scopes whose files may hold each lookup source."""
+
+
+@pytest.mark.parametrize("scope", list(Scope))
+@pytest.mark.parametrize("name", sorted(_ALLOWED_SCOPES))
+def test_schema_and_loader_agree_on_where_a_lookup_source_may_be(name, scope):
+    """A lookup source is allowed in the files of its scopes only, by the schema and by
+    the loader. An hces source is per vehicle, so only an arm file may hold it."""
+    assert set(_ALLOWED_SCOPES) == set(fields.LOOKUP_SOURCES)
+    schemas = _build_test_schemas()
+    display_path, need_name = _FILE_OF_SCOPE[scope]
+    body = _make_lookup_source()
+    problems = ProblemCollector()
+    loader_accepts = validation.check_source(
+        name=name, body=body, line=1, display_path=display_path, problems=problems
+    )
+    need = _make_need(parameters={"value": f"{name}.share"}, sources={name: body})
+    schema_accepts = _get_errors(schemas[scope], {need_name: need}) == []
+    expected = scope in _ALLOWED_SCOPES[name]
+    assert (schema_accepts, loader_accepts) == (expected, expected)
+    if name == "hces" and scope == Scope.LOCATION:
+        assert [str(problem) for problem in problems.problems] == [
+            "nigeria/location.yaml:1: source 'hces' looks its values up by vehicle, so it "
+            "must be in an arm file, <location>/<vehicle>.yaml"
+        ]

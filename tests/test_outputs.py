@@ -31,10 +31,14 @@ def real_arms(monkeypatch: pytest.MonkeyPatch) -> list[Arm]:
 
 @pytest.fixture
 def use_kinds(monkeypatch):
-    """A function that makes the test kinds and any more kinds the configured ones."""
+    """A function that makes the test kinds and any more kinds the configured ones.
+
+    The location kinds of the test kinds are left out, so each test gives its own.
+    """
+    kinds = [kind for kind in TEST_KINDS if kind.scope != Scope.LOCATION]
 
     def use(*more_kinds):
-        monkeypatch.setattr(input_data_need, "DATA_NEED_KINDS", [*TEST_KINDS, *more_kinds])
+        monkeypatch.setattr(input_data_need, "DATA_NEED_KINDS", [*kinds, *more_kinds])
 
     return use
 

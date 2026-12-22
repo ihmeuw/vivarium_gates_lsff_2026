@@ -8,7 +8,7 @@ from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputDataNeed, resolve
 from lsff_utils.data_prep.inputs.errors import InputError, Problem, ProblemCollector
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
 from lsff_utils.data_prep.strategies import StrategyRegistry
-from tests.conftest import edit, line_of, load, use_lookup
+from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, edit, line_of, load, use_lookup
 
 QUINTILES = ["1", "2", "3", "4", "5"]
 WHEAT = "nigeria/wheat.yaml"
@@ -64,10 +64,10 @@ def test_loaded_need_keeps_values_and_units_as_written(inputs_dir):
     assert "total" not in survey_sd
 
 
-def test_sex_only_value_is_broadcast_across_age_groups(inputs_dir):
+def test_sex_only_value_is_broadcast_across_ages(inputs_dir):
     u5 = load(inputs_dir)["u5_consumption.sd"]
     sd = u5.parameters["sd"].table
-    assert set(sd.columns) == {"sex", "age_group", "value"}
+    assert set(sd.columns) == {"sex", "age_start", "age_end", "value"}
     assert len(sd) == 4
     assert set(sd[sd.sex == "female"].value) == {54.8}
     assert set(sd[sd.sex == "male"].value) == {56.0}
@@ -147,6 +147,145 @@ def test_lookup_finds_a_value_with_no_vehicle(inputs_dir):
     assert _fortifiability(inputs_dir).value.tolist() == [0.569]
 
 
+def test_microdata_lookup_gives_numeric_ages_and_lowercase_sex(inputs_dir):
+    use_lookup(
+        inputs_dir, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["sex", "age_start", "age_end", "wealth_quintile", "value"]
+    assert set(table.sex) == {"female", "male"}
+    assert set(zip(table.age_start, table.age_end)) == {(0.0, 5.0), (5.0, 15.0)}
+    row = table[(table.sex == "female") & (table.age_start == 5.0)]
+    assert as_dict(row, "wealth_quintile") == {"1": 31, "2": 32, "3": 33, "4": 34, "5": 35}
+
+
+def test_microdata_lookup_filters_by_ages_and_sex(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        [
+            "metric: vehicle_consumption_amount_sd",
+            "sex: male",
+            "age_start: 5",
+            "age_end: 15",
+            "wealth_quintile: 3",
+            "units: proportion",
+        ],
+        "hces",
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["value"]
+    assert table.value.tolist() == [53]
+
+
+def test_microdata_lookup_combines_with_a_data_file(inputs_dir):
+    """`u5_consumption.sd` takes its mean from a CSV by sex and age, and its SD
+    from an hces lookup. Both tables have the same entries, so they combine."""
+    path = inputs_dir / "nigeria/wheat.yaml"
+    edit(path, "        sd: nfcms_u5_sd", "        sd: hces.sd")
+    edit(
+        path,
+        "    nfcms_u5_sd:\n      citation: NFCMS 2021, Table 151\n"
+        "      file: nigeria_u5_sd.csv\n      units: g/day\n",
+        "    hces:\n      values:\n        sd:\n"
+        "          metric: vehicle_consumption_amount_sd\n"
+        "          wealth_quintile: 3\n          units: g/day\n",
+    )
+    need = load(inputs_dir)["u5_consumption.sd"]
+    mean = need.parameters["mean"].table
+    sd = need.parameters["sd"].table
+    assert list(mean.columns) == list(sd.columns) == ["sex", "age_start", "age_end", "value"]
+    assert sd.set_index(["sex", "age_start", "age_end"]).value.to_dict() == {
+        ("female", 0.0, 5.0): 23,
+        ("female", 5.0, 15.0): 33,
+        ("male", 0.0, 5.0): 43,
+        ("male", 5.0, 15.0): 53,
+    }
+
+
+def test_pregnant_filter_is_not_a_dimension(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        [
+            "metric: hemoglobin_mean_disparities",
+            "pregnant: not_pregnant",
+            "units: proportion",
+        ],
+        "dhs",
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["sex", "age_start", "age_end", "wealth_quintile", "value"]
+    assert set(zip(table.sex, table.age_start, table.age_end)) == {
+        ("female", 0.0, 5.0),
+        ("female", 15.0, 125.0),
+        ("male", 0.0, 5.0),
+        ("male", 15.0, 125.0),
+    }
+
+
+def test_rows_with_one_pregnant_value_need_no_pregnant_filter(inputs_dir):
+    use_lookup(
+        inputs_dir,
+        ["metric: maternal_disorders_incidence_disparities", "units: proportion"],
+        "dhs",
+    )
+    table = _fortifiability(inputs_dir)
+    assert list(table.columns) == ["sex", "wealth_quintile", "value"]
+    assert set(table.sex) == {"female"}
+
+
+def _table(need, parameter="value"):
+    """The table of one parameter of a resolved data need, by its dimensions."""
+    table = need.parameters[parameter].table
+    dimensions = [column for column in table.columns if column != "value"]
+    return table.set_index(dimensions).value
+
+
+def test_dhs_location_data_needs_resolve(inputs_dir):
+    """The fixture nigeria/location.yaml gives Nigeria's DHS data needs, and each
+    resolves to a table of the DHS extract."""
+    arm = load(inputs_dir, "nigeria/location.yaml")
+    probabilities = arm["wealth_quintile_probabilities"]
+    assert probabilities.path == "nigeria/location.yaml"
+    assert _table(probabilities).index.names == [
+        "sex",
+        "age_start",
+        "age_end",
+        "wealth_quintile",
+    ]
+    assert len(_table(probabilities)) == 20
+    assert _table(arm["birth_weight_disparities"]).to_dict() == {
+        "1": 3010,
+        "2": 3020,
+        "3": 3030,
+        "4": 3040,
+        "5": 3050,
+    }
+    pregnant = _table(arm["hemoglobin_pregnant.mean"])
+    assert set(pregnant.index.droplevel("wealth_quintile")) == {("female", 15.0, 125.0)}
+    assert pregnant[("female", 15.0, 125.0, "3")] == 123
+    not_pregnant = _table(arm["hemoglobin_not_pregnant.sd"])
+    assert not_pregnant[("male", 15.0, 125.0, "1")] == pytest.approx(14.1)
+    assert len(not_pregnant) == 20
+
+
+def test_hces_arm_data_needs_resolve(inputs_dir):
+    """The fixture india/rice.yaml gives the India rice arm's HCES data needs, and each
+    resolves to a table of the HCES extract."""
+    arm = load(inputs_dir, INDIA_RICE.file, (NIGERIA_WHEAT, INDIA_RICE))
+    mean = _table(arm["consumption.mean"])
+    assert mean.index.names == ["sex", "age_start", "age_end", "wealth_quintile"]
+    assert set(mean.index.droplevel("wealth_quintile")) == {
+        ("female", 0.0, 5.0),
+        ("female", 15.0, 125.0),
+        ("male", 0.0, 5.0),
+        ("male", 15.0, 125.0),
+    }
+    assert mean[("male", 15.0, 125.0, "2")] == 132
+    partial_sd = _table(arm["partial_coverage_amount.sd"])
+    assert partial_sd[("female", 0.0, 5.0, "1")] == pytest.approx(0.101)
+    assert arm["partial_coverage_amount.mean"].path == "india/rice.yaml"
+
+
 # Each source value is read and checked once
 
 
@@ -221,7 +360,10 @@ def test_lookup_that_several_data_needs_reference_is_resolved_once(inputs_dir):
         share = arm[name].parameters["share"]
         assert share.unit == "proportion", name
         assert as_dict(share.table, "wealth_quintile") == expected, name
-    assert resolve_lookup.call_count == 1
+    coverage_lookups = [
+        call for call in resolve_lookup.call_args_list if call.args[1]["metric"] == "coverage"
+    ]
+    assert len(coverage_lookups) == 1
     assert _count_reads(read_csv)["gates_foundation_long.csv"] == 1
 
 

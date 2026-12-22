@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 from lsff_utils.data_prep import data_need, strategies
 from lsff_utils.data_prep.data_need import DataNeed
 from lsff_utils.data_prep.inputs import reader
-from lsff_utils.data_prep.inputs.fields import LOOKUP_SOURCES
+from lsff_utils.data_prep.inputs.fields import LOOKUP_FILTER_DEFAULTS, LOOKUP_SOURCES
 from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import ComputeStrategyError
 
@@ -195,8 +195,18 @@ def _is_iron_arm(arm: Arm) -> bool:
     return "iron" in arm.fortificants
 
 
+def _is_india_rice_arm(arm: Arm) -> bool:
+    """Only the India rice arm requires the data need."""
+    return (arm.location, arm.vehicle) == ("india", "rice")
+
+
 _CONSUMPTION = DataNeedGroupKind(name="consumption")
 _U5_CONSUMPTION = DataNeedGroupKind(name="u5_consumption")
+_PARTIAL_COVERAGE_AMOUNT = DataNeedGroupKind(name="partial_coverage_amount")
+_HEMOGLOBIN_PREGNANT = DataNeedGroupKind(name="hemoglobin_pregnant", scope=Scope.LOCATION)
+_HEMOGLOBIN_NOT_PREGNANT = DataNeedGroupKind(
+    name="hemoglobin_not_pregnant", scope=Scope.LOCATION
+)
 
 DATA_NEED_KINDS: list[DataNeedKind] = [
     DataNeedKind(short_name="share", group_kind=_CONSUMPTION, unit="proportion"),
@@ -213,6 +223,18 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         group_kind=_U5_CONSUMPTION,
         unit="g/day",
         required=_is_nigeria_arm,
+    ),
+    DataNeedKind(
+        short_name="mean",
+        group_kind=_PARTIAL_COVERAGE_AMOUNT,
+        unit="proportion",
+        required=_is_india_rice_arm,
+    ),
+    DataNeedKind(
+        short_name="sd",
+        group_kind=_PARTIAL_COVERAGE_AMOUNT,
+        unit="proportion",
+        required=_is_india_rice_arm,
     ),
     DataNeedKind(short_name="fortifiability", unit="proportion"),
     DataNeedKind(short_name="{fortificant}_baseline_coverage", unit="proportion"),
@@ -245,6 +267,20 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         unit="g/(mg/person-day)",
         required=_is_iron_arm,
     ),
+    DataNeedKind(
+        short_name="wealth_quintile_probabilities", _scope=Scope.LOCATION, unit="proportion"
+    ),
+    DataNeedKind(short_name="mean", group_kind=_HEMOGLOBIN_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="sd", group_kind=_HEMOGLOBIN_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="mean", group_kind=_HEMOGLOBIN_NOT_PREGNANT, unit="g/L"),
+    DataNeedKind(short_name="sd", group_kind=_HEMOGLOBIN_NOT_PREGNANT, unit="g/L"),
+    DataNeedKind(
+        short_name="maternal_disorders_incidence_disparities",
+        _scope=Scope.LOCATION,
+        unit="proportion",
+        required=_is_iron_arm,
+    ),
+    DataNeedKind(short_name="birth_weight_disparities", _scope=Scope.LOCATION, unit="g"),
 ]
 
 
@@ -252,75 +288,52 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 class SourceValue:
     """One value of a source: a number, a file that holds a table, or a lookup, and its unit.
 
-    The parse stage builds it from fields that it has checked.
+    Exactly one of `value`, `file` and `filters` is set. The parse stage builds it from
+    fields that it has checked.
     """
 
     value: float | None
-    """What `value` gives: one number. None if the value comes from a file."""
+    """What `value` gives: one number. None if the value comes from a file or a lookup."""
     file: str | None
     """What `file` gives: the path of a CSV, relative to the data directory. None if the
-    value is a number."""
+    value is a number or a lookup."""
     unit: str
     """What `units` gives: the unit of the value."""
     line: int
     """The 1-based line of the source's key or, for a named value, of the value's key."""
+    filters: dict[str, Any] | None = None
+    """For a lookup, the value of each extract column that it selects rows by, such as
+    `{"metric": "coverage", "wealth_quintile": "total"}`. None if the value is not a
+    lookup. A dimension column of the extract, such as `sex`, that no filter selects stays
+    a dimension of the value's table, unless it is blank in every row. `pregnant` is never
+    a dimension."""
 
     @classmethod
-    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> SourceValue:
-        """Build one value of a source from fields that give `value` or `file`.
+    def from_fields(
+        cls, source_name: str, fields: Mapping[Any, Any], line: int
+    ) -> SourceValue:
+        """Build one value of a source from its fields: a `value` or `file` and its units,
+        or, for a lookup source, its filters and units.
 
-        `fields` is the mapping of a source or of a named value, as loaded. The parse
-        stage must have checked it.
+        For a lookup source, every field but `units` is a filter, and the source's
+        defaults in `LOOKUP_FILTER_DEFAULTS` fill the filters that are not given. `fields`
+        is the mapping of a source or of a named value, as loaded. The parse stage must
+        have checked it.
         """
-        return cls(
-            value=fields.get("value"),
-            file=fields.get("file"),
-            unit=fields["units"],
-            line=line,
-        )
-
-
-@dataclasses.dataclass(frozen=True)
-class GatesSourceValue(SourceValue):
-    """One value of a `gates_foundation` source, looked up in the GF snapshot by its filters.
-
-    It gives no `value` or `file`: both are None.
-    """
-
-    metric: str
-    """What `metric` gives: the GF metric to select, such as `compliance`."""
-    year: int | float | str | None
-    """What `year` gives: the year to select, such as 2035. None selects `current`."""
-    wealth_quintile: int | float | str | None
-    """What `wealth_quintile` gives: the wealth quintile to select, such as `total`. None
-    selects quintiles 1 to 5."""
-
-    @property
-    def filters(self) -> dict[str, Any]:
-        """The value of each snapshot column that the lookup selects rows by, leaving out
-        the filters that are not given."""
-        given = {
-            "metric": self.metric,
-            "year": self.year,
-            "wealth_quintile": self.wealth_quintile,
-        }
-        return {column: value for column, value in given.items() if value is not None}
-
-    @classmethod
-    def from_fields(cls, fields: Mapping[Any, Any], line: int) -> GatesSourceValue:
-        """Build one value of a `gates_foundation` source from its filters and units.
-
-        `fields` is the mapping of a named value, as loaded. The parse stage must have
-        checked it.
-        """
+        if source_name not in LOOKUP_SOURCES:
+            return cls(
+                value=fields.get("value"),
+                file=fields.get("file"),
+                unit=fields["units"],
+                line=line,
+            )
+        given = {column: value for column, value in fields.items() if column != "units"}
         return cls(
             value=None,
             file=None,
             unit=fields["units"],
             line=line,
-            metric=fields["metric"],
-            year=fields.get("year"),
-            wealth_quintile=fields.get("wealth_quintile"),
+            filters={**LOOKUP_FILTER_DEFAULTS.get(source_name, {}), **given},
         )
 
 
@@ -354,13 +367,14 @@ class Source:
         value: SourceValue | dict[str, SourceValue]
         if "values" in fields:
             named_fields = fields["values"]
-            value_class = GatesSourceValue if name in LOOKUP_SOURCES else SourceValue
             value = {}
             for value_name, value_fields in named_fields.items():
                 value_line = reader.get_key_line(named_fields, value_name, line)
-                value[str(value_name)] = value_class.from_fields(value_fields, value_line)
+                value[str(value_name)] = SourceValue.from_fields(
+                    name, value_fields, value_line
+                )
         else:
-            value = SourceValue.from_fields(fields, line)
+            value = SourceValue.from_fields(name, fields, line)
         return cls(
             name=name,
             citation=fields.get("citation"),
