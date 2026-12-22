@@ -237,6 +237,7 @@ GATES_FOUNDATION_VALUE_FIELDS: dict[str, Field] = {
     "metric": Field(_NUMBER_OR_STRING),
     "year": Field(_NUMBER_OR_STRING, required=False),
     "wealth_quintile": Field(_NUMBER_OR_STRING, required=False),
+    "source_sheet": Field(_STRING, required=False),
 }
 """The fields of a value of a `gates_foundation` source: its units, and the columns of the
 GF snapshot that it may select rows by. The file gives the location and vehicle."""

@@ -642,6 +642,12 @@ GATES_FOUNDATION_BODIES = [
         ),
         id="with_filters",
     ),
+    pytest.param(
+        _make_lookup_source(
+            share={"metric": "coverage", "source_sheet": "Coverage Over Time", "units": "%"}
+        ),
+        id="with_source_sheet",
+    ),
     # The fields of a lookup source
     pytest.param({"citation": "GF workbook"}, id="missing_values"),
     pytest.param({"values": {}}, id="empty_values"),
@@ -669,6 +675,10 @@ GATES_FOUNDATION_BODIES = [
     pytest.param(
         _make_lookup_source(share={"metric": ["coverage"], "units": "%"}),
         id="filter_a_list",
+    ),
+    pytest.param(
+        _make_lookup_source(share={"metric": "coverage", "source_sheet": 3, "units": "%"}),
+        id="source_sheet_a_number",
     ),
     pytest.param(
         _make_lookup_source(share={"metric": "coverage", "sex": "female", "units": "%"}),
