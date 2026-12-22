@@ -433,18 +433,19 @@ def _get_dimensions(table: pd.DataFrame) -> list[str]:
 def _convert_values(table: pd.DataFrame) -> pd.DataFrame:
     """Return the table with its `value`, `age_start` and `age_end` columns as floats.
 
-    Raise if the table has no rows, a value is not a finite number or an age is not a
-    number.
+    Raise if the table has no rows, the table has only one of the age columns, a value is
+    not a finite number or an age is not a number.
     """
     if table.empty:
         raise ValueError("has no rows")
+    age_columns = [column for column in _AGE_COLUMNS if column in table.columns]
+    if len(age_columns) == 1:
+        raise ValueError(f"has {age_columns[0]} without the other age column")
     values = pd.to_numeric(table[strategies.VALUE].str.strip(), errors="coerce")
     if values.isna().any() or not values.map(math.isfinite).all():
         raise ValueError("has non-numeric values")
     table = table.assign(**{strategies.VALUE: values.astype(float)})
-    for column in _AGE_COLUMNS:
-        if column not in table.columns:
-            continue
+    for column in age_columns:
         ages = pd.to_numeric(table[column].str.strip(), errors="coerce")
         not_numbers = sorted(set(table.loc[ages.isna(), column]))
         if not_numbers:
@@ -460,9 +461,6 @@ def _check_combinations(table: pd.DataFrame) -> None:
     dimension columns must have one row.
     """
     dimensions = _get_dimensions(table)
-    age_columns = [column for column in _AGE_COLUMNS if column in dimensions]
-    if len(age_columns) == 1:
-        raise ValueError(f"has {age_columns[0]} without the other age column")
     if "wealth_quintile" in dimensions:
         missing_quintiles = sorted(set(_QUINTILES) - set(table["wealth_quintile"]))
         if missing_quintiles:
