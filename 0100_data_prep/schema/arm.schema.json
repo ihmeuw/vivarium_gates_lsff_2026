@@ -175,7 +175,7 @@
           ]
         },
         "source_sheet": {
-          "description": "The workbook sheet to select, such as Burden x Vehicle Matrix. Give it when two sheets have different values.",
+          "description": "The workbook sheet to select, such as Burden x Vehicle Matrix. Give it when two sheets both have a value for the lookup.",
           "type": "string"
         },
         "units": {

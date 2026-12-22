@@ -158,7 +158,7 @@ _GATES_FOUNDATION_VALUE_DESCRIPTIONS = {
     ),
     "source_sheet": (
         "The workbook sheet to select, such as Burden x Vehicle Matrix. Give it when two "
-        "sheets have different values."
+        "sheets both have a value for the lookup."
     ),
 }
 """The description of each filter and field of a `gates_foundation` value that the editor
