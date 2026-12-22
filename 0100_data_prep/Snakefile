@@ -82,9 +82,9 @@ rule etl:
 # Data needs. One rule per YAML inputs file computes the file's data needs and writes one CSV
 # for each, so a change to one arm's YAML runs only that arm's rule. See
 # `layout.get_output_file` for the paths. The extract steps are inputs, so the rules run
-# after a new extract is taken. The CSVs do not go to results/, because some of them have the
-# same paths as today's results, which the simulations still read.
-# TODO: MIC-7911, decide the final folder when today's results are retired.
+# after a new extract is taken.
+# TODO: MIC-7911, write to results/ once the loaders read these CSVs. Until then, results/
+# holds the old CSVs, which MIC-7910 compares these with, and some have the same paths.
 inputs_dir = "0100_data_prep/inputs"
 data_needs_dir = "0100_data_prep/data_needs"
 data_needs_outputs = {
