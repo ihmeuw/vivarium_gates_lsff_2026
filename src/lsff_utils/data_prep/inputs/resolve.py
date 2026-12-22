@@ -518,12 +518,12 @@ def _broadcast(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 def _get_dimension_groups(table: pd.DataFrame) -> list[tuple[str, ...]]:
     """The table's dimensions, with `age_start` and `age_end` together as one."""
-    groups: list[tuple[str, ...]] = []
-    for column in _get_dimensions(table):
-        if column not in _AGE_COLUMNS:
-            groups.append((column,))
-        elif _AGE_COLUMNS not in groups:
-            groups.append(_AGE_COLUMNS)
+    dimensions = _get_dimensions(table)
+    groups: list[tuple[str, ...]] = [
+        (column,) for column in dimensions if column not in _AGE_COLUMNS
+    ]
+    if "age_start" in dimensions:
+        groups.append(_AGE_COLUMNS)
     return groups
 
 
