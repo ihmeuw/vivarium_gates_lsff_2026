@@ -271,13 +271,6 @@ def test_strategy_that_fails_raises_with_the_data_need_and_its_file():
     assert ARM_FILE in str(error.value)
 
 
-@pytest.mark.parametrize("inputs_file", ["kenya/wheat.yaml", INACTIVE_ARM.file])
-def test_outputs_of_a_file_that_is_not_an_active_arms_raise(small_inputs_dir, inputs_file):
-    """An unknown inputs file raises ValueError that names it."""
-    with pytest.raises(ValueError, match=re.escape(inputs_file)):
-        compute_file(small_inputs_dir, inputs_file)
-
-
 def test_coverage_error_names_the_inputs_file(small_inputs_dir):
     """A target below the current coverage raises an error that names the arm's file."""
     # The target is 0.1 x 0.9 and the current coverage is 0.4

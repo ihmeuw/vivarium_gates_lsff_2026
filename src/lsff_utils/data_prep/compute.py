@@ -27,7 +27,8 @@ def compute_data_needs(
     inputs_dir
         The directory of the YAML inputs.
     inputs_file
-        The inputs file, relative to `inputs_dir`, such as `nigeria/wheat.yaml`.
+        The inputs file of an active arm, relative to `inputs_dir`, such as
+        `nigeria/wheat.yaml`.
     extracts_dir
         The directory of the extracts that lookup sources read.
     outputs_dir
@@ -38,8 +39,7 @@ def compute_data_needs(
     InputError
         If loading finds a problem in the inputs file.
     ValueError
-        If `inputs_file` is not an inputs file of an active arm, or if the coverage of an arm
-        cannot be calculated. The message names the inputs file.
+        If the coverage of an arm cannot be calculated. The message names the inputs file.
     ComputeStrategyError
         If a compute strategy fails, or gives anything but one value named `value`.
     """

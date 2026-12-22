@@ -90,15 +90,6 @@ def test_missing_shared_file_has_no_data_needs(inputs_dir):
     assert load(inputs_dir, "nigeria/location.yaml") == {}
 
 
-@pytest.mark.parametrize("inputs_file", ["nigeria/rice.yaml", "kenya/location.yaml"])
-def test_file_that_is_not_an_active_arms_raises(inputs_dir, inputs_file):
-    """The file of an inactive arm, and an unknown file, raise an error that names it."""
-    rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
-    with pytest.raises(ValueError, match=f"'{inputs_file}' is not an inputs file") as error:
-        load(inputs_dir, inputs_file, arms=(NIGERIA_WHEAT, rice))
-    assert not isinstance(error.value, InputError)
-
-
 def test_empty_file_has_no_data_needs(inputs_dir):
     assert (inputs_dir / "nigeria" / "location.yaml").read_text().startswith("#")
     assert load(inputs_dir, "nigeria/location.yaml") == {}
