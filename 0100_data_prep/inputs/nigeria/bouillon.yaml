@@ -54,7 +54,8 @@ u5_consumption:
         value: sd
 
 fortifiability:
-  reason: Seeded from the extraction build on 2026-12-21
+  reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the lookup
+    is supported'
   decider: engineering team
   date_of_decision: 2026-12-21
   compute_strategy: identity

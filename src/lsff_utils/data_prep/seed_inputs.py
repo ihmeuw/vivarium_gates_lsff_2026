@@ -52,6 +52,10 @@ SEED_DECIDER = "engineering team"
 """The decider of a data need that no decision covers."""
 SEED_SOURCE = "extraction_build"
 """The name of a source that holds a value from today's results."""
+LOOKUP_TODO = "TODO: MIC-7910 remove the CSV when the lookup is supported"
+"""Added to the reason of a Gates Foundation or microdata value that is seeded as a CSV."""
+LOOKUP_CITATIONS = ("GF Nutrition", "DHS", "HCES")
+"""Text in a citation that marks a Gates Foundation or microdata value."""
 
 QUINTILES = {1, 2, 3, 4, 5}
 """The wealth quintiles."""
@@ -205,8 +209,21 @@ def main() -> None:
     seeds_by_path[layout.GLOBAL_FILE] = _seed_global(arms, citations)
 
     for display_path, seeds in seeds_by_path.items():
+        _add_lookup_todos(seeds)
         _write_file(display_path, seeds)
     _check(seeds_by_path, arms)
+
+
+def _add_lookup_todos(seeds: list[Seed]) -> None:
+    """Add the lookup TODO to the reason of each Gates Foundation or microdata value that
+    is seeded as a CSV."""
+    for seed in seeds:
+        is_csv = seed.lookup is None and list(_collapse(seed.expected).columns) != ["value"]
+        if is_csv and any(text in seed.citation for text in LOOKUP_CITATIONS):
+            reason = seed.decision.reason.rstrip(".")
+            seed.decision = dataclasses.replace(
+                seed.decision, reason=f"{reason}. {LOOKUP_TODO}"
+            )
 
 
 def _seed_arm(arm: Arm, citations: _Citations) -> list[Seed]:
@@ -627,6 +644,15 @@ def _decide(
     return seeds
 
 
+class _NoAliasDumper(yaml.SafeDumper):
+    """A YAML dumper that writes a repeated value out each time, since the loader refuses
+    aliases."""
+
+    def ignore_aliases(self, data: Any) -> bool:
+        """Never write an alias."""
+        return True
+
+
 def _write_file(display_path: str, seeds: list[Seed]) -> None:
     """Write one inputs file, and the CSV of each seed whose value has dimensions."""
     entries: dict[str, dict[str, Any]] = {}
@@ -655,7 +681,13 @@ def _write_file(display_path: str, seeds: list[Seed]) -> None:
 
     scope = Scope.from_path(display_path)
     blocks = [
-        yaml.safe_dump({name: entry}, sort_keys=False, allow_unicode=True, width=100)
+        yaml.dump(
+            {name: entry},
+            Dumper=_NoAliasDumper,
+            sort_keys=False,
+            allow_unicode=True,
+            width=100,
+        )
         for name, entry in entries.items()
     ]
     path = INPUTS_DIR / display_path

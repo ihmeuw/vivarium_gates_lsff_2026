@@ -50,7 +50,8 @@ fortifiability:
       units: proportion
 
 folate_baseline_coverage:
-  reason: Seeded from the extraction build on 2026-12-21
+  reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the lookup
+    is supported'
   decider: engineering team
   date_of_decision: 2026-12-21
   compute_strategy: identity
@@ -89,7 +90,8 @@ folate_baseline_concentration:
       units: mcg/g
 
 folate_baseline_full_coverage:
-  reason: Seeded from the extraction build on 2026-12-21
+  reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the lookup
+    is supported'
   decider: engineering team
   date_of_decision: 2026-12-21
   compute_strategy: identity
@@ -141,7 +143,8 @@ folate_intervention_concentration:
       units: mcg/g
 
 iron_baseline_coverage:
-  reason: Seeded from the extraction build on 2026-12-21
+  reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the lookup
+    is supported'
   decider: engineering team
   date_of_decision: 2026-12-21
   compute_strategy: identity
@@ -180,7 +183,8 @@ iron_baseline_concentration:
       units: mcg/g
 
 iron_baseline_full_coverage:
-  reason: Seeded from the extraction build on 2026-12-21
+  reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the lookup
+    is supported'
   decider: engineering team
   date_of_decision: 2026-12-21
   compute_strategy: identity
