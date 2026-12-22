@@ -25,14 +25,14 @@ from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep.inputs import reader
 from lsff_utils.data_prep.inputs.fields import LOOKUP_SOURCES
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.layout import Scope
 
 if TYPE_CHECKING:
     import datetime
     from collections.abc import Mapping, Sequence
     from typing import Any, Callable
 
-    from lsff_utils.data_prep.inputs.arms import Arm
+    from lsff_utils.data_prep.arms import Arm
     from lsff_utils.data_prep.strategies import Parameter
 
 

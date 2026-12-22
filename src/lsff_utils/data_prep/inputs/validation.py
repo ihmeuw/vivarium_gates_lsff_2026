@@ -15,16 +15,20 @@ from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.inputs import fields, reader
-from lsff_utils.data_prep.inputs.data_need import ParameterReference
-from lsff_utils.data_prep.inputs.layout import GLOBAL_FILE, Scope
+from lsff_utils.data_prep.inputs.input_data_need import ParameterReference
+from lsff_utils.data_prep.layout import GLOBAL_FILE, Scope
 
 if TYPE_CHECKING:
     from collections.abc import Collection
     from typing import Any
 
-    from lsff_utils.data_prep.inputs.data_need import DataNeedGroup, DataNeedKind, Source
     from lsff_utils.data_prep.inputs.errors import ProblemCollector
     from lsff_utils.data_prep.inputs.fields import Field
+    from lsff_utils.data_prep.inputs.input_data_need import (
+        DataNeedGroup,
+        DataNeedKind,
+        Source,
+    )
     from lsff_utils.data_prep.strategies import Strategy, StrategyRegistry
 
 

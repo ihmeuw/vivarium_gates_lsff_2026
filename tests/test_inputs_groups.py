@@ -10,19 +10,19 @@ import re
 import pandas as pd
 import pytest
 
+from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.inputs import (
-    Arm,
     DataNeed,
     DataNeedGroup,
     DataNeedGroupKind,
     DataNeedKind,
     InputError,
-    data_need,
     fields,
+    input_data_need,
     parser,
     schema,
 )
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 from tests.conftest import (
     NIGERIA_WHEAT,
@@ -225,7 +225,7 @@ def test_group_kind_name_with_a_dot_is_an_error():
 def _check_kinds_do_not_fit(kinds):
     """Check that `check_kinds` raises ValueError, and return the message."""
     with pytest.raises(ValueError) as error:
-        data_need.check_kinds(kinds)
+        input_data_need.check_kinds(kinds)
     # The YAML files cannot cause this error
     assert not isinstance(error.value, InputError)
     return str(error.value)
@@ -265,7 +265,7 @@ def test_two_group_kinds_of_one_name_are_an_error():
     # Two equal group kinds are one group kind
     equal = DataNeedGroupKind(name="consumption")
     kinds = [_make_kind("share"), _make_kind("mean", equal)]
-    data_need.check_kinds(kinds)
+    input_data_need.check_kinds(kinds)
     groups = parser._build_allowed_contents(kinds, [NIGERIA_WHEAT])[WHEAT].groups
     assert set(groups) == {"consumption"}
     assert set(groups["consumption"]) == {"share", "mean"}
@@ -363,10 +363,12 @@ def test_placeholder_in_a_group_kind_and_its_kind_gets_one_value():
 def test_real_kinds_fit_together():
     """Building the allowed names from `DATA_NEED_KINDS` raises no error."""
     allowed_contents_by_path = parser._build_allowed_contents(
-        data_need.DATA_NEED_KINDS, [NIGERIA_WHEAT]
+        input_data_need.DATA_NEED_KINDS, [NIGERIA_WHEAT]
     )
     # The real kinds hold a group kind
-    group_kinds = [kind.group_kind for kind in data_need.DATA_NEED_KINDS if kind.group_kind]
+    group_kinds = [
+        kind.group_kind for kind in input_data_need.DATA_NEED_KINDS if kind.group_kind
+    ]
     assert "consumption" in {group_kind.name for group_kind in group_kinds}
     allowed_data_needs = allowed_contents_by_path[WHEAT].groups["consumption"]
     for name in FULL_NAMES:

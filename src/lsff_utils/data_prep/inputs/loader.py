@@ -5,14 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import arms, layout, parser, reader, resolve
-from lsff_utils.data_prep.inputs.data_need import DataNeed
+from lsff_utils.data_prep import arms, layout
+from lsff_utils.data_prep.inputs import parser, reader, resolve
+from lsff_utils.data_prep.inputs.input_data_need import DataNeed
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Sequence
 
-    from lsff_utils.data_prep.inputs.arms import Arm
+    from lsff_utils.data_prep.arms import Arm
 
 ArmInputs = dict[tuple[str, str], dict[str, DataNeed]]
 

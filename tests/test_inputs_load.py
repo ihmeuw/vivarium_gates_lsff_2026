@@ -4,11 +4,11 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError, parser
-from lsff_utils.data_prep.inputs.arms import build_arms
-from lsff_utils.data_prep.inputs.data_need import GatesSourceValue, Source
+from lsff_utils.data_prep.arms import Arm, build_arms
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.inputs.input_data_need import GatesSourceValue, Source
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
 from tests.conftest import NIGERIA_WHEAT, line_of, load, use_sample_strategies
 

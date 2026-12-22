@@ -7,14 +7,14 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from lsff_utils.data_prep.inputs import layout
+from lsff_utils.data_prep import layout
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Sequence
 
-    from lsff_utils.data_prep.inputs.arms import Arm
+    from lsff_utils.data_prep.arms import Arm
 
 
 class LineMapping(dict):  # type: ignore[type-arg]

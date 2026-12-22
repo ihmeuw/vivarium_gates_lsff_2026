@@ -32,18 +32,18 @@ from typing import TYPE_CHECKING
 from loguru import logger
 
 from lsff_utils import paths
-from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import data_need, fields, layout, loader, parser
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep import layout, strategies
+from lsff_utils.data_prep.inputs import fields, input_data_need, loader, parser
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Sequence, TypeAlias
 
-    from lsff_utils.data_prep.inputs.arms import Arm
-    from lsff_utils.data_prep.inputs.data_need import DataNeedKind
+    from lsff_utils.data_prep.arms import Arm
     from lsff_utils.data_prep.inputs.fields import Field
+    from lsff_utils.data_prep.inputs.input_data_need import DataNeedKind
 
 JsonSchema: TypeAlias = "dict[str, Any]"
 """A JSON Schema, or a part of one."""
@@ -205,7 +205,7 @@ def build_schemas(
     Parameters
     ----------
     kinds
-        The data need kinds, such as `data_need.DATA_NEED_KINDS`.
+        The data need kinds, such as `input_data_need.DATA_NEED_KINDS`.
     arms
         The arms whose fortificants and vehicles fill in the data need names. Arms that
         are not active count too, because their files may exist.
@@ -221,9 +221,9 @@ def build_schemas(
     Raises
     ------
     ValueError
-        If the kinds do not fit together, as `data_need.check_kinds` describes.
+        If the kinds do not fit together, as `input_data_need.check_kinds` describes.
     """
-    data_need.check_kinds(kinds)
+    input_data_need.check_kinds(kinds)
     schemas = {}
     for scope in Scope:
         # Arms share the location file and the global file, so each scope gets the names
@@ -483,7 +483,7 @@ def get_schema_line(scope: Scope) -> str:
 def write_schemas(schema_dir: Path) -> list[Path]:
     """Write the schema of each scope for the configured arms, and return the files.
 
-    The schemas come from `build_schemas` with `data_need.DATA_NEED_KINDS`, every arm of
+    The schemas come from `build_schemas` with `input_data_need.DATA_NEED_KINDS`, every arm of
     `loader.get_configured_arms` and every strategy of the `StrategyRegistry`. Each one is
     written to `schema_dir` under the name that `get_schema_file` gives, as JSON with
     sorted keys, an indent of two spaces and a final newline, so the same inputs always
@@ -494,7 +494,7 @@ def write_schemas(schema_dir: Path) -> list[Path]:
         The path of each file written, in the order of the scopes.
     """
     schemas = build_schemas(
-        kinds=data_need.DATA_NEED_KINDS,
+        kinds=input_data_need.DATA_NEED_KINDS,
         arms=loader.get_configured_arms(),
         strategy_names=StrategyRegistry().get_strategy_names(),
     )

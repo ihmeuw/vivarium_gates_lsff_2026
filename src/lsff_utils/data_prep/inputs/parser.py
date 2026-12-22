@@ -7,17 +7,17 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep.inputs import data_need, reader, validation
-from lsff_utils.data_prep.inputs.data_need import DataNeed, DataNeedGroup, Source
+from lsff_utils.data_prep.inputs import input_data_need, reader, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.inputs.input_data_need import DataNeed, DataNeedGroup, Source
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
     from typing import Any, Sequence
 
-    from lsff_utils.data_prep.inputs.arms import Arm
-    from lsff_utils.data_prep.inputs.data_need import DataNeedKind
+    from lsff_utils.data_prep.arms import Arm
+    from lsff_utils.data_prep.inputs.input_data_need import DataNeedKind
 
 
 @dataclasses.dataclass(frozen=True)
@@ -78,11 +78,13 @@ def parse_files(
         names, references or units do not fit, and data needs that an arm requires but
         its file lacks.
     ValueError
-        If the data need kinds do not fit together, as `data_need.check_kinds`
+        If the data need kinds do not fit together, as `input_data_need.check_kinds`
         describes.
     """
     registry = StrategyRegistry()
-    allowed_contents_by_path = _build_allowed_contents(data_need.DATA_NEED_KINDS, active_arms)
+    allowed_contents_by_path = _build_allowed_contents(
+        input_data_need.DATA_NEED_KINDS, active_arms
+    )
     scope_for_name: dict[str, Scope] = {}
     for path, allowed_contents in allowed_contents_by_path.items():
         scope = Scope.from_path(path)
@@ -143,12 +145,12 @@ def _build_allowed_contents(
     Raises
     ------
     ValueError
-        If the kinds do not fit together, as `data_need.check_kinds` describes. The YAML
+        If the kinds do not fit together, as `input_data_need.check_kinds` describes. The YAML
         files cannot cause this error.
     """
     allowed_contents_by_path: defaultdict[str, _AllowedContents]
     allowed_contents_by_path = defaultdict(_AllowedContents)
-    data_need.check_kinds(kinds)
+    input_data_need.check_kinds(kinds)
     for arm in arms:
         for need_kind in kinds:
             allowed_contents = allowed_contents_by_path[arm.get_file(need_kind.scope)]

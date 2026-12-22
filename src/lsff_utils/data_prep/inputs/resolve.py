@@ -13,11 +13,10 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.inputs import layout
-from lsff_utils.data_prep.inputs.data_need import GatesSourceValue
+from lsff_utils.data_prep import layout, strategies
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.layout import Scope
+from lsff_utils.data_prep.inputs.input_data_need import GatesSourceValue
+from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
@@ -25,7 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any
 
-    from lsff_utils.data_prep.inputs.data_need import DataNeed, ParameterReference
+    from lsff_utils.data_prep.inputs.input_data_need import DataNeed, ParameterReference
 
 _DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_group"})
 _QUINTILES = ("1", "2", "3", "4", "5")
