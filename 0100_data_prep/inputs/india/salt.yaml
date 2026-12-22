@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=../../schema/arm.schema.json
 consumption:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
+  decider: research team
+  date_of_decision: 2026-11-23
   sources:
     hces:
       citation: India HCES 2023-2024
@@ -31,10 +31,10 @@ consumption:
         value: hces.sd
 
 fortifiability:
-  reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the lookup
-    is supported'
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: 'No recorded decision. In results/ since at least 2026-11-23, from git history. TODO: MIC-7910
+    remove the CSV when the lookup is supported'
+  decider: research team
+  date_of_decision: 2026-11-23
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -45,10 +45,10 @@ fortifiability:
       units: proportion
 
 iron_baseline_coverage:
-  reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the lookup
-    is supported'
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: 'No recorded decision. In results/ since at least 2026-11-23, from git history. TODO: MIC-7910
+    remove the CSV when the lookup is supported'
+  decider: research team
+  date_of_decision: 2026-11-23
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -59,9 +59,9 @@ iron_baseline_coverage:
       units: proportion
 
 iron_baseline_effectiveness:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
+  decider: research team
+  date_of_decision: 2026-11-23
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -72,9 +72,9 @@ iron_baseline_effectiveness:
       units: proportion
 
 iron_baseline_concentration:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
+  decider: research team
+  date_of_decision: 2026-11-23
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -85,9 +85,9 @@ iron_baseline_concentration:
       units: mcg/g
 
 iron_intervention_coverage:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
+  decider: research team
+  date_of_decision: 2026-11-23
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -98,9 +98,9 @@ iron_intervention_coverage:
       units: proportion
 
 iron_intervention_effectiveness:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
+  decider: research team
+  date_of_decision: 2026-11-23
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -111,9 +111,9 @@ iron_intervention_effectiveness:
       units: proportion
 
 iron_intervention_concentration:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-23, from git history
+  decider: research team
+  date_of_decision: 2026-11-23
   compute_strategy: identity
   parameters:
     value: extraction_build

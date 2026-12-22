@@ -1,10 +1,10 @@
 # yaml-language-server: $schema=../../schema/location.schema.json
 wealth_quintile_probabilities:
-  reason: 'Seeded from the extraction build on 2026-12-21. Women only: pregnant women for ages 15 to 50,
-    and women who are not pregnant for ages 5 to 15 and 50 and over, as the pregnancy sim reads it today.
-    TODO: MIC-7910 remove the CSV when the lookup is supported'
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: 'No recorded decision. In results/ since at least 2026-09-04, from git history. Women only:
+    pregnant women for ages 15 to 50, and women who are not pregnant for ages 5 to 15 and 50 and over,
+    as the pregnancy sim reads it today. TODO: MIC-7910 remove the CSV when the lookup is supported'
+  decider: research team
+  date_of_decision: 2026-09-04
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -15,9 +15,6 @@ wealth_quintile_probabilities:
       units: proportion
 
 hemoglobin:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
   sources:
     mean:
       citation: Nigeria DHS 2023-2024
@@ -29,28 +26,28 @@ hemoglobin:
       units: g/L
   data_needs:
     mean:
-      reason: 'Seeded from the extraction build on 2026-12-21. Women only: pregnant women for ages 15
-        and over, and women who are not pregnant for ages 5 to 15, as the pregnancy sim reads it today.
-        TODO: MIC-7910 remove the CSV when the lookup is supported'
-      decider: engineering team
-      date_of_decision: 2026-12-21
+      reason: 'No recorded decision. In results/ since at least 2026-09-04, from git history. Women only:
+        pregnant women for ages 15 and over, and women who are not pregnant for ages 5 to 15, as the pregnancy
+        sim reads it today. TODO: MIC-7910 remove the CSV when the lookup is supported'
+      decider: research team
+      date_of_decision: 2026-09-04
       compute_strategy: identity
       parameters:
         value: mean
     sd:
-      reason: 'Seeded from the extraction build on 2026-12-21. Women only: pregnant women for ages 15
-        and over, and women who are not pregnant for ages 5 to 15, as the pregnancy sim reads it today.
-        TODO: MIC-7910 remove the CSV when the lookup is supported'
-      decider: engineering team
-      date_of_decision: 2026-12-21
+      reason: 'No recorded decision. In results/ since at least 2026-09-04, from git history. Women only:
+        pregnant women for ages 15 and over, and women who are not pregnant for ages 5 to 15, as the pregnancy
+        sim reads it today. TODO: MIC-7910 remove the CSV when the lookup is supported'
+      decider: research team
+      date_of_decision: 2026-09-04
       compute_strategy: identity
       parameters:
         value: sd
 
 birth_weight_disparities:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-09-04, from git history
+  decider: research team
+  date_of_decision: 2026-09-04
   compute_strategy: identity
   parameters:
     value: dhs.birth_weight_disparities
@@ -63,9 +60,9 @@ birth_weight_disparities:
           units: g
 
 maternal_disorders_incidence_disparities:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-09-04, from git history
+  decider: research team
+  date_of_decision: 2026-09-04
   compute_strategy: identity
   parameters:
     value: dhs.maternal_disorders_incidence_disparities

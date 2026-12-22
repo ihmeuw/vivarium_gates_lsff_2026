@@ -1,8 +1,5 @@
 # yaml-language-server: $schema=../../schema/arm.schema.json
 consumption:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
   sources:
     share:
       citation: 'Literature extraction: NFCMS, Table 166, p 215'
@@ -18,22 +15,28 @@ consumption:
       units: g/day
   data_needs:
     share:
+      reason: No recorded decision. In results/ since at least 2026-10-01, from git history
+      decider: research team
+      date_of_decision: 2026-10-01
       compute_strategy: identity
       parameters:
         value: share
     mean:
+      reason: No recorded decision. In results/ since at least 2026-10-01, from git history
+      decider: research team
+      date_of_decision: 2026-10-01
       compute_strategy: identity
       parameters:
         value: mean
     sd:
+      reason: No recorded decision. In results/ since at least 2026-11-04, from git history
+      decider: research team
+      date_of_decision: 2026-11-04
       compute_strategy: identity
       parameters:
         value: sd
 
 u5_consumption:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
   sources:
     mean:
       citation: 'Literature extraction: NFCMS, Table 168, p 218'
@@ -45,19 +48,25 @@ u5_consumption:
       units: g/day
   data_needs:
     mean:
+      reason: No recorded decision. In results/ since at least 2026-10-01, from git history
+      decider: research team
+      date_of_decision: 2026-10-01
       compute_strategy: identity
       parameters:
         value: mean
     sd:
+      reason: No recorded decision. In results/ since at least 2026-11-04, from git history
+      decider: research team
+      date_of_decision: 2026-11-04
       compute_strategy: identity
       parameters:
         value: sd
 
 fortifiability:
-  reason: 'Seeded from the extraction build on 2026-12-21. TODO: MIC-7910 remove the CSV when the lookup
-    is supported'
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: 'No recorded decision. In results/ since at least 2026-11-04, from git history. TODO: MIC-7910
+    remove the CSV when the lookup is supported'
+  decider: research team
+  date_of_decision: 2026-11-04
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -68,9 +77,9 @@ fortifiability:
       units: proportion
 
 folate_baseline_coverage:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-10-01, from git history
+  decider: research team
+  date_of_decision: 2026-10-01
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -81,9 +90,9 @@ folate_baseline_coverage:
       units: proportion
 
 folate_baseline_effectiveness:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-04, from git history
+  decider: research team
+  date_of_decision: 2026-11-04
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -94,9 +103,9 @@ folate_baseline_effectiveness:
       units: proportion
 
 folate_baseline_concentration:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-10-01, from git history
+  decider: research team
+  date_of_decision: 2026-10-01
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -107,9 +116,9 @@ folate_baseline_concentration:
       units: mcg/g
 
 folate_intervention_coverage:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-04, from git history
+  decider: research team
+  date_of_decision: 2026-11-04
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -120,9 +129,9 @@ folate_intervention_coverage:
       units: proportion
 
 folate_intervention_effectiveness:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-04, from git history
+  decider: research team
+  date_of_decision: 2026-11-04
   compute_strategy: identity
   parameters:
     value: extraction_build
@@ -133,9 +142,9 @@ folate_intervention_effectiveness:
       units: proportion
 
 folate_intervention_concentration:
-  reason: Seeded from the extraction build on 2026-12-21
-  decider: engineering team
-  date_of_decision: 2026-12-21
+  reason: No recorded decision. In results/ since at least 2026-11-04, from git history
+  decider: research team
+  date_of_decision: 2026-11-04
   compute_strategy: identity
   parameters:
     value: extraction_build
