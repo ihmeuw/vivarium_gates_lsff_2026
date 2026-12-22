@@ -6,7 +6,7 @@ import pytest
 from lsff_utils import config_utils
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, Arm, InputError, parser
 from lsff_utils.data_prep.inputs.arms import build_arms
-from lsff_utils.data_prep.inputs.data_need import LookupSourceValue, Source
+from lsff_utils.data_prep.inputs.data_need import Source
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.layout import Scope
 from lsff_utils.data_prep.strategies import UNITS, StrategyRegistry
@@ -328,13 +328,19 @@ def test_lookup_source_gives_its_filters():
     source = Source.from_fields("gates_foundation", fields, line=3)
     assert source.citation is None
     share = source.get_value("share")
-    assert isinstance(share, LookupSourceValue)
     assert share.filters == {
         "year": "current",
         "metric": "coverage",
         "wealth_quintile": "total",
     }
     assert (share.unit, share.value, share.file) == ("proportion", None, None)
+
+
+def test_source_that_is_not_a_lookup_has_no_filters():
+    source = Source.from_fields("nfcms", {"value": 0.4, "units": "proportion"}, line=3)
+    value = source.get_value()
+    assert value.filters is None
+    assert (value.value, value.file, value.unit) == (0.4, None, "proportion")
 
 
 @pytest.mark.parametrize("name", ["dhs", "hces"])
@@ -350,7 +356,6 @@ def test_microdata_source_gives_only_the_filters_it_is_given(name):
         }
     }
     mean = Source.from_fields(name, fields, line=3).get_value("mean")
-    assert isinstance(mean, LookupSourceValue)
     assert mean.filters == {
         "metric": "hemoglobin_mean_disparities",
         "sex": "female",

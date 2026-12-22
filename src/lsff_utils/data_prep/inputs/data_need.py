@@ -281,18 +281,25 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
 class SourceValue:
     """One value of a source: a number, a file that holds a table, or a lookup, and its unit.
 
-    The parse stage builds it from fields that it has checked.
+    Exactly one of `value`, `file` and `filters` is set. The parse stage builds it from
+    fields that it has checked.
     """
 
     value: float | None
-    """What `value` gives: one number. None if the value comes from a file."""
+    """What `value` gives: one number. None if the value comes from a file or a lookup."""
     file: str | None
     """What `file` gives: the path of a CSV, relative to the data directory. None if the
-    value is a number."""
+    value is a number or a lookup."""
     unit: str
     """What `units` gives: the unit of the value."""
     line: int
     """The 1-based line of the source's key or, for a named value, of the value's key."""
+    filters: dict[str, Any] | None = None
+    """For a lookup, the value of each extract column that it selects rows by, such as
+    `{"metric": "coverage", "wealth_quintile": "total"}`. None if the value is not a
+    lookup. A dimension column of the extract, such as `sex`, that no filter selects stays
+    a dimension of the value's table, unless it is blank in every row. `pregnant` is never
+    a dimension."""
 
     @classmethod
     def from_fields(cls, fields: Mapping[Any, Any], line: int) -> SourceValue:
@@ -308,24 +315,10 @@ class SourceValue:
             line=line,
         )
 
-
-@dataclasses.dataclass(frozen=True)
-class LookupSourceValue(SourceValue):
-    """One value of a lookup source, looked up in an extract by its filters.
-
-    It gives no `value` or `file`: both are None. A dimension column of the extract, such
-    as `sex`, that no filter selects stays a dimension of the value's table, unless it is
-    blank in every row. `pregnant` is never a dimension.
-    """
-
-    filters: dict[str, Any]
-    """The value of each extract column that the lookup selects rows by, such as
-    `{"metric": "coverage", "wealth_quintile": "total"}`."""
-
     @classmethod
     def from_lookup_fields(
         cls, source_name: str, fields: Mapping[Any, Any], line: int
-    ) -> LookupSourceValue:
+    ) -> SourceValue:
         """Build one value of a lookup source from its filters and units.
 
         Every field but `units` is a filter. The source's defaults in
@@ -376,7 +369,7 @@ class Source:
             for value_name, value_fields in named_fields.items():
                 value_line = reader.get_key_line(named_fields, value_name, line)
                 value[str(value_name)] = (
-                    LookupSourceValue.from_lookup_fields(name, value_fields, value_line)
+                    SourceValue.from_lookup_fields(name, value_fields, value_line)
                     if name in LOOKUP_SOURCES
                     else SourceValue.from_fields(value_fields, value_line)
                 )
