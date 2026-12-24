@@ -121,6 +121,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/mcg",
+            "mcg/day",
             "mcg/g",
             "ppm",
             "proportion",
@@ -186,6 +188,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/mcg",
+            "mcg/day",
             "mcg/g",
             "ppm",
             "proportion",
@@ -309,6 +313,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/mcg",
+            "mcg/day",
             "mcg/g",
             "ppm",
             "proportion",
@@ -358,6 +364,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/mcg",
+            "mcg/day",
             "mcg/g",
             "ppm",
             "proportion",
@@ -461,6 +469,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/mcg",
+            "mcg/day",
             "mcg/g",
             "ppm",
             "proportion",
@@ -502,6 +512,14 @@
         }
       ],
       "description": "Value in g."
+    },
+    "folate_intake": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in mcg/day."
     },
     "hemoglobin_not_pregnant": {
       "additionalProperties": false,

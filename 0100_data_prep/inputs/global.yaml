@@ -67,3 +67,16 @@ bw_effect:
         systematic review and meta-analysis'
       value: 1.67
       units: g/(mg/person-day)
+
+folic_acid_to_dfe:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  compute_strategy: identity
+  parameters:
+    value: jandonline
+  sources:
+    jandonline:
+      citation: https://www.jandonline.org/article/S0002-8223(00)00027-4/pdf
+      value: 1.7
+      units: mcg DFE/mcg

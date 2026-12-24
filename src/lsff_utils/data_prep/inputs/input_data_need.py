@@ -212,6 +212,16 @@ def _is_india_rice_arm(arm: Arm) -> bool:
     return (arm.location, arm.vehicle) == ("india", "rice")
 
 
+def _is_folate_arm(arm: Arm) -> bool:
+    """Only arms that fortify with folate require the data need."""
+    return "folate" in arm.fortificants
+
+
+def _is_ethiopia_arm(arm: Arm) -> bool:
+    """Only Ethiopia arms require the data need."""
+    return arm.location == "ethiopia"
+
+
 _CONSUMPTION = DataNeedGroupKind(name="consumption")
 _U5_CONSUMPTION = DataNeedGroupKind(name="u5_consumption")
 _PARTIAL_COVERAGE_AMOUNT = DataNeedGroupKind(name="partial_coverage_amount")
@@ -305,6 +315,21 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         required=_is_iron_arm,
     ),
     DataNeedKind(short_name="birth_weight_disparities", _scope=Scope.LOCATION, unit="g"),
+    # The dietary folate equivalents (DFE) in 1 mcg of folic acid
+    DataNeedKind(
+        short_name="folic_acid_to_dfe",
+        _scope=Scope.GLOBAL,
+        unit="mcg DFE/mcg",
+        required=_is_folate_arm,
+    ),
+    # Only the Ethiopia intake is used in more than one notebook. The NTD notebook holds the
+    # intake of the other locations.
+    DataNeedKind(
+        short_name="folate_intake",
+        _scope=Scope.LOCATION,
+        unit="mcg/day",
+        required=_is_ethiopia_arm,
+    ),
 ]
 
 

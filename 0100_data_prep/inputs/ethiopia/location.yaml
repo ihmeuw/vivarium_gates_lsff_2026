@@ -105,3 +105,16 @@ birth_weight_disparities:
         birth_weight_disparities:
           metric: birth_weight_disparities
           units: g
+
+folate_intake:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  compute_strategy: identity
+  parameters:
+    value: published_survey
+  sources:
+    published_survey:
+      citation: Table 6 of https://cdn.nutrition.org/article/S2475-2991%2824%2901728-1/fulltext
+      file: ethiopia_folate_intake.csv
+      units: mcg/day
