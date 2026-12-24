@@ -17,7 +17,8 @@ data need or on the group.
 
 The schemas are generated, and the generated files are committed. Do not edit them. After
 a change to the data need kinds, the fields of a data need, of a group or of a source, the
-units, the compute strategies or the arm list, write them again:
+settings of a microdata survey, the units, the compute strategies or the arm list, write
+them again:
 
     make schemas
 
@@ -194,6 +195,27 @@ _LOOKUP_VALUE_DESCRIPTIONS = {
 }
 """The descriptions of the fields of a value of each lookup source, by source name."""
 
+_MICRODATA_SETTING_DESCRIPTIONS = {
+    "round": "The years of the survey round, such as 2016 or 2023-2024.",
+    "directory": "The directory that holds the survey files.",
+    "women": "The file of the women's survey, in the directory.",
+    "births": "The file of the births, in the directory.",
+    "household_members": "The file of the household members, in the directory.",
+    "households": (
+        "The file of the households, in the directory. Give it when maternal_mortality is "
+        "household_deaths."
+    ),
+    "maternal_mortality": (
+        "The method for maternal mortality: household_deaths uses the deaths that "
+        "households report, and siblings uses the deaths of sisters that women report. "
+        "Leave it out to extract no maternal mortality."
+    ),
+    "level_files": (
+        "The file of each level of the survey, in the directory, by level number, such as 1."
+    ),
+}
+"""The description of each setting of a microdata survey that the editor shows."""
+
 
 def build_schemas(
     kinds: Sequence[DataNeedKind],
@@ -235,6 +257,13 @@ def build_schemas(
       `fields.LOOKUP_VALUE_FIELDS` gives for its source, and requires `metric` and
       `units`, which is one of `strategies.KNOWN_UNITS`. The global file allows no lookup
       source, and only the arm file allows one of `fields.ARM_ONLY_LOOKUP_SOURCES`.
+
+    The location schema also has the property `microdata`, a mapping of survey name to
+    settings. It allows only the surveys of `fields.MICRODATA_SURVEY_FIELDS`, each with
+    exactly its fields and their types. A `dhs` survey whose `maternal_mortality` is
+    `household_deaths` requires `households`. The schema does not check that the keys of
+    `level_files` are integers or that the required levels are there. Loading the inputs
+    checks both.
 
     The result does not depend on the order of `kinds`, of `arms` or of `strategy_names`.
 
@@ -285,6 +314,8 @@ def build_schemas(
             properties[group_name] = _build_group_schema(
                 group_name, kind_by_short_name, scope
             )
+        if scope == Scope.LOCATION:
+            properties[fields.MICRODATA_KEY] = _build_microdata_schema()
         schemas[scope] = {
             "$schema": _DRAFT,
             "title": f"LSFF inputs file of the {scope} scope",
@@ -485,6 +516,34 @@ def _build_lookup_value_schema(name: str) -> JsonSchema:
         "additionalProperties": False,
         "properties": properties,
         "required": fields.list_required_fields(value_fields),
+    }
+
+
+def _build_microdata_schema() -> JsonSchema:
+    """Return the schema of the `microdata` section, with the rules of
+    `validation.check_microdata`."""
+    surveys: dict[str, JsonSchema] = {}
+    for survey, survey_fields in fields.MICRODATA_SURVEY_FIELDS.items():
+        surveys[survey] = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": _build_properties(survey_fields, _MICRODATA_SETTING_DESCRIPTIONS),
+            "required": fields.list_required_fields(survey_fields),
+        }
+    # `if` requires the method, because `properties` alone also matches a survey without it
+    surveys["dhs"]["if"] = {
+        "properties": {"maternal_mortality": {"const": fields.HOUSEHOLD_DEATHS}},
+        "required": ["maternal_mortality"],
+    }
+    surveys["dhs"]["then"] = {"required": ["households"]}
+    return {
+        "description": (
+            "The survey microdata to extract for the location, by survey name. It is not a "
+            "data need. By convention, put it at the top of the file."
+        ),
+        "type": "object",
+        "additionalProperties": False,
+        "properties": surveys,
     }
 
 
