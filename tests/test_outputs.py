@@ -178,3 +178,10 @@ def test_required_outputs_of_every_configured_arm_do_not_overlap(real_arms):
     assert {arm.file for arm in real_arms if arm.is_active()} <= set(required)
     paths = [path for output_files in required.values() for path in output_files]
     assert len(paths) == len(set(paths))
+
+
+def test_microdata_files_are_in_the_directory_of_their_location():
+    """The survey `dhs` and the location `nigeria` give `nigeria/dhs_long.csv` for the extract
+    and `nigeria/dhs_sources.json` for the record."""
+    assert layout.get_microdata_extract_file("dhs", "nigeria") == "nigeria/dhs_long.csv"
+    assert layout.get_microdata_record_file("dhs", "nigeria") == "nigeria/dhs_sources.json"

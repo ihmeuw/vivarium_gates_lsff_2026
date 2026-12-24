@@ -1,7 +1,8 @@
-"""Where the YAML inputs files are, and where the output of each data need goes.
+"""Where the YAML inputs files, the extracts and the data need outputs are.
 
-There is one inputs file per arm, one per location, and one global file. There is one output
-per data need of each inputs file.
+There is one inputs file per arm, one per location, and one global file. There is one
+microdata extract per survey and location, with a record of its settings, and one Gates
+Foundation snapshot. There is one output per data need of each inputs file.
 """
 
 from __future__ import annotations
@@ -11,6 +12,9 @@ from enum import StrEnum
 GLOBAL_FILE = "global.yaml"
 LOCATION_FILE = "location.yaml"
 DATA_DIR = "data"
+GATES_FOUNDATION_EXTRACT_FILE = "gates_foundation_long.csv"
+"""The path of the Gates Foundation snapshot, relative to the extracts directory. It holds
+every location."""
 
 
 class Scope(StrEnum):
@@ -73,3 +77,20 @@ def get_output_file(name: str, inputs_file: str) -> str:
         location = inputs_file.removesuffix(f"/{LOCATION_FILE}")
         return f"{name_path}/{location}.csv"
     return f"{name_path}/{inputs_file.removesuffix('.yaml')}.csv"
+
+
+def get_microdata_extract_file(survey: str, location: str) -> str:
+    """Return the path of a microdata extract, relative to the extracts directory.
+
+    The survey `dhs` and the location `nigeria` give `nigeria/dhs_long.csv`.
+    """
+    return f"{location}/{survey}_long.csv"
+
+
+def get_microdata_record_file(survey: str, location: str) -> str:
+    """Return the path of the settings record of a microdata extract, relative to the
+    extracts directory.
+
+    The survey `dhs` and the location `nigeria` give `nigeria/dhs_sources.json`.
+    """
+    return f"{location}/{survey}_sources.json"

@@ -479,7 +479,8 @@ class DataNeedGroup:
     sources: dict[str, Source]
     """The group's sources, by name. The parameters of its data needs reference them."""
     path: str
-    """The file, relative to the inputs directory."""
+    """The inputs file that specifies the group, relative to the inputs directory, such as
+    `nigeria/wheat.yaml`."""
     line: int
     """The 1-based line of the group's key."""
 
@@ -538,7 +539,8 @@ class InputDataNeed(DataNeed):
     sources
         The sources that the data need's parameters can reference, by name.
     path
-        The file, relative to the inputs directory.
+        The inputs file that specifies the data need, relative to the inputs directory, such
+        as `nigeria/wheat.yaml`.
     line
         The 1-based line of the data need's key.
     group

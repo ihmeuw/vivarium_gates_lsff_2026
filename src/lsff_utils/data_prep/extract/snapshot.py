@@ -7,13 +7,11 @@ import pathlib
 import openpyxl
 import pandas as pd
 
+from lsff_utils.data_prep import layout
 from lsff_utils.data_prep.extract import gates_foundation
 
 SOURCES_COLUMNS = ["snapshot", "source_file", "source_modified", "sha256"]
 """The columns of sources.csv."""
-
-SNAPSHOT = "gates_foundation_long.csv"
-"""The file name of the Gates Foundation snapshot."""
 
 
 def sha256(path: str | pathlib.Path) -> str:
@@ -36,7 +34,9 @@ def gates_foundation_is_new(
     """Whether the workbook exists and its SHA-256 differs from the one recorded for the snapshot."""
     if not pathlib.Path(workbook).exists():
         return False
-    return sha256(workbook) != recorded_hashes(sources).get(SNAPSHOT)
+    return sha256(workbook) != recorded_hashes(sources).get(
+        layout.GATES_FOUNDATION_EXTRACT_FILE
+    )
 
 
 def saved_date(workbook: pathlib.Path) -> datetime.datetime:
@@ -76,5 +76,9 @@ def snapshot_gates_foundation(
 ) -> None:
     """Extract the workbook into its snapshot in extracts, then record it in sources.csv."""
     df = gates_foundation.to_snapshot(gates_foundation.extract(pathlib.Path(workbook)))
-    df.to_csv(pathlib.Path(extracts) / SNAPSHOT, index=False, lineterminator="\n")
-    record_source(sources, SNAPSHOT, workbook)
+    df.to_csv(
+        pathlib.Path(extracts) / layout.GATES_FOUNDATION_EXTRACT_FILE,
+        index=False,
+        lineterminator="\n",
+    )
+    record_source(sources, layout.GATES_FOUNDATION_EXTRACT_FILE, workbook)
