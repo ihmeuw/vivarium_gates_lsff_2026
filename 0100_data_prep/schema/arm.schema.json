@@ -16,6 +16,7 @@
             "identity",
             "purchased_baseline_coverage",
             "purchased_fortifiability",
+            "purchased_gf_baseline_coverage",
             "scale_to_gf_total",
             "sqrt_compliance"
           ],
@@ -229,6 +230,7 @@
             "identity",
             "purchased_baseline_coverage",
             "purchased_fortifiability",
+            "purchased_gf_baseline_coverage",
             "scale_to_gf_total",
             "sqrt_compliance"
           ],
