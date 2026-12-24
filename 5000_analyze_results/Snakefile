@@ -175,7 +175,9 @@ rule dalys_by_scenario:
 
 def cases_by_scenario_inputs(wildcards):
     pathways = combo_pathways(wildcards)
-    result = ["5000_analyze_results/cases_by_scenario.ipynb"]
+    result = [
+        "5000_analyze_results/cases_by_scenario.ipynb"
+    ] + snakemake_utils.get_stratified_population_inputs(wildcards.location)
     if pathways["has_simulations"]:
         result += rescaled_pregnancy_inputs + rescaled_child_inputs
     else:

@@ -1,7 +1,9 @@
 """Tests of the ETL rules in `0100_data_prep/Snakefile`, by dry runs in a copy of its files.
 
-A dry run is `snakemake -n -c1 -s <repo>/Snakefile -d <copy> --config write_local=true
-env_setup=true -- etl`. The copy needs `0050_config/`, `0100_data_prep/inputs/` and
+A dry run is `snakemake -n -F -c1 -s <repo>/Snakefile -d <copy> --config write_local=true
+env_setup=true -- etl`. It is forced with `-F`, because the outputs are the committed results
+of this checkout and not files in the copy, and Snakemake plans no rule for an output that is
+up to date. The copy needs `0050_config/`, `0100_data_prep/inputs/` and
 `0100_data_prep/extracts/`. The output lists each planned rule with its inputs. The tests are
 skipped if Snakemake is not installed.
 
@@ -102,7 +104,7 @@ def _copy_data_prep(target):
 
 def _plan_etl(directory):
     """The inputs of each rule that a dry run of `etl` in a directory plans, by rule name."""
-    options = ["-n", "-c1", "-s", str(REPO_ROOT / "Snakefile"), "-d", str(directory)]
+    options = ["-n", "-F", "-c1", "-s", str(REPO_ROOT / "Snakefile"), "-d", str(directory)]
     config = ["--config", "write_local=true", "env_setup=true"]
     # Use the source of this checkout, and not an installed copy of another one
     python_path = os.pathsep.join(

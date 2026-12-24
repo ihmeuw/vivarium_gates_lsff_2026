@@ -32,7 +32,9 @@ from vivarium.inputs import utility_data
 from vivarium.inputs.globals import DRAW_COLUMNS
 from vivarium.public_health.utilities import TargetString
 
+from lsff_utils import config_utils
 from lsff_utils import paths as shared_paths
+from lsff_utils.models import data_need_loader
 from vivarium_gates_lsff_2026_child.constants import data_keys, data_values, metadata, paths
 from vivarium_gates_lsff_2026_child.constants.metadata import ARTIFACT_INDEX_COLUMNS
 from vivarium_gates_lsff_2026_child.data import utilities
@@ -1555,13 +1557,9 @@ def _resolve_lbwsg_paf_path(location: str) -> Path:
 def load_birth_weight_wealth_disparities(
     key: str, location: str, mean_draw: bool
 ) -> pd.DataFrame:
-    disparities = pd.read_csv(
-        paths.DATA_PREP_RESULTS_ROOT
-        / "birth_weight_disparities"
-        / (location.lower() + ".csv"),
-    ).set_index(["wealth_quintile"])
-
-    return disparities
+    return data_need_loader.load("birth_weight_disparities", location).set_index(
+        "wealth_quintile"
+    )
 
 
 def load_sids_csmr(key: str, location: str, mean_draw: bool) -> pd.DataFrame:
@@ -1598,10 +1596,12 @@ def load_neonatal_diarrhea_csmr(key: str, location: str, mean_draw: bool) -> pd.
 
 
 def load_iron_fortification_effect_on_birth_weight(key: str, location: str, mean_draw: bool):
-    path = paths.DATA_PREP_RESULTS_ROOT / "iron" / "fortification_birthweight_effects.csv"
-
-    df = pd.read_csv(path)
-    return df.set_index([c for c in df.columns if c != "value"])
+    # The effect is per mg of iron, so it is the same for every vehicle
+    effect = data_need_loader.load("bw_effect")
+    vehicles = sorted(config_utils.get_location_fortificant_vehicles()["vehicle"].unique())
+    return effect.merge(pd.Series(vehicles, name="vehicle_name"), how="cross").set_index(
+        "vehicle_name"
+    )
 
 
 def load_intervention_distribution(key: str, location: str, mean_draw: bool) -> str:

@@ -36,16 +36,14 @@ class VehicleConsumption(Component):
             assert vehicle in df.vehicle_name.values
             return df[df.vehicle_name == vehicle].drop(columns=["vehicle_name"])
 
-        index_columns = ["wealth_quintile", "sex", "age_start", "age_end"]
-        any_consumed = (
-            drop_vehicle(builder.data.load(data_keys.VEHICLE_CONSUMPTION.ANY_CONSUMED))
-            .set_index(index_columns)["value"]
-            .rename("any_consumed")
-        )
+        # The share has only the dimensions that it varies by, so it can lack sex and age
+        any_consumed = drop_vehicle(
+            builder.data.load(data_keys.VEHICLE_CONSUMPTION.ANY_CONSUMED)
+        ).rename(columns={"value": "any_consumed"})
         any_consumed_table = self.build_lookup_table(
             builder,
             "any_consumed_data",
-            data_source=any_consumed.reset_index(),
+            data_source=any_consumed,
             value_columns=["any_consumed"],
         )
 
@@ -56,6 +54,7 @@ class VehicleConsumption(Component):
             description="The probability that the simulant consumes any of the vehicle",
         )
 
+        index_columns = ["wealth_quintile", "sex", "age_start", "age_end"]
         mean = (
             drop_vehicle(builder.data.load(data_keys.VEHICLE_CONSUMPTION.MEAN))
             .set_index(index_columns)["value"]

@@ -1,10 +1,26 @@
 """Tests of the reader of the data prep results."""
 
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
 import pytest
 
 from lsff_utils import config_utils, paths
+from lsff_utils.data_prep import arms, outputs
 from lsff_utils.models import data_need_loader
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def real_config(monkeypatch):
+    """Use the real arm list.
+
+    The config directory comes from the location of this file, because the installed module
+    can be outside the repository, as in CI.
+    """
+    monkeypatch.setattr(config_utils, "CONFIG_DIR", REPO_ROOT / "0050_config")
 
 
 @pytest.fixture
@@ -210,3 +226,29 @@ def test_load_fails_for_scenario_without_a_vehicle(write_result, place):
         data_need_loader.load(*place, dimensions=["scenario"])
     for text in ("bw_effect", "scenario", "vehicle"):
         assert text in str(error.value)
+
+
+def test_committed_results_load_for_every_arm(monkeypatch):
+    """Every file that `outputs.get_required_output_files` lists for the real arms is
+    committed and has a finite value in every row. This uses the committed results."""
+    results_dir = REPO_ROOT / "0100_data_prep" / "results"
+    monkeypatch.setattr(paths, "DATA_PREP_RESULTS_ROOT", results_dir)
+    required = outputs.get_required_output_files(arms.get_configured_arms())
+    assert required
+    for inputs_file, output_files in required.items():
+        # The place is empty for the global file, `india` for a location file and
+        # `india/rice` for an arm file
+        place = inputs_file.removesuffix("global.yaml")
+        place = place.removesuffix("/location.yaml").removesuffix(".yaml")
+        place_parts = place.split("/") if place else []
+        for output_file in output_files:
+            name_path = output_file.removesuffix(".csv")
+            name_path = name_path.removesuffix(f"/{place}") if place else name_path
+            name = name_path.replace("/", ".")
+            assert str(results_dir / output_file) == data_need_loader.get_file(
+                name, *place_parts
+            )
+            assert (results_dir / output_file).is_file(), output_file
+            table = data_need_loader.load(name, *place_parts)
+            assert not table.empty, output_file
+            assert np.isfinite(table["value"]).all(), output_file
