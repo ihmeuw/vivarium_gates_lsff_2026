@@ -9,11 +9,11 @@ consumption:
       file: nigeria_salt_consumption_share.csv
       units: proportion
     mean:
-      citation: 'Literature extraction: NFCMS, Table 167, p 217'
+      citation: 'Literature extraction: NFCMS, Tables 167 and 168, p 217 and 218'
       file: nigeria_salt_consumption_mean.csv
       units: g/day
     sd:
-      citation: 'Literature extraction: NFCMS, Table 167, p 217'
+      citation: 'Literature extraction: NFCMS, Tables 167 and 168, p 217 and 218'
       file: nigeria_salt_consumption_sd.csv
       units: g/day
   data_needs:
@@ -21,29 +21,6 @@ consumption:
       compute_strategy: identity
       parameters:
         value: share
-    mean:
-      compute_strategy: identity
-      parameters:
-        value: mean
-    sd:
-      compute_strategy: identity
-      parameters:
-        value: sd
-
-u5_consumption:
-  reason: No recorded decision
-  decider: unknown
-  date_of_decision: unknown
-  sources:
-    mean:
-      citation: 'Literature extraction: NFCMS, Table 168, p 218'
-      file: nigeria_salt_u5_consumption_mean.csv
-      units: g/day
-    sd:
-      citation: 'Literature extraction: NFCMS, Table 168, p 218'
-      file: nigeria_salt_u5_consumption_sd.csv
-      units: g/day
-  data_needs:
     mean:
       compute_strategy: identity
       parameters:

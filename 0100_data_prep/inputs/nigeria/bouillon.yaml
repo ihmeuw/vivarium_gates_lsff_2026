@@ -9,11 +9,11 @@ consumption:
       file: nigeria_bouillon_consumption_share.csv
       units: proportion
     mean:
-      citation: 'Literature extraction: NFCMS, Table 170, p 222'
+      citation: 'Literature extraction: NFCMS, Tables 170 and 171, p 222 and 223'
       file: nigeria_bouillon_consumption_mean.csv
       units: g/day
     sd:
-      citation: 'Literature extraction: NFCMS, Table 170, p 222'
+      citation: 'Literature extraction: NFCMS, Tables 170 and 171, p 222 and 223'
       file: nigeria_bouillon_consumption_sd.csv
       units: g/day
   data_needs:
@@ -21,29 +21,6 @@ consumption:
       compute_strategy: identity
       parameters:
         value: share
-    mean:
-      compute_strategy: identity
-      parameters:
-        value: mean
-    sd:
-      compute_strategy: identity
-      parameters:
-        value: sd
-
-u5_consumption:
-  reason: No recorded decision
-  decider: unknown
-  date_of_decision: unknown
-  sources:
-    mean:
-      citation: 'Literature extraction: NFCMS, Table 171, p 223'
-      file: nigeria_bouillon_u5_consumption_mean.csv
-      units: g/day
-    sd:
-      citation: 'Literature extraction: NFCMS, Table 171, p 223'
-      file: nigeria_bouillon_u5_consumption_sd.csv
-      units: g/day
-  data_needs:
     mean:
       compute_strategy: identity
       parameters:

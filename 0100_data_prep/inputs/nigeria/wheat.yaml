@@ -9,11 +9,11 @@ consumption:
       file: nigeria_wheat_consumption_share.csv
       units: proportion
     mean:
-      citation: 'Literature extraction: NFCMS, Table 147, p 193'
+      citation: 'Literature extraction: NFCMS, Tables 147 and 148, p 193 and 194'
       file: nigeria_wheat_consumption_mean.csv
       units: g/day
     sd:
-      citation: 'Derived from NFCMS, Table 147, p 193: literature CV applied to consumers'
+      citation: 'Derived from NFCMS, Tables 147 and 148, p 193 and 194: literature CV applied to consumers'
       file: nigeria_wheat_consumption_sd.csv
       units: g/day
   data_needs:
@@ -27,33 +27,8 @@ consumption:
         value: mean
     sd:
       reason: NFCMS usual-intake SDs are incompatible with the zero-inflated model at 19-35% coverage;
-        give consumers the NFCMS CV (CONSUMPTION_DISTRIBUTION.md section 4, in git history before PR 95)
-      decider: Nathaniel
-      date_of_decision: 2026-10-02
-      compute_strategy: identity
-      parameters:
-        value: sd
-
-u5_consumption:
-  reason: No recorded decision
-  decider: unknown
-  date_of_decision: unknown
-  sources:
-    mean:
-      citation: 'Literature extraction: NFCMS, Table 148, p 194'
-      file: nigeria_wheat_u5_consumption_mean.csv
-      units: g/day
-    sd:
-      citation: 'Derived from NFCMS, Table 148, p 194: literature CV applied to consumers'
-      file: nigeria_wheat_u5_consumption_sd.csv
-      units: g/day
-  data_needs:
-    mean:
-      compute_strategy: identity
-      parameters:
-        value: mean
-    sd:
-      reason: As consumption.sd, for U5 rows
+        give consumers the NFCMS CV (CONSUMPTION_DISTRIBUTION.md section 4, in git history before PR 95).
+        The same applies to children under 5
       decider: Nathaniel
       date_of_decision: 2026-10-02
       compute_strategy: identity

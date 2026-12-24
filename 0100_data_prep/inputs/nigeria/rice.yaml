@@ -9,11 +9,11 @@ consumption:
       file: nigeria_rice_consumption_share.csv
       units: proportion
     mean:
-      citation: 'Literature extraction: NFCMS, Table 172, p 224'
+      citation: 'Literature extraction: NFCMS, Tables 172 and 173, p 223 and 224'
       file: nigeria_rice_consumption_mean.csv
       units: g/day
     sd:
-      citation: 'Derived from NFCMS, Table 172, p 224: literature CV applied to consumers'
+      citation: 'Derived from NFCMS, Tables 172 and 173, p 223 and 224: literature CV applied to consumers'
       file: nigeria_rice_consumption_sd.csv
       units: g/day
   data_needs:
@@ -28,34 +28,8 @@ consumption:
     sd:
       reason: 'Nigeria rice SDs from the NFCMS CV applied to consumers (CONSUMPTION_DISTRIBUTION.md section
         4, in git history before PR 95): per capita, the NFCMS SDs as published make consumer variance
-        negative (e.g. poorest quintile needs SD >= 48.1, NFCMS 24.8)'
-      decider: Nathaniel
-      date_of_decision: 2026-10-09
-      compute_strategy: identity
-      parameters:
-        value: sd
-
-u5_consumption:
-  reason: No recorded decision
-  decider: unknown
-  date_of_decision: unknown
-  sources:
-    mean:
-      citation: 'Literature extraction: NFCMS, Table 173, p 223'
-      file: nigeria_rice_u5_consumption_mean.csv
-      units: g/day
-    sd:
-      citation: 'Derived from NFCMS, Table 173, p 223: literature CV applied to consumers'
-      file: nigeria_rice_u5_consumption_sd.csv
-      units: g/day
-  data_needs:
-    mean:
-      compute_strategy: identity
-      parameters:
-        value: mean
-    sd:
-      reason: 'As consumption.sd, for U5 rows: per capita, the NFCMS U5 SDs (Table 173) make consumer
-        variance negative at national WRA coverage'
+        negative (e.g. poorest quintile needs SD >= 48.1, NFCMS 24.8).
+        The NFCMS SDs for children under 5 (Table 173) make it negative too, at national WRA coverage'
       decider: Nathaniel
       date_of_decision: 2026-10-09
       compute_strategy: identity
