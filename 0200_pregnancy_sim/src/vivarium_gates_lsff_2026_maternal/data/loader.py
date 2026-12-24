@@ -28,13 +28,12 @@ from vivarium.inputs import globals as vi_globals
 from vivarium.inputs import interface
 from vivarium.inputs import utilities as vi_utils
 
-from lsff_utils import data_processing, hemoglobin_distribution
+from lsff_utils import data_prep_results, data_processing, hemoglobin_distribution, population
 from vivarium_gates_lsff_2026_maternal.constants import (
     data_keys,
     data_values,
     metadata,
     models,
-    paths,
 )
 from vivarium_gates_lsff_2026_maternal.data import extra_gbd, sampling
 from vivarium_gates_lsff_2026_maternal.data.utilities import get_entity
@@ -43,26 +42,25 @@ from vivarium_gates_lsff_2026_maternal.utilities import get_random_variable_draw
 ##Note: need to remove all instances where we limit the size of the data manually. This will be done when RT updates in the input files.
 
 # Women of reproductive age. Must agree with the age filter in get_hemoglobin_data and
-# with the age groups carrying a non-zero pregnancy end rate in the data prep results.
+# with the age groups that have a non-zero rate in population.get_pregnancy_end_incidence.
 WRA_AGE_START = 10
 WRA_AGE_END = 55
 
-CSV_DATA_NAMES = {
-    data_keys.POPULATION.WEALTH_QUINTILE_PROBABILITIES: "wealth_quintile_probabilities",
-    data_keys.VEHICLE_CONSUMPTION.ANY_CONSUMED: "{vehicle}/vehicle_consumption/any",
-    data_keys.VEHICLE_CONSUMPTION.FORTIFIABILITY: "{vehicle}/vehicle_consumption/fortifiability",
-    data_keys.VEHICLE_CONSUMPTION.MEAN: "{vehicle}/vehicle_consumption/amount/mean",
-    data_keys.VEHICLE_CONSUMPTION.STANDARD_DEVIATION: "{vehicle}/vehicle_consumption/amount/sd",
-    data_keys.IRON_FORTIFICATION.BASELINE_ANY_COVERAGE: "iron/{vehicle}/baseline_fortification/any_coverage",
-    data_keys.IRON_FORTIFICATION.BASELINE_FULL_COVERAGE: "iron/{vehicle}/baseline_fortification/full_coverage",
-    data_keys.IRON_FORTIFICATION.BASELINE_PARTIAL_COVERAGE_AMOUNT_MEAN: "iron/{vehicle}/baseline_fortification/partial_coverage_amount/mean",
-    data_keys.IRON_FORTIFICATION.BASELINE_PARTIAL_COVERAGE_AMOUNT_SD: "iron/{vehicle}/baseline_fortification/partial_coverage_amount/sd",
-    data_keys.IRON_FORTIFICATION.BASELINE_EFFECTIVENESS: "iron/{vehicle}/baseline_fortification/effectiveness",
-    data_keys.IRON_FORTIFICATION.BASELINE_CONCENTRATION: "iron/{vehicle}/baseline_fortification/concentration",
-    data_keys.IRON_FORTIFICATION.INTERVENTION_COVERAGE: "iron/{vehicle}/intervention/intervention_fortification/any_coverage",
-    data_keys.IRON_FORTIFICATION.INTERVENTION_EFFECTIVENESS: "iron/{vehicle}/intervention/intervention_fortification/effectiveness",
-    data_keys.IRON_FORTIFICATION.INTERVENTION_CONCENTRATION: "iron/{vehicle}/intervention/intervention_fortification/concentration",
-    data_keys.IRON_FORTIFICATION.HEMOGLOBIN_EFFECT_SIZE: "iron/fortification_hemoglobin_effects.csv",
+# The data need of each artifact key that one data need gives
+DATA_NEED_NAMES = {
+    data_keys.VEHICLE_CONSUMPTION.ANY_CONSUMED: "consumption.share",
+    data_keys.VEHICLE_CONSUMPTION.FORTIFIABILITY: "fortifiability",
+    data_keys.VEHICLE_CONSUMPTION.MEAN: "consumption.mean",
+    data_keys.VEHICLE_CONSUMPTION.STANDARD_DEVIATION: "consumption.sd",
+    data_keys.IRON_FORTIFICATION.BASELINE_ANY_COVERAGE: "iron_baseline_coverage",
+    data_keys.IRON_FORTIFICATION.BASELINE_FULL_COVERAGE: "iron_baseline_full_coverage",
+    data_keys.IRON_FORTIFICATION.BASELINE_PARTIAL_COVERAGE_AMOUNT_MEAN: "partial_coverage_amount.mean",
+    data_keys.IRON_FORTIFICATION.BASELINE_PARTIAL_COVERAGE_AMOUNT_SD: "partial_coverage_amount.sd",
+    data_keys.IRON_FORTIFICATION.BASELINE_EFFECTIVENESS: "iron_baseline_effectiveness",
+    data_keys.IRON_FORTIFICATION.BASELINE_CONCENTRATION: "iron_baseline_concentration",
+    data_keys.IRON_FORTIFICATION.INTERVENTION_COVERAGE: "iron_intervention_coverage",
+    data_keys.IRON_FORTIFICATION.INTERVENTION_EFFECTIVENESS: "iron_intervention_effectiveness",
+    data_keys.IRON_FORTIFICATION.INTERVENTION_CONCENTRATION: "iron_intervention_concentration",
 }
 
 
@@ -88,8 +86,10 @@ def get_data(
     if lookup_key == data_keys.VEHICLE.NAME:
         return vehicle
 
-    if lookup_key in CSV_DATA_NAMES.keys():
-        return load_csv_data(lookup_key, location, mean_draw, vehicle)
+    if lookup_key in DATA_NEED_NAMES:
+        return load_vehicle_data_need(lookup_key, location, vehicle)
+    if lookup_key == data_keys.IRON_FORTIFICATION.HEMOGLOBIN_EFFECT_SIZE:
+        return load_hemoglobin_effect_size(vehicle)
 
     mapping = {
         data_keys.POPULATION.LOCATION: load_population_location,
@@ -97,6 +97,7 @@ def get_data(
         data_keys.POPULATION.AGE_BINS: load_age_bins,
         data_keys.POPULATION.DEMOGRAPHY: load_demographic_dimensions,
         data_keys.POPULATION.TMRLE: load_theoretical_minimum_risk_life_expectancy,
+        data_keys.POPULATION.WEALTH_QUINTILE_PROBABILITIES: load_wealth_quintile_probabilities,
         data_keys.POPULATION.INFANT_MALE_PERCENTAGE: load_infant_male_percentage,
         data_keys.POPULATION.ALL_CAUSE_MORTALITY_RATE: load_standard_data,
         data_keys.PREGNANCY.ASFR: load_asfr,
@@ -145,11 +146,7 @@ def load_population_location(key: str, location: str, mean_draw: bool) -> str:
 
 
 def load_population_structure(key: str, location: str, mean_draw: bool) -> pd.DataFrame:
-    # Use precomputed population from data prep instead of GBD interface
-    total_csv = (
-        paths.DATA_PREP_RESULTS_ROOT / "population" / "total" / (location.lower() + ".csv")
-    )
-    # NOTE: The data prep notebook drops year_start/year_end from
+    # NOTE: population.get_total_population drops year_start/year_end from
     # vivarium.inputs.get_population_structure output, so the year bin has to be restamped
     # here. It must match GBD_EXTRACT_YEAR: this key is the rate-aggregation weight for every
     # GBD-sourced rate, and those carry [GBD_EXTRACT_YEAR, GBD_EXTRACT_YEAR + 1). A literal
@@ -157,7 +154,8 @@ def load_population_structure(key: str, location: str, mean_draw: bool) -> pd.Da
     # to the simulation, which extrapolates from whatever bin exists, but it breaks the
     # automated V&V weighting (see 5000_analyze_results/validation/README.md).
     base_population_structure = (
-        pd.read_csv(total_csv)
+        population.get_total_population(location)
+        .reset_index()
         .assign(
             year_start=metadata.GBD_EXTRACT_YEAR,
             year_end=metadata.GBD_EXTRACT_YEAR + 1,
@@ -165,9 +163,9 @@ def load_population_structure(key: str, location: str, mean_draw: bool) -> pd.Da
         .set_index(["sex", "age_start", "age_end", "year_start", "year_end"])
     )
     pregnancy_end_rate = broadcast_onto(
-        get_pregnancy_end_incidence(location, mean_draw), base_population_structure.index
+        population.get_pregnancy_end_incidence(location), base_population_structure.index
     )
-    # NOTE: A "value" column rather than "draw_0" -- see the note in load_csv_data.
+    # NOTE: A "value" column rather than "draw_0" -- see the note in load_vehicle_data_need.
     pregnant_population_structure = (
         base_population_structure["value"].mul(pregnancy_end_rate).to_frame("value")
     )
@@ -282,27 +280,14 @@ def load_categorical_paf(key: str, location: str, mean_draw: bool) -> pd.DataFra
 ##################
 
 
-def get_pregnancy_end_incidence(location: str, mean_draw: bool) -> pd.Series:
-    """Load the rate at which pregnancies end, by sex and age group.
-
-    The data prep results are a single point estimate with no year or draw
-    dimension, so this returns a Series indexed only by the demographic columns
-    the CSV provides. Callers combining it with GBD data must broadcast it onto
-    that data's index with :func:`broadcast_onto`.
-    """
-    path = paths.DATA_PREP_RESULTS_ROOT / "pregnancy/incidence" / (location.lower() + ".csv")
-    df = pd.read_csv(path)
-    return df.set_index([c for c in df.columns if c != "value"])["value"]
-
-
 def broadcast_onto(data: pd.Series, index: pd.MultiIndex) -> pd.Series:
     """Broadcast a Series onto a target index using the levels the two share.
 
-    Data prep results carry no 'year_start'/'year_end' levels while GBD data does,
-    so combining the two requires repeating the former across the latter's years.
-    Broadcasting is used in preference to stamping a fixed year onto the data prep
-    results because a hardcoded year silently produces an all-NaN result whenever
-    the GBD release year moves on.
+    The Series of lsff_utils.population carry no 'year_start'/'year_end' levels while
+    other GBD data does, so combining the two requires repeating the former across the
+    latter's years. Broadcasting is used in preference to stamping a fixed year onto the
+    Series because a hardcoded year silently produces an all-NaN result whenever the GBD
+    release year moves on.
     """
     levels = list(data.index.names)
     missing = set(levels) - set(index.names)
@@ -465,19 +450,11 @@ def load_pregnant_maternal_disorders_incidence_probability(
         data_keys.MATERNAL_DISORDERS.RAW_INCIDENCE_RATE, location, mean_draw
     )
     pregnancy_end_rate = broadcast_onto(
-        get_pregnancy_end_incidence(location, mean_draw), total_incidence.index
+        population.get_pregnancy_end_incidence(location), total_incidence.index
     )
     maternal_disorders_incidence = total_incidence.div(pregnancy_end_rate, axis=0)
 
-    disparities = (
-        pd.read_csv(
-            paths.DATA_PREP_RESULTS_ROOT
-            / "maternal_disorders_incidence_disparities"
-            / (location.lower() + ".csv"),
-        )
-        .set_index(["sex", "wealth_quintile"])
-        .value
-    )
+    disparities = _load_maternal_disorders_incidence_disparities(location)
 
     result = _distribute_by_disparities_multiplicative(
         maternal_disorders_incidence.dropna(how="all"), disparities, location
@@ -485,6 +462,12 @@ def load_pregnant_maternal_disorders_incidence_probability(
     return result.reindex(
         _demographics_with_wealth(location).droplevel("location").index
     ).fillna(0)
+
+
+def _load_maternal_disorders_incidence_disparities(location: str) -> pd.Series:
+    """Load the disparities of maternal disorders incidence, by sex and wealth quintile."""
+    disparities = data_prep_results.load("maternal_disorders_incidence_disparities", location)
+    return disparities.set_index(["sex", "wealth_quintile"])["value"]
 
 
 def _distribute_by_disparities_multiplicative(
@@ -619,19 +602,11 @@ def load_pregnant_maternal_hemorrhage_incidence(key: str, location: str, mean_dr
     )
     mh_csmr = get_data(data_keys.MATERNAL_HEMORRHAGE.CSMR, location, mean_draw)
     pregnancy_end_rate = broadcast_onto(
-        get_pregnancy_end_incidence(location, mean_draw), mh_incidence.index
+        population.get_pregnancy_end_incidence(location), mh_incidence.index
     )
     maternal_hemorrhage_incidence = (mh_incidence - mh_csmr).div(pregnancy_end_rate, axis=0)
 
-    disparities = (
-        pd.read_csv(
-            paths.DATA_PREP_RESULTS_ROOT
-            / "maternal_disorders_incidence_disparities"
-            / (location.lower() + ".csv"),
-        )
-        .set_index(["sex", "wealth_quintile"])
-        .value
-    )
+    disparities = _load_maternal_disorders_incidence_disparities(location)
 
     result = _distribute_by_disparities_multiplicative(
         maternal_hemorrhage_incidence.dropna(how="all"), disparities, location
@@ -890,6 +865,18 @@ def load_background_morbidity(key: str, location: str) -> pd.DataFrame:
 ###########################
 
 
+def _load_hemoglobin_disparities(statistic: str, location: str) -> pd.Series:
+    """Load the hemoglobin disparities of pregnant women, for `mean` or `sd`.
+
+    The ages 5 to 15 have no pregnant women in the survey, so they use the disparities of
+    girls who are not pregnant.
+    """
+    pregnant = data_prep_results.load(f"hemoglobin_pregnant.{statistic}", location)
+    not_pregnant = data_prep_results.load(f"hemoglobin_not_pregnant.{statistic}", location)
+    disparities = pd.concat([pregnant, not_pregnant[not_pregnant["age_end"] == 15]])
+    return disparities.set_index([c for c in disparities.columns if c != "value"])["value"]
+
+
 def get_hemoglobin_data(key: str, location: str, mean_draw: bool) -> pd.DataFrame:
     hemoglobin_data = extra_gbd.get_hemoglobin_exposure_data(key, location)
     hemoglobin_data = reshape_to_vivarium_format(hemoglobin_data, location)
@@ -920,26 +907,14 @@ def get_hemoglobin_data(key: str, location: str, mean_draw: bool) -> pd.DataFram
         else _tile_draws_to_artifact_columns(hemoglobin_data)
     )
 
-    disparity_path = {
-        data_keys.HEMOGLOBIN.MEAN: "hemoglobin/mean_disparities",
-        data_keys.HEMOGLOBIN.STANDARD_DEVIATION: "hemoglobin/sd_disparities",
+    statistic = {
+        data_keys.HEMOGLOBIN.MEAN: "mean",
+        data_keys.HEMOGLOBIN.STANDARD_DEVIATION: "sd",
     }[key]
+    disparities = _load_hemoglobin_disparities(statistic, location)
 
-    disparities = pd.read_csv(
-        paths.DATA_PREP_RESULTS_ROOT / disparity_path / (location.lower() + ".csv"),
-    )
-    disparities = disparities.set_index(
-        [c for c in disparities.columns if c != "value"]
-    ).value
-
-    # NOTE: Using disparities from non-pregnant 10-15 year olds!
     result = _distribute_by_disparities_multiplicative(
-        adjusted.dropna(how="all"),
-        disparities[
-            (disparities.index.get_level_values("pregnant") == "pregnant")
-            | (disparities.index.get_level_values("age_end") == 15)
-        ].droplevel("pregnant"),
-        location,
+        adjusted.dropna(how="all"), disparities, location
     )
     return result.reindex(
         _demographics_with_wealth(location).droplevel("location").index
@@ -998,27 +973,60 @@ def _add_location(data, location):
     )
 
 
-def load_csv_data(key: str, location: str, mean_draw: bool, vehicle: str) -> pd.DataFrame:
-    name = CSV_DATA_NAMES[key]
-    if "{vehicle}" in name:
-        name = name.replace("{vehicle}", vehicle)
-    path = paths.DATA_PREP_RESULTS_ROOT / name
-    if path.is_dir():
-        path = path / (location.lower() + ".csv")
-    df = pd.read_csv(path)
-    if "sex" in df.columns:
-        df = df[df.sex == "Female"]
-    if "pregnant" in df.columns:
-        # NOTE: Using non-pregnant under-15s and over-50s!
-        df = df[(df.pregnant == "pregnant") | (df.age_end == 15) | (df.age_start == 50)].drop(
-            columns=["pregnant"]
-        )
-    # NOTE: Keep the single column named "value" rather than "draw_0". These data prep
-    # results are point estimates with no draw dimension, and a "value" column is
-    # draw-agnostic: the artifact's "draw == N" filter leaves it untouched. Naming it
-    # "draw_0" makes every draw other than 0 select zero columns, which surfaces
-    # downstream as "KeyError: 'value'" during setup.
-    return df.set_index([c for c in df.columns if c != "value"])
+def load_vehicle_data_need(key: str, location: str, vehicle: str) -> pd.DataFrame:
+    """Load the data need of a vehicle that `DATA_NEED_NAMES` gives for an artifact key.
+
+    Returns
+    -------
+        A table with one column, `value`, for females only. Its index has every dimension of
+        the data need except `scenario`, `wealth_quintile` with all five quintiles, and
+        `vehicle_name`. The values are the ones of the scenario `intervention`, which is the
+        only intervention scenario that the sim runs.
+    """
+    table = data_prep_results.load(DATA_NEED_NAMES[key], location, vehicle)
+    if "sex" in table.columns:
+        table = table[table["sex"] == "Female"]
+    if "scenario" in table.columns:
+        table = table[table["scenario"] == "intervention"].drop(columns="scenario")
+    table = data_prep_results.expand(
+        table, "wealth_quintile", data_processing.WEALTH_QUINTILES
+    ).assign(vehicle_name=vehicle)
+    # NOTE: The column is "value" and not "draw_0", because these data have no draws. The
+    # artifact loads the "value" column for every input draw, but it loads a "draw_0" column
+    # only for input draw 0.
+    return table.set_index([c for c in table.columns if c != "value"])
+
+
+def load_hemoglobin_effect_size(vehicle: str) -> pd.DataFrame:
+    """Load the hemoglobin effect of a vehicle: one `value`, with the index `vehicle_name`."""
+    effect = data_prep_results.load(f"{vehicle}_hb_effect")
+    return effect.assign(vehicle_name=vehicle).set_index("vehicle_name")
+
+
+def load_wealth_quintile_probabilities(
+    key: str, location: str, mean_draw: bool
+) -> pd.DataFrame:
+    """Load the wealth quintile probabilities of females, for the pregnancy sim.
+
+    The ages of the pregnant rows use the probabilities of pregnant women. The ages 5 to 15
+    and 50 and over use the ones of women who are not pregnant.
+
+    Returns
+    -------
+        A table with no columns. Its index has `sex`, `age_start`, `age_end` and a level for
+        each quintile, from `1` to `5` as strings, that holds the probability.
+    """
+    pregnant = data_prep_results.load("wealth_quintile_probabilities_pregnant", location)
+    not_pregnant = data_prep_results.load(
+        "wealth_quintile_probabilities_not_pregnant", location
+    )
+    is_other_age = (not_pregnant["age_end"] == 15) | (not_pregnant["age_start"] == 50)
+    probabilities = pd.concat([pregnant, not_pregnant[is_other_age]])
+    wide = probabilities[probabilities["sex"] == "Female"].pivot(
+        index=["sex", "age_start", "age_end"], columns="wealth_quintile", values="value"
+    )
+    wide.columns = [str(quintile) for quintile in wide.columns]
+    return wide.set_index(list(wide.columns), append=True)
 
 
 ##########################

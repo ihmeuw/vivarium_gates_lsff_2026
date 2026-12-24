@@ -1,0 +1,6 @@
+age_end,age_start,sex,wealth_quintile,value
+50.0,15.0,female,1,0.191
+50.0,15.0,female,2,0.253
+50.0,15.0,female,3,0.305
+50.0,15.0,female,4,0.333
+50.0,15.0,female,5,0.353

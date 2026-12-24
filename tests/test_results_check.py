@@ -17,26 +17,24 @@ def write(tmp_path, rel, df):
 
 
 def by_quintile(values, **extra):
-    return pd.DataFrame(
-        {"wealth_quintile": [1, 2, 3, 4, 5], "vehicle_name": "rice", "value": values, **extra}
-    )
+    return pd.DataFrame({"wealth_quintile": [1, 2, 3, 4, 5], "value": values, **extra})
 
 
 def test_good_files_pass(tmp_path):
     share = write(
         tmp_path,
-        "rice/vehicle_consumption/any/nigeria.csv",
+        "consumption/share/nigeria/rice.csv",
         by_quintile([0.1, 0.2, 0.3, 0.4, 0.5]),
     )
     amount = write(
         tmp_path,
-        "rice/vehicle_consumption/amount/mean/nigeria.csv",
+        "consumption/mean/nigeria/rice.csv",
         by_quintile([10, 20, 30, 40, 50]),
     )
     single = write(
         tmp_path,
-        "folate/rice/intervention/intervention_fortification/concentration/nigeria.csv",
-        pd.DataFrame({"vehicle_name": ["rice"], "value": [1.69]}),
+        "folate_intervention_concentration/nigeria/rice.csv",
+        pd.DataFrame({"value": [1.69]}),
     )
     assert check_files([share, amount, single]) == []
 
@@ -48,7 +46,7 @@ def test_missing_file(tmp_path):
 def test_nan_negative_and_share_above_one(tmp_path):
     path = write(
         tmp_path,
-        "rice/vehicle_consumption/any/x.csv",
+        "consumption/share/nigeria/rice.csv",
         by_quintile([0.1, None, -0.2, 1.5, 0.5]),
     )
     problems = " ".join(check_file(path))
@@ -60,7 +58,7 @@ def test_nan_negative_and_share_above_one(tmp_path):
 def test_amounts_above_one_are_fine(tmp_path):
     path = write(
         tmp_path,
-        "rice/vehicle_consumption/amount/mean/x.csv",
+        "consumption/mean/nigeria/rice.csv",
         by_quintile([100, 200, 300, 400, 500]),
     )
     assert check_file(path) == []
@@ -69,17 +67,57 @@ def test_amounts_above_one_are_fine(tmp_path):
 def test_incomplete_quintiles_per_stratum(tmp_path):
     df = pd.concat(
         [
-            by_quintile([1, 2, 3, 4, 5], sex="Female"),
-            by_quintile([1, 2, 3, 4, 5], sex="Male").iloc[:4],
+            by_quintile([1, 2, 3, 4, 5], sex="female"),
+            by_quintile([1, 2, 3, 4, 5], sex="male").iloc[:4],
         ]
     )
-    path = write(tmp_path, "rice/vehicle_consumption/amount/mean/x.csv", df)
+    path = write(tmp_path, "consumption/mean/nigeria/rice.csv", df)
     problems = check_file(path)
-    assert len(problems) == 1 and "Male" in problems[0]
+    # The quotes keep "female" from matching
+    assert len(problems) == 1 and "'male'" in problems[0]
 
 
 def test_share_paths():
-    assert is_share("results/iron/rice/baseline_fortification/effective_coverage/india.csv")
-    assert is_share("results/rice/vehicle_consumption/fortifiability/india.csv")
-    assert not is_share("results/rice/vehicle_consumption/amount/mean/india.csv")
-    assert not is_share("results/iron/rice/baseline_fortification/concentration/india.csv")
+    assert is_share("results/iron_baseline_effective_coverage/india/rice.csv")
+    assert is_share("results/fortifiability/india/rice.csv")
+    assert not is_share("results/consumption/mean/india/rice.csv")
+    assert not is_share("results/iron_baseline_concentration/india/rice.csv")
+
+
+def test_share_paths_of_data_needs():
+    """Coverage, effectiveness, fortifiability, the consumption share and the wealth quintile
+    probabilities are shares. Consumption amounts, concentrations and disparities are not."""
+    shares = [
+        "iron_baseline_coverage/nigeria/wheat.csv",
+        "iron_baseline_full_coverage/india/rice.csv",
+        "iron_baseline_effective_coverage/india/rice.csv",
+        "folate_intervention_coverage/ethiopia/salt.csv",
+        "folate_intervention_effective_coverage/ethiopia/salt.csv",
+        "iron_baseline_effectiveness/india/wheat.csv",
+        "folate_intervention_effectiveness/nigeria/salt.csv",
+        "fortifiability/nigeria/wheat.csv",
+        "consumption/share/nigeria/wheat.csv",
+        "wealth_quintile_probabilities_pregnant/india.csv",
+        "wealth_quintile_probabilities_not_pregnant/india.csv",
+    ]
+    others = [
+        "consumption/mean/nigeria/wheat.csv",
+        "consumption/sd/nigeria/wheat.csv",
+        "u5_consumption/mean/nigeria/wheat.csv",
+        "u5_consumption/sd/nigeria/wheat.csv",
+        "partial_coverage_amount/mean/india/rice.csv",
+        "partial_coverage_amount/sd/india/rice.csv",
+        "iron_baseline_concentration/nigeria/wheat.csv",
+        "folate_intervention_concentration/ethiopia/salt.csv",
+        "birth_weight_disparities/india.csv",
+        "maternal_disorders_incidence_disparities/india.csv",
+    ]
+    results = "0100_data_prep/results"
+    assert [path for path in shares if not is_share(f"{results}/{path}")] == []
+    assert [path for path in others if is_share(f"{results}/{path}")] == []
+
+
+def test_new_layout_file_with_one_value_passes(tmp_path):
+    """A file that holds only `value`, such as `folic_acid_to_dfe.csv`, has no problem."""
+    path = write(tmp_path, "folic_acid_to_dfe.csv", pd.DataFrame({"value": [1.7]}))
+    assert check_file(path) == []

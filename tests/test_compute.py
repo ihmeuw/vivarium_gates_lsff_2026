@@ -5,11 +5,13 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from unittest import mock
 
 import pandas as pd
 import pytest
 import yaml
 
+from lsff_utils import config_utils
 from lsff_utils.data_prep import arms, compute, outputs
 from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.data_need import DataNeed
@@ -314,25 +316,65 @@ def test_computed_outputs_include_every_required_output(small_inputs_dir):
     assert set(required) <= set(compute_file(small_inputs_dir))
 
 
-def test_snakemake_runs_only_the_rule_of_the_arm():
-    """A Snakemake dry run for one output of Nigeria wheat plans `compute_nigeria_wheat` and no other compute rule. Skipped if Snakemake is not installed."""
-    pytest.importorskip("snakemake")
-    output_file = "0100_data_prep/data_needs/fortifiability/nigeria/wheat.csv"
-    # Forced, because Snakemake plans nothing for an output that is up to date
-    options = ["-n", "-f", "-c1", "--config", "write_local=true", "env_setup=true"]
+def _dry_run(force_option, targets):
+    """The result of a Snakemake dry run for some output files."""
+    options = ["-n", force_option, "-c1", "--config", "write_local=true", "env_setup=true"]
     # Use the source of this checkout, and not an installed copy of another one
     python_path = os.pathsep.join(
         path for path in (str(REPOSITORY / "src"), os.environ.get("PYTHONPATH")) if path
     )
-    result = subprocess.run(
-        [sys.executable, "-m", "snakemake", *options, "--", output_file],
+    return subprocess.run(
+        [sys.executable, "-m", "snakemake", *options, "--", *targets],
         cwd=REPOSITORY,
         env={**os.environ, "PYTHONPATH": python_path},
         capture_output=True,
         text=True,
     )
+
+
+def test_snakemake_runs_only_the_rule_of_the_arm():
+    """A Snakemake dry run for one output of Nigeria wheat plans `compute_nigeria_wheat` and no other compute rule. Skipped if Snakemake is not installed."""
+    pytest.importorskip("snakemake")
+    output_file = "0100_data_prep/results/fortifiability/nigeria/wheat.csv"
+    # Forced, because Snakemake plans nothing for an output that is up to date
+    result = _dry_run("-f", targets=[output_file])
     printed = result.stdout + result.stderr
     assert result.returncode == 0, printed
     # The module compute_strategies.py is an input of every compute rule
     rules = set(re.findall(r"\bcompute_\w+", printed)) - {"compute_strategies"}
     assert rules == {"compute_nigeria_wheat"}
+
+
+def test_every_model_rule_is_planned_for_every_arm():
+    """A forced Snakemake dry run for the results of every active arm plans each model rule
+    once for each arm that needs it. If a Snakefile has a typo in the name of a data need, no
+    rule writes the input. Snakemake then uses the committed output, if there is one, and
+    leaves out the job without an error. Skipped if Snakemake is not installed."""
+    pytest.importorskip("snakemake")
+    with mock.patch.object(config_utils, "CONFIG_DIR", REPOSITORY / "0050_config"):
+        active_arms = [arm for arm in arms.get_configured_arms() if arm.is_active()]
+    iron_arms = [arm for arm in active_arms if "iron" in arm.fortificants]
+    folate_arms = [arm for arm in active_arms if "folate" in arm.fortificants]
+    ethiopia_arms = [arm for arm in active_arms if arm.location == "ethiopia"]
+    targets = [
+        f"5000_analyze_results/results/{arm.location}/{arm.vehicle}/{table}"
+        for arm in active_arms
+        for table in ("dalys_by_scenario.csv", "ntd_cases_by_scenario.csv")
+    ]
+    result = _dry_run("--forceall", targets=targets)
+    printed = result.stdout + result.stderr
+    assert result.returncode == 0, printed
+    counts = {
+        rule: int(count)
+        for rule, count in re.findall(r"^(\w+) +(\d+)$", printed, re.MULTILINE)
+    }
+    expected = {
+        "pregnancy_artifacts": len(iron_arms),
+        "child_artifacts": len(iron_arms),
+        "non_pregnant_anemia": len(iron_arms),
+        "non_pregnant_anemia_ethiopia_folate": len(ethiopia_arms),
+        "neural_tube_defects_model": len(folate_arms),
+        "cases_by_scenario": len(active_arms),
+    }
+    assert all(expected.values())
+    assert {rule: counts.get(rule) for rule in expected} == expected

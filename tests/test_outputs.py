@@ -178,3 +178,24 @@ def test_required_outputs_of_every_configured_arm_do_not_overlap(real_arms):
     assert {arm.file for arm in real_arms if arm.is_active()} <= set(required)
     paths = [path for output_files in required.values() for path in output_files]
     assert len(paths) == len(set(paths))
+
+
+def test_folate_data_needs_are_required_where_they_are_used(real_arms):
+    """`folic_acid_to_dfe` is required when an arm has folate, and `folate_intake` is required
+    for Ethiopia only."""
+    required = outputs.get_required_output_files(real_arms)
+    assert "folic_acid_to_dfe.csv" in required["global.yaml"]
+    folate_intake_files = {
+        inputs_file: [path for path in output_files if path.startswith("folate_intake")]
+        for inputs_file, output_files in required.items()
+    }
+    assert {file: paths for file, paths in folate_intake_files.items() if paths} == {
+        "ethiopia/location.yaml": ["folate_intake/ethiopia.csv"]
+    }
+
+    iron_arm = Arm("india", "salt", ("iron",), ("intervention",))
+    iron_required = outputs.get_required_output_files([iron_arm])
+    assert "folic_acid_to_dfe.csv" not in iron_required["global.yaml"]
+    folate_arm = Arm("nigeria", "salt", ("folate",), ("intervention",))
+    folate_required = outputs.get_required_output_files([folate_arm])
+    assert folate_required["global.yaml"] == ["folic_acid_to_dfe.csv"]

@@ -1,4 +1,4 @@
-from lsff_utils import config_utils, paths, snakemake_utils
+from lsff_utils import paths, snakemake_utils
 
 debug = config["debug"]
 
@@ -16,20 +16,22 @@ def anemia_output(location, name):
     )
 
 
+def get_shared_anemia_inputs(location):
+    return snakemake_utils.get_data_need_files(
+        ["hemoglobin_not_pregnant.mean", "hemoglobin_not_pregnant.sd"], location
+    ) + snakemake_utils.get_stratified_population_inputs(location)
+
+
 def non_pregnant_anemia_inputs(wildcards):
     return (
-        [
-            "0400_non_pregnant_anemia_model/non_pregnant_anemia.ipynb",
-            "0100_data_prep/results/iron/fortification_hemoglobin_effects.csv",
-            "0100_data_prep/results/iron/{vehicle}/baseline_fortification/effective_coverage/{location}.csv",
-            "0100_data_prep/results/population/stratified/{location}.csv",
-            "0100_data_prep/results/hemoglobin/mean_disparities/{location}.csv",
-            "0100_data_prep/results/hemoglobin/sd_disparities/{location}.csv",
-            "0100_data_prep/results/wealth_quintile_probabilities/{location}.csv",
-        ] + [
-            f"0100_data_prep/results/iron/{{vehicle}}/{intervention_scenario}/intervention_fortification/effective_coverage/{{location}}.csv"
-            for intervention_scenario in config_utils.get_intervention_scenarios(wildcards.location, wildcards.vehicle, config)
-        ]
+        ["0400_non_pregnant_anemia_model/non_pregnant_anemia.ipynb"]
+        + snakemake_utils.get_data_need_files(
+            ["iron_baseline_effective_coverage", "iron_intervention_effective_coverage"],
+            wildcards.location,
+            wildcards.vehicle,
+        )
+        + snakemake_utils.get_data_need_files([f"{wildcards.vehicle}_hb_effect"])
+        + get_shared_anemia_inputs(wildcards.location)
     )
 
 rule non_pregnant_anemia:
@@ -49,10 +51,26 @@ rule non_pregnant_anemia:
         papermill non_pregnant_anemia.ipynb ./executed/{wildcards.vehicle}/{wildcards.location}/non_pregnant_anemia.ipynb -p location {wildcards.location} -p vehicle {wildcards.vehicle} -k python3 {papermill_engine}
         """
 
-from snakemake.io import Wildcards
 
 def non_pregnant_anemia_ethiopia_folate_inputs(wildcards):
-    return [x.replace('{location}', 'ethiopia').replace('iron', 'folate').replace('.ipynb', '_folate.ipynb') for x in non_pregnant_anemia_inputs(Wildcards(fromdict={**wildcards, 'location': 'ethiopia'})) if 'fortification_hemoglobin_effects' not in x]
+    return (
+        ["0400_non_pregnant_anemia_model/non_pregnant_anemia_folate.ipynb"]
+        + snakemake_utils.get_data_need_files(
+            [
+                "consumption.share",
+                "consumption.mean",
+                "folate_baseline_concentration",
+                "folate_baseline_effective_coverage",
+                "folate_intervention_concentration",
+                "folate_intervention_effective_coverage",
+            ],
+            "ethiopia",
+            wildcards.vehicle,
+        )
+        + snakemake_utils.get_data_need_files(["folate_intake"], "ethiopia")
+        + snakemake_utils.get_data_need_files(["folic_acid_to_dfe"])
+        + get_shared_anemia_inputs("ethiopia")
+    )
 
 rule non_pregnant_anemia_ethiopia_folate:
     input: non_pregnant_anemia_ethiopia_folate_inputs

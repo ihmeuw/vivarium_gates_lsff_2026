@@ -1,26 +1,17 @@
 from pathlib import Path
 
-from lsff_utils import config_utils, snakemake_utils
+from lsff_utils import paths, snakemake_utils
 from lsff_utils.data_prep import arms, compute, outputs
 from lsff_utils.data_prep.extract import microdata
 from lsff_utils.data_prep.extract.snapshot import gates_foundation_is_new, snapshot_gates_foundation
 from lsff_utils.data_prep.inputs import load_microdata_settings
 from snakemake.io import directory, touch
 
-debug = config["debug"]
-
-# Recipes are plain strings and Snakemake does the interpolation -- never
-# f-strings. See "Recipes are not f-strings" in the root Snakefile. Anything a
-# recipe needs that has to be computed in Python is named here instead, so the
-# recipe can reference it as `{name}`.
-env_setup = config["env_setup"]
-papermill_engine = "--engine debug" if debug else ""
-
 # When a run opts out of data prep, every input here is marked `ancient()` so
-# that nothing in this stage reruns over a timestamp. Outputs that are actually
-# missing are still built. See `snakemake_utils.freeze`.
+# that nothing in this stage reruns over a timestamp, and the extract steps are not
+# inputs, so a new workbook or a changed survey setting does not rerun it either.
+# Outputs that are actually missing are still built. See `snakemake_utils.freeze`.
 frozen = config["skip_data_prep"]
-common_setup = env_setup + "\ncd 0100_data_prep"
 
 inputs_dir = "0100_data_prep/inputs"
 extracts_dir = "0100_data_prep/extracts"
@@ -80,14 +71,11 @@ for microdata_survey, microdata_settings in load_microdata_settings(Path(inputs_
 
 # Data needs. One rule per YAML inputs file computes the file's data needs and writes one CSV
 # for each, so a change to one arm's YAML runs only that arm's rule. See
-# `layout.get_output_file` for the paths. The extract steps are inputs, so the rules run
-# after a new extract is taken.
-# TODO: MIC-7911, write to results/ once the loaders read these CSVs. Until then, results/
-# holds the old CSVs, and some have the same paths. tests/test_todays_results.py compares
-# the two.
-data_needs_dir = "0100_data_prep/data_needs"
+# `layout.get_output_file` for the paths. Unless data prep is skipped, the extract
+# steps are inputs, so the rules run after a new extract is taken.
+results_dir = paths.DATA_PREP_RESULTS_ROOT.relative_to(paths.REPO_ROOT).as_posix()
 data_needs_outputs = {
-    inputs_file: [f"{data_needs_dir}/{output_file}" for output_file in output_files]
+    inputs_file: [f"{results_dir}/{output_file}" for output_file in output_files]
     for inputs_file, output_files in outputs.get_required_output_files(
         arms.get_configured_arms()
     ).items()
@@ -104,7 +92,7 @@ for data_needs_file, data_needs_output_files in data_needs_outputs.items():
                 + sorted(str(path) for path in Path(extracts_dir).glob("*_long.csv")),
                 frozen,
             ),
-            snapshot_step + microdata_steps,
+            [] if frozen else snapshot_step + microdata_steps,
         output:
             data_needs_output_files
         params:
@@ -114,201 +102,35 @@ for data_needs_file, data_needs_output_files in data_needs_outputs.items():
                 inputs_dir=Path(inputs_dir),
                 inputs_file=params.inputs_file,
                 extracts_dir=Path(extracts_dir),
-                outputs_dir=Path(data_needs_dir),
+                outputs_dir=Path(results_dir),
             )
+
+# Data prep's end products for every arm it builds: those whose run_through
+# (0050_config/location_fortificant_vehicles.csv) is data_prep or results. The root
+# Snakefile's `rule all` asks for these, so arms whose run_through is data_prep get built
+# even though no results rule needs them. (Arms that run through results are pulled in by the
+# results anyway. Listing them too is harmless.)
+data_prep_targets = [
+    output_file for output_files in data_needs_outputs.values() for output_file in output_files
+]
 
 rule data_needs:
     input:
-        [output_file for output_files in data_needs_outputs.values() for output_file in output_files]
+        data_prep_targets
 
 rule etl:
     input:
         snapshot_step + microdata_steps,
         rules.data_needs.input,
 
-rule prep_vehicle:
-    input:
-        snakemake_utils.freeze([
-            "0100_data_prep/extraction/prep_vehicle.ipynb",
-            "0100_data_prep/extraction/generated/vehicle.csv",
-        ], frozen)
-    log: "0100_data_prep/executed/extraction/prep_vehicle.ipynb"
-    output: 
-        [
-            "0100_data_prep/results/iron/fortification_hemoglobin_effects.csv",
-            "0100_data_prep/results/iron/fortification_birthweight_effects.csv",
-        ]
-    shell:
-        """
-        {common_setup}
-        cd extraction
-        mkdir -p ../executed/extraction/
-        papermill prep_vehicle.ipynb ../executed/extraction/prep_vehicle.ipynb -k python3 {papermill_engine}
-        """
-
-vehicle_specific_data_needs = [
-    "vehicle_consumption/any",
-    "vehicle_consumption/fortifiability",
-    "vehicle_consumption/amount/mean",
-    "vehicle_consumption/amount/sd",
-]
-
-location_vehicle_fortificant_specific_data_needs = [
-    "baseline_fortification/any_coverage",
-    "baseline_fortification/full_coverage",
-    "baseline_fortification/effectiveness",
-    "baseline_fortification/partial_coverage_amount/mean",
-    "baseline_fortification/partial_coverage_amount/sd",
-    "baseline_fortification/concentration",
-]
-
-location_vehicle_fortificant_intervention_scenario_specific_data_needs = [
-    "intervention_fortification/any_coverage",
-    "intervention_fortification/effectiveness",
-    "intervention_fortification/concentration",
-]
-
-# (location, vehicle) pairs in config.yaml hces_consumption
-hces_pairs = sorted(config_utils.get_hces_consumption_pairs(config))
-
-extracted_output_files = []
-hces_output_files = []
-# Committed HCES files in hces/, read by prep_extracted
-hces_local_files_by_pair = {
-    pair: [f"0100_data_prep/hces/{pair[0]}_{pair[1]}_proportion_purchased.csv"]
-    for pair in hces_pairs
-    if pair != config_utils.GOVERNMENT_RICE
-}
-hces_local_files_by_pair[config_utils.GOVERNMENT_RICE] = [
-    "0100_data_prep/hces/india_non_government_rice_proportion_purchased.csv",
-    "0100_data_prep/hces/india_proportion_government_rice.csv",
-    "0100_data_prep/hces/india_share_eating_any_government_rice.csv",
-    "0100_data_prep/hces/india_share_eating_only_government_rice.csv",
-]
-hces_local_files = [f for files in hces_local_files_by_pair.values() for f in files]
-
-# Data prep builds every arm whose run_through (0050_config/location_fortificant_vehicles.csv)
-# is data_prep or results; see config_utils.RUN_THROUGH_STAGES.
-#
-# Consumption (coverage, amount mean and SD) comes from the committed HCES files for the arms listed
-# under hces_consumption in config.yaml, and from the extraction tables for every other arm.
-# Fortifiability is written by prep_extracted: from the extraction tables, or for HCES arms,
-# the extraction tables' consolidation combined with the HCES proportion purchased.
-hces_consumption_data_needs = [
-    "vehicle_consumption/any",
-    "vehicle_consumption/amount/mean",
-    "vehicle_consumption/amount/sd",
-]
-
-for (location, vehicle) in config_utils.get_configured_combos(["location", "vehicle"], stage="data_prep"):
-    for data_need in vehicle_specific_data_needs:
-        file_name = f"0100_data_prep/results/{vehicle}/{data_need}/{location}.csv"
-        if config_utils.consumption_from_hces(location, vehicle, config) and data_need in hces_consumption_data_needs:
-            hces_output_files.append(file_name)
-        else:
-            extracted_output_files.append(file_name)
-
-for (location, vehicle, fortificant) in config_utils.get_configured_combos(["location", "vehicle", "fortificant"], stage="data_prep"):
-    for data_need in location_vehicle_fortificant_specific_data_needs:
-        file_name = f"0100_data_prep/results/{fortificant}/{vehicle}/{data_need}/{location}.csv"
-        # Government rice (India rice): HCES gives the partial-coverage amounts directly; any/full
-        # coverage are the HCES government-rice shares scaled in prep_extracted by the share of
-        # government rice fortified.
-        if (location, vehicle) == config_utils.GOVERNMENT_RICE and "partial_coverage_amount" in data_need:
-            hces_output_files.append(file_name)
-        else:
-            extracted_output_files.append(file_name)
-
-for (location, vehicle, fortificant, intervention_scenario) in config_utils.get_configured_combos(["location", "vehicle", "fortificant", "intervention_scenario"], stage="data_prep"):
-    for data_need in location_vehicle_fortificant_intervention_scenario_specific_data_needs:
-        file_name = f"0100_data_prep/results/{fortificant}/{vehicle}/{intervention_scenario}/{data_need}/{location}.csv"
-        extracted_output_files.append(file_name)
-
-
-rule prep_extracted:
-    input:
-        snakemake_utils.freeze([
-            "0100_data_prep/extraction/prep_extracted.ipynb",
-            "0100_data_prep/extraction/generated/country_vehicle.csv",
-            "0100_data_prep/extraction/generated/country_vehicle_fortificant.csv",
-            "0100_data_prep/extraction/generated/scenario_definition.csv",
-            '0100_data_prep/results/wealth_quintile_probabilities/nigeria.csv',
-        ] + hces_local_files, frozen)
-    log: "0100_data_prep/executed/extraction/prep_extracted.ipynb"
-    output: 
-        extracted_output_files
-    shell:
-        """
-        {common_setup}
-        cd extraction
-        mkdir -p ../executed/extraction/
-        papermill prep_extracted.ipynb ../executed/extraction/prep_extracted.ipynb -k python3 {papermill_engine}
-        """
-
-# for location in locations:
-#     output_files = [
-#         f"0100_data_prep/results/{{fortificant}}/effective_baseline_coverage/{location}.csv",
-#     ] + [
-#         f"0100_data_prep/results/{{fortificant}}/{scenario}/effective_intervention_coverage/{location}.csv"
-#         for scenario in scenarios[location]
-#     ]
-
-# One rule per configured (location, vehicle), because a rule's outputs can't
-# depend on a wildcard and each pair has its own intervention scenarios.
-# Location and vehicle reach the recipe through params: a loop variable named
-# in a shell string would be read when the job runs, after the loop has ended.
-for coverage_location, coverage_vehicle in config_utils.get_configured_combos(["location", "vehicle"], stage="data_prep"):
-    rule:
-        name: f"calculate_effective_coverage_{coverage_location}_{coverage_vehicle}"
-        input:
-            snakemake_utils.freeze([
-                "0100_data_prep/coverage_calculation/calculate_effective_coverage_by_quintile_and_scenario.ipynb",
-                f"0100_data_prep/results/wealth_quintile_probabilities/{coverage_location}.csv",
-            ] + hces_output_files + extracted_output_files, frozen)
-        log: f"0100_data_prep/executed/coverage_calculation/{{fortificant}}/{coverage_vehicle}/{coverage_location}/calculate_effective_coverage_by_quintile_and_scenario.ipynb"
-        output:
-            [
-                f"0100_data_prep/results/{{fortificant}}/{coverage_vehicle}/baseline_fortification/effective_coverage/{coverage_location}.csv",
-            ] + [
-                f"0100_data_prep/results/{{fortificant}}/{coverage_vehicle}/{intervention_scenario}/intervention_fortification/effective_coverage/{coverage_location}.csv"
-                for intervention_scenario in config_utils.get_intervention_scenarios(coverage_location, coverage_vehicle, config)
-            ]
-        params:
-            location=coverage_location,
-            vehicle=coverage_vehicle,
-        shell:
-            """
-            {common_setup}
-            cd coverage_calculation
-            mkdir -p ../executed/coverage_calculation/{wildcards.fortificant}/{params.vehicle}/{params.location}/
-            papermill calculate_effective_coverage_by_quintile_and_scenario.ipynb ../executed/coverage_calculation/{wildcards.fortificant}/{params.vehicle}/{params.location}/calculate_effective_coverage_by_quintile_and_scenario.ipynb -k python3 -p location {params.location} -p fortificant {wildcards.fortificant} -p vehicle {params.vehicle} {papermill_engine}
-            """
-
-# Data prep's end products for every arm it builds: effective coverage, which pulls in
-# everything before it. The root Snakefile's `rule all` asks for these, so arms whose
-# run_through is data_prep get built even though no results rule needs them. (Arms that
-# run through results are pulled in by the results anyway; listing them too is harmless.)
-data_prep_targets = [
-    f"0100_data_prep/results/{fortificant}/{vehicle}/baseline_fortification/effective_coverage/{location}.csv"
-    for location, vehicle, fortificant in config_utils.get_configured_combos(
-        ["location", "vehicle", "fortificant"], stage="data_prep"
-    )
-] + [
-    f"0100_data_prep/results/{fortificant}/{vehicle}/{intervention_scenario}/intervention_fortification/effective_coverage/{location}.csv"
-    for location, vehicle, fortificant, intervention_scenario in config_utils.get_configured_combos(
-        ["location", "vehicle", "fortificant", "intervention_scenario"], stage="data_prep"
-    )
-]
-
 # Check every data prep results file of the arms that run (lsff_utils.results_check): finite,
 # non-negative values, shares in [0, 1], and all five wealth quintiles where a file has them.
-# This is where gaps in what HCES or prep_extracted wrote get caught, since the extraction
-# build doesn't see the HCES arms' consumption. The root Snakefile's `rule all` asks for it.
+# The root Snakefile's `rule all` asks for it.
 data_prep_results_checked = "0100_data_prep/.data_prep_results_checked"
 
 rule check_data_prep_results:
     input:
-        snakemake_utils.freeze(hces_output_files + extracted_output_files + data_prep_targets, frozen)
+        snakemake_utils.freeze(data_prep_targets, frozen)
     output:
         touch(data_prep_results_checked)
     run:
@@ -316,21 +138,3 @@ rule check_data_prep_results:
         problems = check_files(input)
         if problems:
             raise ValueError("Data prep results failed their checks:\n  " + "\n  ".join(problems))
-
-rule population_with_pregnancy_status:
-    input: snakemake_utils.freeze(["0100_data_prep/population/population_with_pregnancy_status.ipynb", "0100_data_prep/results/wealth_quintile_probabilities/{location}.csv"], frozen)
-    log: f"0100_data_prep/executed/population/{{location}}/population_with_pregnancy_status.ipynb"
-    output:
-        [
-            "0100_data_prep/results/population/total/{location}.csv",
-            "0100_data_prep/results/population/stratified/{location}.csv",
-            "0100_data_prep/results/pregnancy/incidence/{location}.csv",
-            "0100_data_prep/results/pregnancy/prevalence/{location}.csv",
-        ]
-    shell:
-        """
-        {common_setup}
-        cd population
-        mkdir -p ../executed/population/{wildcards.location}/
-        papermill population_with_pregnancy_status.ipynb ../executed/population/{wildcards.location}/population_with_pregnancy_status.ipynb -k python3 -p location {wildcards.location} {papermill_engine}
-        """

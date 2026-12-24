@@ -107,9 +107,11 @@ rule child_artifacts:
             LBWSG_PAF_RUN_MARKER,
             "0300_child_sim/src/vivarium_gates_lsff_2026_child/data/loader.py",
             snakemake_utils.run_marker(MATERNAL_RESULTS_ROOT, "{location}", "{vehicle}"),
-            "0100_data_prep/results/birth_weight_disparities/{location}.csv",
-            "0100_data_prep/results/iron/fortification_birthweight_effects.csv",
-        ]
+        ],
+        lambda wildcards: snakemake_utils.get_data_need_files(
+            ["birth_weight_disparities"], wildcards.location
+        ),
+        snakemake_utils.get_data_need_files(["bw_effect"]),
     output: [CHILD_ARTIFACT]
     params:
         maternal_run=lambda wildcards: snakemake_utils.read_run_marker(

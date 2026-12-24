@@ -47,31 +47,49 @@ MATERNAL_RUN_MARKER = snakemake_utils.run_marker(
     MATERNAL_RESULTS_ROOT, "{location}", "{vehicle}"
 )
 
-data_inputs = [
-    f"0100_data_prep/results/{item}/{{location}}.csv"
-    for item in [
-        "iron/{vehicle}/baseline_fortification/any_coverage",
-        "iron/{vehicle}/baseline_fortification/full_coverage",
-        "iron/{vehicle}/baseline_fortification/partial_coverage_amount/mean",
-        "iron/{vehicle}/baseline_fortification/partial_coverage_amount/sd",
-        "iron/{vehicle}/baseline_fortification/concentration",
-        "{vehicle}/vehicle_consumption/any",
-        "{vehicle}/vehicle_consumption/fortifiability",
-        "{vehicle}/vehicle_consumption/amount/mean",
-        "{vehicle}/vehicle_consumption/amount/sd",
-        "iron/{vehicle}/intervention/intervention_fortification/any_coverage",
-        "iron/{vehicle}/intervention/intervention_fortification/effectiveness",
-        "iron/{vehicle}/intervention/intervention_fortification/concentration",
-        "maternal_disorders_incidence_disparities",
-        "hemoglobin/mean_disparities",
-        "hemoglobin/sd_disparities",
-        "wealth_quintile_probabilities",
-        "pregnancy/incidence",
-    ]
-] + [f"0100_data_prep/results/iron/fortification_hemoglobin_effects.csv"]
+# The data prep CSVs that the loader reads. `population.py` pulls the population and the
+# pregnancy end incidence from GBD.
+def data_inputs(wildcards):
+    return (
+        snakemake_utils.get_data_need_files(
+            [
+                "consumption.share",
+                "consumption.mean",
+                "consumption.sd",
+                "fortifiability",
+                "iron_baseline_coverage",
+                "iron_baseline_full_coverage",
+                "iron_baseline_effectiveness",
+                "iron_baseline_concentration",
+                "partial_coverage_amount.mean",
+                "partial_coverage_amount.sd",
+                "iron_intervention_coverage",
+                "iron_intervention_effectiveness",
+                "iron_intervention_concentration",
+            ],
+            wildcards.location,
+            wildcards.vehicle,
+        )
+        + snakemake_utils.get_data_need_files(
+            [
+                "maternal_disorders_incidence_disparities",
+                "hemoglobin_pregnant.mean",
+                "hemoglobin_pregnant.sd",
+                "hemoglobin_not_pregnant.mean",
+                "hemoglobin_not_pregnant.sd",
+                "wealth_quintile_probabilities_pregnant",
+                "wealth_quintile_probabilities_not_pregnant",
+            ],
+            wildcards.location,
+        )
+        + snakemake_utils.get_data_need_files([f"{wildcards.vehicle}_hb_effect"])
+        + ["src/lsff_utils/population.py"]
+    )
 
 rule pregnancy_artifacts:
-    input: ["0200_pregnancy_sim/src/vivarium_gates_lsff_2026_maternal/data/loader.py"] + data_inputs
+    input:
+        "0200_pregnancy_sim/src/vivarium_gates_lsff_2026_maternal/data/loader.py",
+        data_inputs,
     output: [MATERNAL_ARTIFACT]
     shell:
         """
@@ -88,7 +106,8 @@ rule pregnancy_simulations:
             MATERNAL_ARTIFACT,
             "0200_pregnancy_sim/src/vivarium_gates_lsff_2026_maternal/model_specifications/model_spec.yaml",
             "0200_pregnancy_sim/" + branches_file,
-        ] + code_inputs + data_inputs
+        ] + code_inputs,
+        data_inputs,
     # psimulate names its own output directory after the artifact and the launch
     # time, so the rule is tracked by the marker naming the run it produced
     # rather than by parquet paths Snakemake cannot predict. Previous runs are
