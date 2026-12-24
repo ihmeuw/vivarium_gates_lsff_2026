@@ -57,6 +57,9 @@ from pathlib import Path
 #: Repository root, derived from this file's location: <repo>/src/lsff_utils/paths.py.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+#: The CSVs that data prep writes. They are committed. See lsff_utils.data_prep_results.
+DATA_PREP_RESULTS_ROOT = REPO_ROOT / "0100_data_prep" / "results"
+
 MATERNAL_PKG_ROOT = REPO_ROOT / "0200_pregnancy_sim"
 CHILD_PKG_ROOT = REPO_ROOT / "0300_child_sim"
 

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from shlex import quote
 
-from lsff_utils import paths
+from lsff_utils import data_prep_results, paths
 
 
 # We use papermill to run the notebooks, instead of the built-in Snakemake integration,
@@ -84,6 +84,33 @@ def freeze(inputs, frozen: bool):
     from snakemake.io import ancient
 
     return [ancient(item) for item in inputs]
+
+
+# ---------------------------------------------------------------------------
+# Data prep results
+# ---------------------------------------------------------------------------
+
+
+def get_data_need_files(
+    names: list[str], location: str | None = None, vehicle: str | None = None
+) -> list[str]:
+    """Return the data prep CSVs of several data needs of the same scope, as rule inputs."""
+    return [
+        file
+        for name in names
+        for file in data_prep_results.get_files(name, location, vehicle)
+    ]
+
+
+def get_stratified_population_inputs(location: str) -> list[str]:
+    """Return the files that `population.get_stratified_population` depends on, as rule inputs."""
+    return ["src/lsff_utils/population.py"] + get_data_need_files(
+        [
+            "wealth_quintile_probabilities_pregnant",
+            "wealth_quintile_probabilities_not_pregnant",
+        ],
+        location,
+    )
 
 
 # ---------------------------------------------------------------------------
