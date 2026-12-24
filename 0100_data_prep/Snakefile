@@ -83,7 +83,8 @@ for microdata_survey, microdata_settings in load_microdata_settings(Path(inputs_
 # `layout.get_output_file` for the paths. The extract steps are inputs, so the rules run
 # after a new extract is taken.
 # TODO: MIC-7911, write to results/ once the loaders read these CSVs. Until then, results/
-# holds the old CSVs, which MIC-7910 compares these with, and some have the same paths.
+# holds the old CSVs, and some have the same paths. tests/test_todays_results.py compares
+# the two.
 data_needs_dir = "0100_data_prep/data_needs"
 data_needs_outputs = {
     inputs_file: [f"{data_needs_dir}/{output_file}" for output_file in output_files]
