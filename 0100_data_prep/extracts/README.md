@@ -12,10 +12,11 @@ change.
   the snapshot logs a warning when the mean of a series' five quintiles is more than 10% from
   its total.
 - `dhs_long.csv` and `hces_long.csv` are the DHS and HCES microdata extracts, one value per row.
-  `microdata_sources.csv` records the `microdata` settings in `0050_config/config.yaml` that
-  each extract came from.
+  `microdata_sources.csv` records the settings that each extract came from. They are in the
+  `microdata` section of each `../inputs/<location>/location.yaml`.
 
-A survey is extracted when its settings in `config.yaml` differ from the ones recorded in
-`microdata_sources.csv`. A change to the extraction code alone does not trigger a new extract.
-To force one, delete that survey's rows from `microdata_sources.csv`. The survey files are on
-`/snfs1`, so the extraction runs only on the cluster.
+A survey is extracted, for all of its locations, when its settings in the `location.yaml`
+files differ from the ones recorded in `microdata_sources.csv`. A change to the extraction
+code alone does not trigger a new extract. To force one, delete that survey's rows from
+`microdata_sources.csv`. The survey files are on `/snfs1`, so the extraction runs only on the
+cluster.

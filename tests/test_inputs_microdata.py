@@ -455,3 +455,39 @@ def test_schema_and_loader_agree_on_microdata(section, loader_expected, schema_e
     assert loader_accepts == loader_expected, problems.problems
     assert loader_accepts == (problems.count == 0)
     assert (schema_errors == []) == schema_expected, schema_errors
+
+
+# The committed files
+
+
+@pytest.fixture
+def real_arms(monkeypatch):
+    """Read the arm list of this checkout, which the installed package may not be in."""
+    monkeypatch.setattr(config_utils, "CONFIG_DIR", REAL_CONFIG_DIR)
+
+
+def test_committed_settings_match_the_committed_extracts(real_arms):
+    """The settings in `0100_data_prep/inputs/` are the ones that `microdata_sources.csv`
+    records, for exactly the surveys that it records, so no survey is extracted again."""
+    settings = load_microdata_settings(COMMITTED_INPUTS_DIR)
+    assert set(settings) == set(pd.read_csv(RECORD).survey)
+    for survey, survey_settings in settings.items():
+        assert not microdata.settings_changed(survey, survey_settings, RECORD), survey
+
+
+def test_changed_setting_marks_only_its_survey_as_changed(tmp_path, real_arms):
+    """In a copy of the committed inputs, a new Nigeria DHS round changes the `dhs` settings
+    and not the `hces` settings."""
+    inputs_dir = tmp_path / "inputs"
+    shutil.copytree(COMMITTED_INPUTS_DIR, inputs_dir)
+    edit(inputs_dir / NIGERIA, "round: 2023-2024", "round: 2028-2029")
+    settings = load_microdata_settings(inputs_dir)
+    assert microdata.settings_changed("dhs", settings["dhs"], RECORD)
+    assert not microdata.settings_changed("hces", settings["hces"], RECORD)
+
+
+def test_config_has_no_microdata_block():
+    """`0050_config/config.yaml` has no `microdata` key."""
+    config = yaml.safe_load((REAL_CONFIG_DIR / "config.yaml").read_text())
+    assert config
+    assert "microdata" not in config
