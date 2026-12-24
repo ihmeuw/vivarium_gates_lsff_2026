@@ -635,6 +635,105 @@
       ],
       "description": "Value in proportion."
     },
+    "microdata": {
+      "additionalProperties": false,
+      "description": "The survey microdata to extract for the location, by survey name. It is not a data need. By convention, put it at the top of the file.",
+      "properties": {
+        "dhs": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "maternal_mortality": {
+                "const": "household_deaths"
+              }
+            },
+            "required": [
+              "maternal_mortality"
+            ]
+          },
+          "properties": {
+            "births": {
+              "description": "The file of the births, in the directory.",
+              "type": "string"
+            },
+            "directory": {
+              "description": "The directory that holds the survey files.",
+              "type": "string"
+            },
+            "household_members": {
+              "description": "The file of the household members, in the directory.",
+              "type": "string"
+            },
+            "households": {
+              "description": "The file of the households, in the directory. Give it when maternal_mortality is household_deaths.",
+              "type": "string"
+            },
+            "maternal_mortality": {
+              "description": "The method for maternal mortality: household_deaths uses the deaths that households report, and siblings uses the deaths of sisters that women report. Leave it out to extract no maternal mortality.",
+              "enum": [
+                "household_deaths",
+                "siblings"
+              ],
+              "type": "string"
+            },
+            "round": {
+              "description": "The years of the survey round, such as 2016 or 2023-2024.",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "women": {
+              "description": "The file of the women's survey, in the directory.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "round",
+            "directory",
+            "women",
+            "births",
+            "household_members"
+          ],
+          "then": {
+            "required": [
+              "households"
+            ]
+          },
+          "type": "object"
+        },
+        "hces": {
+          "additionalProperties": false,
+          "properties": {
+            "directory": {
+              "description": "The directory that holds the survey files.",
+              "type": "string"
+            },
+            "level_files": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "The file of each level of the survey, in the directory, by level number, such as 1.",
+              "type": "object"
+            },
+            "round": {
+              "description": "The years of the survey round, such as 2016 or 2023-2024.",
+              "type": [
+                "number",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "round",
+            "directory",
+            "level_files"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "wealth_quintile_probabilities_not_pregnant": {
       "allOf": [
         {

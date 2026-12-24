@@ -26,7 +26,11 @@ from typing import TYPE_CHECKING
 from lsff_utils.data_prep import data_need, strategies
 from lsff_utils.data_prep.data_need import DataNeed
 from lsff_utils.data_prep.inputs import reader
-from lsff_utils.data_prep.inputs.fields import LOOKUP_FILTER_DEFAULTS, LOOKUP_SOURCES
+from lsff_utils.data_prep.inputs.fields import (
+    LOOKUP_FILTER_DEFAULTS,
+    LOOKUP_SOURCES,
+    MICRODATA_KEY,
+)
 from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import ComputeStrategyError
 
@@ -153,13 +157,15 @@ def check_kinds(kinds: Sequence[DataNeedKind]) -> None:
     """Check that the data need kinds fit together.
 
     A top-level key of an inputs file is the name of one data need or of one group, and
-    one file holds a group.
+    one file holds a group. The key `microdata` is reserved: a location file holds the
+    settings of its surveys there.
 
     Raises
     ------
     ValueError
         If two kinds have the same name, if two group kinds that are not equal have the
-        same name, or if a kind that is not in a group has the name of a group kind.
+        same name, if a kind that is not in a group has the name of a group kind, or if a
+        kind that is not in a group or a group kind is named `microdata`.
     """
     names: set[str] = set()
     group_kind_by_name: dict[str, DataNeedGroupKind] = {}
@@ -168,6 +174,12 @@ def check_kinds(kinds: Sequence[DataNeedKind]) -> None:
             raise ValueError(f"more than one data need kind is named '{need_kind.name}'")
         names.add(need_kind.name)
         group_kind = need_kind.group_kind
+        top_level_name = need_kind.name if group_kind is None else group_kind.name
+        if top_level_name == MICRODATA_KEY:
+            raise ValueError(
+                f"'{MICRODATA_KEY}' is reserved for the survey settings of a location file, "
+                "so no data need kind or data need group kind can have this name"
+            )
         if group_kind is None:
             continue
         if group_kind.name not in group_kind_by_name:

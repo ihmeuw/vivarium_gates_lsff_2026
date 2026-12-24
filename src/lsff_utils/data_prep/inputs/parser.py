@@ -7,7 +7,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep.inputs import input_data_need, reader, validation
+from lsff_utils.data_prep.inputs import fields, input_data_need, reader, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.input_data_need import DataNeedGroup, InputDataNeed, Source
 from lsff_utils.data_prep.layout import Scope
@@ -49,6 +49,9 @@ def parse_file(
 ) -> dict[str, InputDataNeed]:
     """Check one inputs file and build an InputDataNeed for each data need written in it.
 
+    A location file can also have a `microdata` section. This function ignores that section.
+    `loader.load_microdata_settings` checks it and returns its settings.
+
     Parameters
     ----------
     display_path
@@ -73,8 +76,8 @@ def parse_file(
     InputError
         With every problem found: unknown or misplaced data needs and groups, bad
         fields, unknown compute strategies, problems in the sources, parameters whose
-        names, references or units do not fit, and data needs that an arm requires but
-        its file lacks.
+        names, references or units do not fit, data needs that an arm requires but its
+        file lacks, and a `microdata` section in a file that is not a location file.
     ValueError
         If the data need kinds do not fit together, as `input_data_need.check_kinds`
         describes.
@@ -83,7 +86,8 @@ def parse_file(
     allowed_contents_by_path = _build_allowed_contents(
         input_data_need.DATA_NEED_KINDS, active_arms
     )
-    scope_for_name: dict[str, Scope] = {}
+    # The microdata section is not a data need, so no kind gives its name
+    scope_for_name: dict[str, Scope] = {fields.MICRODATA_KEY: Scope.LOCATION}
     for path, allowed_contents in allowed_contents_by_path.items():
         scope = Scope.from_path(path)
         for name in allowed_contents.data_needs:
@@ -176,7 +180,8 @@ def _parse_contents(
 
     A top-level key of the file is the name of a data need that is not in a group, or
     the name of a group. A data need in a group is written under the `data_needs` of its
-    group, so no top-level key has a dot.
+    group, so no top-level key has a dot. A location file can also have the key
+    `microdata`, which is ignored here because it is not a data need.
 
     Parameters
     ----------
@@ -221,6 +226,9 @@ def _parse_contents(
                 "its group"
             )
             problems.add(display_path, line, message)
+        elif name == fields.MICRODATA_KEY and Scope.from_path(display_path) == Scope.LOCATION:
+            # `loader.load_microdata_settings` checks this section
+            continue
         elif name in allowed_contents.data_needs:
             missing_non_group_names.discard(name)
             need = _parse_non_group_need(

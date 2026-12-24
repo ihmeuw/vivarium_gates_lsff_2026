@@ -19,7 +19,7 @@ SETTINGS = {
     },
     "nigeria": {"round": "2023-2024", "directory": "/snfs1/NGA"},
 }
-"""Survey settings with a nested block and integer keys, as config.yaml has for HCES."""
+"""Survey settings with a nested block and integer keys, as location.yaml has for HCES."""
 
 
 def test_weighted_avg_and_std_skips_nan() -> None:
