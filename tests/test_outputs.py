@@ -58,6 +58,28 @@ def list_coverage_files(place, *fortificants):
     return {f"{name}/{place}.csv" for name in names}
 
 
+@pytest.mark.parametrize(
+    ("location", "vehicle", "expected"),
+    [
+        ("nigeria", "wheat", "nigeria/wheat.yaml"),
+        ("Nigeria", "wheat", "nigeria/wheat.yaml"),
+        ("nigeria", None, "nigeria/location.yaml"),
+        ("Nigeria", None, "nigeria/location.yaml"),
+        (None, None, "global.yaml"),
+    ],
+)
+def test_inputs_file_is_the_one_of_the_location_and_vehicle(location, vehicle, expected):
+    """A vehicle gives the arm file, a location alone gives its location file, and neither
+    gives the global file. The location can be in any case."""
+    assert layout.get_inputs_file(location, vehicle) == expected
+
+
+def test_inputs_file_fails_for_a_vehicle_without_a_location():
+    """A vehicle with no location raises `ValueError`, and the message has the vehicle."""
+    with pytest.raises(ValueError, match="wheat"):
+        layout.get_inputs_file(vehicle="wheat")
+
+
 def test_output_of_an_arm_file_is_under_its_location_and_vehicle():
     """`fortifiability` of `nigeria/wheat.yaml` is `fortifiability/nigeria/wheat.csv`."""
     path = layout.get_output_file("fortifiability", "nigeria/wheat.yaml")

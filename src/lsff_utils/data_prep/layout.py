@@ -49,6 +49,29 @@ FILE_TEMPLATES = {
 }
 
 
+def get_inputs_file(location: str | None = None, vehicle: str | None = None) -> str:
+    """Return the path of an inputs file, relative to the inputs directory.
+
+    Parameters
+    ----------
+    location
+        The location, in any case, such as `Nigeria`. None for the global file.
+    vehicle
+        The vehicle, such as `wheat`. None for the file of a location or the global file.
+
+    Raises
+    ------
+    ValueError
+        If a vehicle is given without a location.
+    """
+    if location is None:
+        if vehicle is not None:
+            raise ValueError(f"vehicle '{vehicle}' is given without a location")
+        return FILE_TEMPLATES[Scope.GLOBAL]
+    scope = Scope.LOCATION if vehicle is None else Scope.ARM
+    return FILE_TEMPLATES[scope].format(location=location.lower(), vehicle=vehicle)
+
+
 def get_output_file(name: str, inputs_file: str) -> str:
     """Return the path of a data need's CSV, relative to the outputs directory.
 
