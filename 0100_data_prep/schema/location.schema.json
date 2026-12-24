@@ -124,6 +124,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -189,6 +191,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -315,6 +319,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -364,6 +370,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -467,6 +475,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -508,6 +518,14 @@
         }
       ],
       "description": "Value in g."
+    },
+    "folate_intake": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in mcg DFE/day."
     },
     "hemoglobin_not_pregnant": {
       "additionalProperties": false,

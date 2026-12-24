@@ -132,3 +132,19 @@ maternal_disorders_incidence_disparities:
       citation: India DHS 2015-2016, as computed by an earlier version of the DHS notebook
       file: india_maternal_disorders_incidence_disparities.csv
       units: proportion
+
+folate_intake:
+  reason: 'We found no good source for folate intake by wealth quintile in India, or a representative
+    source for overall intake. This is the overall value for women from one paper, and it is not too
+    different from the values for Ethiopia and Nigeria. The paper also gives a standard deviation of 50.
+    TODO: search for updated data'
+  decider: unknown
+  date_of_decision: unknown
+  compute_strategy: identity
+  parameters:
+    value: published_paper
+  sources:
+    published_paper:
+      citation: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10755415/pdf/S1368980023002112a.pdf
+      value: 220
+      units: mcg DFE/day

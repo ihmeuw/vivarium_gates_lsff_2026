@@ -87,6 +87,9 @@ def _use_real_config() -> Any:
 ACTIVE_ARMS = _get_active_arms()
 ACTIVE_LOCATIONS = sorted({arm.location for arm in ACTIVE_ARMS})
 
+# These values were in the notebooks, so today's results have no file of them.
+NEW_DATA_NEEDS = {"folate_intake", "folic_acid_to_dfe"}
+
 
 @pytest.mark.parametrize("arm", ACTIVE_ARMS, ids=[arm.file for arm in ACTIVE_ARMS])
 def test_arm_data_needs_match_todays_results(arm: Arm) -> None:
@@ -103,16 +106,21 @@ def test_arm_data_needs_match_todays_results(arm: Arm) -> None:
 @pytest.mark.parametrize("location", ACTIVE_LOCATIONS)
 def test_location_data_needs_match_todays_results(location: str) -> None:
     """For every location with an active arm, each data need of `location.yaml` equals its
-    file in today's results."""
+    file in today's results, except the ones in `NEW_DATA_NEEDS`."""
     inputs_file = f"{location}/location.yaml"
     for need in _compute_needs(inputs_file).values():
+        if need.name in NEW_DATA_NEEDS:
+            continue
         todays = _get_todays_location_table(location, need.name)
         check_matches_todays_results(f"{need.name} in {inputs_file}", need.table, todays)
 
 
 def test_global_data_needs_match_todays_results() -> None:
-    """Each data need of `global.yaml` equals its rows in today's results."""
+    """Each data need of `global.yaml` equals its rows in today's results, except the ones in
+    `NEW_DATA_NEEDS`."""
     for need in _compute_needs(GLOBAL_FILE).values():
+        if need.name in NEW_DATA_NEEDS:
+            continue
         todays = _get_todays_global_table(need.name)
         check_matches_todays_results(f"{need.name} in {GLOBAL_FILE}", need.table, todays)
 

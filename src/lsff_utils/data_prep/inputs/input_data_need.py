@@ -207,6 +207,11 @@ def _is_india_rice_arm(arm: Arm) -> bool:
     return (arm.location, arm.vehicle) == ("india", "rice")
 
 
+def _is_folate_arm(arm: Arm) -> bool:
+    """Only arms that fortify with folate require the data need."""
+    return "folate" in arm.fortificants
+
+
 _CONSUMPTION = DataNeedGroupKind(name="consumption")
 _PARTIAL_COVERAGE_AMOUNT = DataNeedGroupKind(name="partial_coverage_amount")
 _HEMOGLOBIN_PREGNANT = DataNeedGroupKind(name="hemoglobin_pregnant", scope=Scope.LOCATION)
@@ -287,6 +292,21 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         required=_is_iron_arm,
     ),
     DataNeedKind(short_name="birth_weight_disparities", _scope=Scope.LOCATION, unit="g"),
+    # The dietary folate equivalents (DFE) in 1 mcg of folic acid
+    DataNeedKind(
+        short_name="folic_acid_to_dfe",
+        _scope=Scope.GLOBAL,
+        unit="mcg DFE/mcg folic acid",
+        required=_is_folate_arm,
+    ),
+    # TODO: Ask the research team whether the sources report intake in DFE. The notebooks
+    # assume that they do.
+    DataNeedKind(
+        short_name="folate_intake",
+        _scope=Scope.LOCATION,
+        unit="mcg DFE/day",
+        required=_is_folate_arm,
+    ),
 ]
 
 

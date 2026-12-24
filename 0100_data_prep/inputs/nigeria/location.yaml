@@ -121,3 +121,16 @@ maternal_disorders_incidence_disparities:
         maternal_disorders_incidence_disparities:
           metric: maternal_disorders_incidence_disparities
           units: proportion
+
+folate_intake:
+  reason: No recorded decision
+  decider: unknown
+  date_of_decision: unknown
+  compute_strategy: identity
+  parameters:
+    value: nfcms
+  sources:
+    nfcms:
+      citation: NFCMS 2021, Table 95
+      file: nigeria_folate_intake.csv
+      units: mcg DFE/day
