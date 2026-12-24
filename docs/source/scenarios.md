@@ -54,16 +54,15 @@ For example, a second concentration for one fortificant:
    `custom_intervention_scenarios`, keyed by location, then vehicle (see Ethiopia salt).
    Scenarios belong to a (location, vehicle) pair, not to a fortificant: every fortificant of
    that vehicle gets every scenario.
-2. **Names.** A scenario's name is the extraction table's `Scenario` label, lowercased with
-   non-word characters collapsed to `_` ("Intervention - 25% NRV" → `intervention_25_nrv`).
-3. **Extraction rows.** The scenario needs rows in the extraction tables (intervention
-   coverage, effectiveness and concentration, for **each** fortificant of the vehicle). On
-   `main` the extraction build adds them (see `0100_data_prep/extraction/integration/README.md`
-   there). The ETL pipeline replaces that build.
-4. **Comparisons.** Add a row to `0050_config/location_vehicle_scenario_comparisons.csv`.
+2. **Data prep inputs.** In the arm's YAML file, an intervention data need (coverage,
+   effectiveness or concentration, for **each** fortificant of the vehicle) with one value
+   applies to every scenario. For a value that differs between scenarios, use a CSV `file` source
+   with a `scenario` column that has the configured names (see `folate_intervention_concentration`
+   in `0100_data_prep/inputs/ethiopia/salt.yaml`).
+3. **Comparisons.** Add a row to `0050_config/location_vehicle_scenario_comparisons.csv`.
    `custom_name` is free text; avoid commas, as the file isn't quoted.
 
-Data prep, the coverage notebook, `0400` and `0500` loop over the configured scenarios, so they
+Data prep, `0400` and `0500` loop over the configured scenarios, so they
 need no changes. Arms with iron need more; see below.
 
 ### Arms with iron
@@ -71,8 +70,8 @@ need no changes. Arms with iron need more; see below.
 Currently only a folate-only arm (Ethiopia salt) has extra scenarios. An arm with iron also
 runs the pregnancy (`0200`) and child (`0300`) sims, which support only `zero`, `baseline` and
 `intervention`. That name is hard-coded in the sims' `scenarios.yaml` branch files, in
-`0200 .../components/intervention.py` (`self.scenario == "intervention"`), in the `0200` data
-loader paths (`iron/{vehicle}/intervention/...`), and in the `0300` observers.
+`0200 .../components/intervention.py` (`self.scenario == "intervention"`), and in the `0300`
+observers.
 
 **The failure is silent.** `dalys_by_scenario.ipynb` and `cases_by_scenario.ipynb` add the
 pathways with `fill_value=0`, so a scenario with no sim results gets zero pregnancy and
@@ -86,7 +85,7 @@ There are two ways to handle it:
   `cases_by_scenario`), and add a check that the iron inputs really are identical. No extra
   cluster compute.
 - **Add the scenario to both sims**: the branch files, the hard-coded `"intervention"` checks,
-  the loader paths and the observers. Needed whenever iron differs between scenarios; costs a
+  the `0200` data loader (which must select the rows of the scenario) and the observers. Needed whenever iron differs between scenarios; costs a
   full extra scenario run.
 
 Either way, check `dalys_by_scenario.csv` afterwards: the new scenario's pregnancy and neonatal

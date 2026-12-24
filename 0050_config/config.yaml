@@ -3,9 +3,8 @@ all_fortificants: ["folate", "iron"]
 # A (location, vehicle) pair not listed here gets the single "intervention"
 # scenario. Keyed per vehicle because a location can mix vehicles with
 # different scenario sets (nigeria: rice/bouillon default, salt NRV doses).
-# Scenario names must match the extraction tables' Scenario column, lowercased
-# with non-word characters collapsed to "_" ("Intervention - 25% NRV" ->
-# intervention_25_nrv). Before adding one to an arm with iron, read
+# Scenario names must match the `scenario` column of the arm's CSVs in
+# 0100_data_prep/inputs/data. Before adding one to an arm with iron, read
 # docs/source/scenarios.md: the Vivarium sims only run "intervention".
 custom_intervention_scenarios:
   ethiopia:
@@ -15,9 +14,9 @@ custom_intervention_scenarios:
       # GF Apr-2026: preliminary Ethiopian DFS-IoFA standard, 45 +/- 5 ppm
       - intervention_45_ppm
 # nigeria salt runs only the default "intervention" scenario (folate at 30 ppm).
-# Its 25% and 100% NRV scenarios are still in the extraction tables; to run them,
-# list them here (custom entries may name any arm in location_fortificant_vehicles.csv,
-# whatever its run_through) and add their comparisons:
+# To run its 25% and 100% NRV scenarios, list them here (custom entries may name any
+# arm in location_fortificant_vehicles.csv, whatever its run_through), give their
+# concentrations in 0100_data_prep/inputs/nigeria/salt.yaml and add their comparisons:
 #   nigeria:
 #     salt:
 #       - intervention_25_nrv
@@ -30,9 +29,3 @@ custom_intervention_scenarios:
 # docs/adding_nigeria_salt_folate_checklist.md.
 folate_anemia_vehicles:
   ethiopia: [salt, wheat]
-# (location, vehicle) pairs whose consumption (coverage, amount mean and SD) comes from
-# HCES microdata rather than the extraction tables. For these, the extraction build creates
-# no consumption rows, and data prep reads the committed HCES results files.
-# See config_utils.consumption_from_hces.
-hces_consumption:
-  india: [rice, wheat, salt]

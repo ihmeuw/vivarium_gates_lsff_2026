@@ -39,7 +39,7 @@ def scalar(value: float) -> pd.DataFrame:
 
 
 def hces(name: str) -> pd.DataFrame:
-    """A table from the frozen fixture copy of `0100_data_prep/hces/`."""
+    """A table from the fixture copy of the removed `0100_data_prep/hces/` folder."""
     return pd.read_csv(INDIA_HCES / f"india_{name}.csv")
 
 
@@ -51,7 +51,7 @@ def hces_constant(value: float) -> pd.DataFrame:
 def assert_matches_india_results(
     tables: dict[str, pd.DataFrame], name: str, expected: str
 ) -> None:
-    """The strategy's values equal a fixture copy of an old `0100_data_prep/results/` file."""
+    """The strategy's values equal a fixture copy of a result of the removed extraction notebooks."""
     units = {parameter: PROPORTIONS[parameter] for parameter in tables}
     result = REGISTRY.get_strategy(name).call(make_parameters(tables, units))
     actual = result.set_index(HCES_DIMENSIONS)["value"].sort_index()

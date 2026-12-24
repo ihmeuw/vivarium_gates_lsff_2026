@@ -6,12 +6,11 @@ ported over to Vivarium Research.
 ---
 
 India rice is modelled differently from every other arm. Its consumption, and who receives
-government rice, come from household survey microdata (HCES 2023–24), not from the
-extraction tables. Rice is fortified mainly through government schemes: the Public
-Distribution System (PDS, rice handed out with ration cards), school meals (PM POSHAN) and
-anganwadi meals (ICDS). Below, "government rice" means rice from any of these, and "PDS" means
-the PDS alone (as in the HCES item codes). Rice bought on the open market is mostly unfortified
-today.
+government rice, come from household survey microdata (HCES 2023–24). Rice is fortified mainly
+through government schemes: the Public Distribution System (PDS, rice handed out with ration
+cards), school meals (PM POSHAN) and anganwadi meals (ICDS). Below, "government rice" means
+rice from any of these, and "PDS" means the PDS alone (as in the HCES item codes). Rice bought
+on the open market is mostly unfortified today.
 
 This note explains how the baseline and intervention are built. Everything below applies to
 every sex and age group: HCES gives values for each sex, age group (0–5, 5–15, 15–30, 30–50,
@@ -43,24 +42,19 @@ women aged 15–50 (an equal-weight average over their quintile and age strata) 
 | Quantity | Source |
 |---|---|
 | Rice consumption (share eating rice, g/day mean and SD) | HCES, `src/lsff_utils/data_prep/extract/hces.py` |
-| Shares of people eating *any* / *only* government rice | HCES → `hces/india_share_eating_{any,only}_government_rice.csv` |
-| Government share of each person's rice, among those eating some (mean, SD) | HCES → `results/{fortificant}/rice/baseline_fortification/partial_coverage_amount/` |
-| Government share of rice volume; purchased share of non-government rice | HCES → `hces/india_proportion_government_rice.csv`, `hces/india_non_government_rice_proportion_purchased.csv` |
-| Share of government rice fortified, baseline effectiveness | Extraction tables: √(GF current compliance 0.5) = 0.71 (decisions D030, D029) |
-| Industry consolidation (applied to purchased non-government rice) | Extraction tables: 0.175 (decision P011) |
-| Intervention coverage and effectiveness | Extraction tables: √(GF 2035 compliance 0.85) = 0.92 each |
+| Shares of people eating *any* / *only* government rice | HCES, metrics `share_eating_{any,only}_government_rice` |
+| Government share of each person's rice, among those eating some (mean, SD) | HCES → `results/partial_coverage_amount/{mean,sd}/india/rice.csv` |
+| Government share of rice volume; purchased share of non-government rice | HCES, metrics `proportion_government_rice` and `non_government_rice_proportion_purchased` |
+| Share of government rice fortified, baseline effectiveness | √(GF current compliance 0.5) = 0.71 (decisions D030, D029) |
+| Industry consolidation (applied to purchased non-government rice) | 0.175 (decision P011) |
+| Intervention coverage and effectiveness | √(GF 2035 compliance 0.85) = 0.92 each |
 | Baseline concentrations | Literature defaults: iron 42.5 mcg/g, folic acid 0.125 mcg/g (Indian standard values) |
 | Intervention concentrations | Iron 42.5 mcg/g (literature default); folic acid 1.3 mcg/g (the literature's "2016 FA standard" row, chosen by D031) |
 
 The HCES extraction reads microdata on `/snfs1`, so it runs only on the cluster. It writes
-`0100_data_prep/extracts/hces_long.csv`. Data prep still reads the `hces/` files above, which
-are committed copies of the old notebook output and are no longer regenerated. The extraction
-writes facts from the survey only; every assumption (share fortified, effectiveness, consolidation) is
-applied later in data prep, which runs anywhere. In the extraction build, India rice's
-consumption comes from HCES (config.yaml's `hces_consumption`), so it has no consumption rows;
-as the government-rice arm, its fortifiability and baseline any take no literature defaults,
-and its GF baseline values are the √ split described below (see `GF_DATA_MAPPING.md`). Every
-other row takes literature and GF defaults as for any arm.
+`0100_data_prep/extracts/hces_long.csv`. The extraction writes facts from the survey only.
+Every assumption (share fortified, effectiveness, consolidation) is in
+`0100_data_prep/inputs/india/rice.yaml` and is applied later in data prep, which runs anywhere.
 
 HCES item codes 061 and 101 are PDS rice (free or paid); 102 is other rice, split into
 purchased and home-grown. Household rice is shared among members by meals eaten at home. A
@@ -84,8 +78,9 @@ In the pregnancy simulation, two assumptions turn this into baseline fortificati
 
 - **Coverage (share of government rice fortified).** A random 71% of government-rice eaters
   receive fortified government rice; the rest receive none ("maximum heterogeneity": people are missed entirely, not 29% of
-  each person's rice). `prep_extracted.ipynb` multiplies the HCES any/only shares by 0.71 to
-  write `baseline_fortification/any_coverage` and `full_coverage`.
+  each person's rice). The compute strategy `government_rice_baseline_coverage` multiplies the
+  HCES any/only shares by 0.71 to give `{fortificant}_baseline_coverage` and
+  `{fortificant}_baseline_full_coverage`.
 - **Effectiveness.** The sim then sets fortification to zero for a
   random 29% of everyone (independently of whether they were covered;
   only people who are covered will be affected). This is also
@@ -106,9 +101,8 @@ so the 0.71 is better read as part of compliance than as roll-out.
 
 ### Effective coverage
 
-The coverage notebook (`calculate_effective_coverage_by_quintile_and_scenario.ipynb`), whose
-output the NTD and non-pregnant anemia models read, computes for each group (women 15–50
-shown):
+Data prep (`src/lsff_utils/data_prep/coverage.py`) computes effective coverage, which the NTD and
+non-pregnant anemia models read, for each group (women 15–50 shown):
 
 - fortified share of rice = full + (any − full) × partial mean = 0.71 × (0.147 + 0.550 × 0.526)
   = 0.71 × 0.439. The 0.439 is close to the government share of rice volume (0.45), a check
@@ -133,7 +127,7 @@ coverage in the folate models are set to 0. Nothing is subtracted from the input
 ### Fortifiability
 
 Fortifiability is the share of a person's rice that *could* be fortified by 2035. It is computed
-per stratum in `prep_extracted.ipynb`:
+per stratum by the compute strategy `government_rice_fortifiability`:
 
 fortifiability = government share + (1 − government share) × purchased share of non-government
 rice × **industry consolidation**
@@ -176,7 +170,7 @@ households, so a larger industry consolidation flattens the wealth gradient.
   probability (target − current) / (1 − current), and get **all** their rice fortified, government
   and non-government. Intervention effectiveness (0.92) then replaces baseline effectiveness for
   everyone, and covered women get the intervention concentrations.
-- **Coverage notebook:** intervention effective coverage = share eating rice × target ×
+- **Data prep:** intervention effective coverage = share eating rice × target ×
   effectiveness ≈ **0.441**. It checks that the target is at least current coverage.
 
 In the pregnancy sim, newly covered women are drawn at random, so the intervention does not
@@ -211,4 +205,4 @@ today's program and is where the baseline values matter.
 
 D029 (baseline effectiveness), D030 (share of government rice fortified), P011 (industry
 consolidation), D031 (single intervention scenario, folic acid 1.3 mcg/g); P010 is rejected.
-They are recorded in `0100_data_prep/extraction/integration/decisions.csv` on `main`.
+`0100_data_prep/inputs/india/rice.yaml` has the values that they set.

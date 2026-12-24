@@ -1,7 +1,6 @@
 """Tests of the coverage data needs of an arm."""
 
 import re
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -9,8 +8,6 @@ import pytest
 from lsff_utils.data_prep import coverage
 from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.data_need import DataNeed
-
-RESULTS_DIR = Path(__file__).resolve().parents[1] / "0100_data_prep" / "results"
 
 QUINTILES = ["1", "2"]
 POPULATIONS = {
@@ -72,16 +69,6 @@ def calculate_coverage(tables, fortificants):
 def check_table(table, expected):
     """Check the columns, their order, the order of the rows and the values."""
     pd.testing.assert_frame_equal(table.reset_index(drop=True), expected)
-
-
-def read_todays_results(path):
-    """A committed results file as a table, with its dimensions as strings."""
-    table = pd.read_csv(RESULTS_DIR / path, dtype=str).drop(columns="vehicle_name")
-    dimensions = {name: table[name] for name in table.columns if name != "value"}
-    for name in {"age_start", "age_end"} & set(dimensions):
-        # 5 and 5.0 are the same age
-        dimensions[name] = dimensions[name].astype(float).astype(int).astype(str)
-    return make_table(table["value"].astype(float), **dimensions)
 
 
 def test_full_coverage_defaults_to_any_coverage():
@@ -431,44 +418,3 @@ def test_tables_with_different_entries_raise(dimensions, other_dimensions):
             fortifiability=make_constant_table(0.9, other_dimensions),
             effectiveness=make_table([0.5]),
         )
-
-
-def test_effective_coverage_matches_todays_results():
-    """For India rice, the committed inputs under `0100_data_prep/results/iron/rice` give the committed baseline and intervention effective coverage."""
-    baseline_dir = "iron/rice/baseline_fortification"
-    intervention_dir = "iron/rice/intervention/intervention_fortification"
-    share = read_todays_results("rice/vehicle_consumption/any/india.csv")
-    current = coverage.calculate_current_coverage(
-        any_coverage=read_todays_results(f"{baseline_dir}/any_coverage/india.csv"),
-        full_coverage=read_todays_results(f"{baseline_dir}/full_coverage/india.csv"),
-        partial_mean=read_todays_results(
-            f"{baseline_dir}/partial_coverage_amount/mean/india.csv"
-        ),
-    )
-    baseline = coverage.calculate_baseline_effective_coverage(
-        consumption_share=share,
-        current_coverage=current,
-        effectiveness=read_todays_results(f"{baseline_dir}/effectiveness/india.csv"),
-    )
-    intervention = coverage.calculate_intervention_effective_coverage(
-        consumption_share=share,
-        current_coverage=current,
-        intervention_coverage=read_todays_results(
-            f"{intervention_dir}/any_coverage/india.csv"
-        ),
-        fortifiability=read_todays_results(
-            "rice/vehicle_consumption/fortifiability/india.csv"
-        ),
-        effectiveness=read_todays_results(f"{intervention_dir}/effectiveness/india.csv"),
-    )
-
-    dimensions = ["age_end", "age_start", "sex", "wealth_quintile"]
-    for result, results_dir in ((baseline, baseline_dir), (intervention, intervention_dir)):
-        expected = read_todays_results(f"{results_dir}/effective_coverage/india.csv")
-        # 2 sexes x 5 age groups x 5 wealth quintiles
-        assert len(result) == len(expected) == 50
-        merged = result.merge(
-            expected, on=dimensions, suffixes=("", "_expected"), validate="one_to_one"
-        )
-        assert len(merged) == 50
-        assert merged["value"].tolist() == pytest.approx(merged["value_expected"].tolist())

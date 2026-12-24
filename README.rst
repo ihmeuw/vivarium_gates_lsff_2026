@@ -161,11 +161,9 @@ each one:
 ==============  ==============================================================
 ``run_through`` Effect
 ==============  ==============================================================
-``none``        Listed, but nothing runs it. The extraction build treats it as
-                an arm the model doesn't run.
-``data_prep``   The extraction build checks it and ``0100_data_prep`` builds its
-                inputs through effective coverage. No simulations, models or
-                results.
+``none``        Listed, but nothing runs it.
+``data_prep``   ``0100_data_prep`` computes its data needs. No simulations, models
+                or results.
 ``results``     The whole pipeline. A blank value means the same.
 ==============  ==============================================================
 
@@ -175,16 +173,15 @@ stay in the file and are skipped.
 
 Data prep ends with ``check_data_prep_results``, which checks every data prep results
 file of the arms that run (finite, non-negative values, shares in [0, 1], all five
-wealth quintiles) and stops the run if one fails. Arms listed under
-``hces_consumption`` in ``config.yaml`` take their consumption from the HCES extraction
-(``src/lsff_utils/data_prep/extract/hces.py``) instead of the extraction tables.
+wealth quintiles) and stops the run if one fails.
 
-If you change the scenarios in ``config.yaml`` or the arms in
-``location_fortificant_vehicles.csv``, run ``build_extraction.py`` by hand and
-commit the regenerated tables (see ``0100_data_prep/extraction/README.md``).
-Then run without ``skip_data_prep=true`` so data prep is rebuilt from the new
-tables. Snakemake doesn't run the build. Its ``check_extraction`` rule stops the
-run if the committed tables are out of date.
+Data prep reads the YAML files in ``0100_data_prep/inputs`` (one for each location and
+one for each arm) and writes one CSV per data need to ``0100_data_prep/results``. The
+simulations and the notebooks read those CSVs through ``lsff_utils.data_prep_results``.
+If you change the scenarios in ``config.yaml``, the arms in
+``location_fortificant_vehicles.csv`` or a YAML file, run without
+``skip_data_prep=true`` and commit the CSVs that change. A test fails if the committed
+CSVs do not match the inputs.
 
 Snakemake flags
 ~~~~~~~~~~~~~~~
@@ -196,8 +193,7 @@ Flag                                            Effect
 ==============================================  ==========================================================
 ``--config full_scale=true``                    Real run with 200 seeds. Without it you get 10 seeds.
 ``--config skip_data_prep=true``                Use the committed data prep CSVs as they are. Leave it off
-                                                only if you changed the extraction inputs or a data prep
-                                                notebook.
+                                                only if you changed the data prep inputs or code.
 ``--config debug=true``                         One draw and one seed, in the foreground, with a debugger.
 ``--config write_local=true``                   Write the run to the working tree instead of the team
                                                 drive. See "Where a run writes".
@@ -211,7 +207,7 @@ Flag                                            Effect
 ``-k``                                          Keep going when one job fails.
 ``--rerun-triggers mtime``                      Decide what to rerun from file timestamps only. Use it when
                                                 the dry run lists data prep jobs, such as
-                                                ``calculate_effective_coverage_*``, after a combination was
+                                                ``compute_*``, after a combination was
                                                 added to the config.
 ``--forcerun <rule>``                           Redo one stage, e.g. ``--forcerun dalys_by_scenario``.
 ``--forceall``                                  Redo everything, data prep included.
