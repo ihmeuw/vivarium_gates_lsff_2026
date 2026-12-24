@@ -1,0 +1,8 @@
+{
+  "births": "NGA_DHS8_2023_2024_BR_NGBR8AFL_Y2025M10D30.DTA",
+  "directory": "/snfs1/DATA/DHS_PROG_DHS/NGA/2023_2024",
+  "household_members": "NGA_DHS8_2023_2024_HHM_NGPR8AFL_Y2025M10D30.DTA",
+  "maternal_mortality": "siblings",
+  "round": "2023-2024",
+  "women": "NGA_DHS8_2023_2024_WN_NGIR8AFL_Y2025M10D30.DTA"
+}

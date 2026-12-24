@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from lsff_utils import config_utils, snakemake_utils
-from lsff_utils.data_prep import arms, compute, outputs
+from lsff_utils.data_prep import arms, compute, layout, outputs
 from lsff_utils.data_prep.extract import microdata
 from lsff_utils.data_prep.extract.snapshot import gates_foundation_is_new, snapshot_gates_foundation
 from lsff_utils.data_prep.inputs import load_microdata_settings
@@ -22,8 +22,8 @@ papermill_engine = "--engine debug" if debug else ""
 frozen = config["skip_data_prep"]
 common_setup = env_setup + "\ncd 0100_data_prep"
 
-inputs_dir = "0100_data_prep/inputs"
-extracts_dir = "0100_data_prep/extracts"
+inputs_dir = Path("0100_data_prep/inputs")
+extracts_dir = Path("0100_data_prep/extracts")
 
 # ETL pipeline. Its first step snapshots the Gates Foundation workbook that researchers
 # download into workbooks/ (gitignored). The workbook is new when its SHA-256 differs from
@@ -53,38 +53,50 @@ if gates_foundation_new:
                 gates_foundation_workbook, extracts_dir, f"{extracts_dir}/sources.csv"
             )
 
-# Microdata extraction. The settings of each survey come from the microdata section of every
-# location.yaml. A survey is extracted, for all of its locations, when its settings differ from
-# the ones microdata_sources.csv records for its extract. Its marker works as the snapshot's
-# does.
-microdata_record = f"{extracts_dir}/microdata_sources.csv"
-microdata_steps = []
-for microdata_survey, microdata_settings in load_microdata_settings(Path(inputs_dir)).items():
-    if not microdata.settings_changed(microdata_survey, microdata_settings, microdata_record):
-        continue
-    microdata_marker = f"0100_data_prep/build/{microdata_survey}_extracted"
+# Microdata extraction. The settings of each survey and location come from the microdata section
+# of the location's location.yaml. One rule extracts one survey of one location, and it is
+# defined only when there is no <location>/<survey>_sources.json, which records the settings of
+# the extract, or the settings differ from it. Its marker works as the snapshot's does. The
+# markers are grouped by location, because each compute rule waits only for the extracts of its
+# own location.
+microdata_to_extract = [
+    (microdata_location, microdata_survey, microdata_settings)
+    for microdata_location, settings_by_survey in load_microdata_settings(inputs_dir).items()
+    for microdata_survey, microdata_settings in settings_by_survey.items()
+    if microdata.needs_extraction(
+        microdata_survey, microdata_location, microdata_settings, extracts_dir
+    )
+]
+microdata_steps_by_location = {}
+
+for microdata_location, microdata_survey, microdata_settings in microdata_to_extract:
+    microdata_marker = f"0100_data_prep/build/{microdata_location}/{microdata_survey}_extracted"
     Path(microdata_marker).unlink(missing_ok=True)
-    microdata_steps.append(microdata_marker)
+    microdata_steps_by_location.setdefault(microdata_location, []).append(microdata_marker)
 
     rule:
-        name: f"extract_{microdata_survey}"
+        name: f"extract_{microdata_survey}_{microdata_location}"
         output:
             touch(microdata_marker)
         params:
             survey=microdata_survey,
+            location=microdata_location,
             settings=microdata_settings,
         run:
             microdata.extract(
-                params.survey, params.settings, extracts_dir, microdata_record
+                params.survey, params.location, params.settings, extracts_dir
             )
 
 # Data needs. One rule per YAML inputs file computes the file's data needs and writes one CSV
 # for each, so a change to one arm's YAML runs only that arm's rule. See
-# `layout.get_output_file` for the paths. The extract steps are inputs, so the rules run
-# after a new extract is taken.
+# `layout.get_output_file` for the paths. The snapshot step and the extract steps of the
+# file's location are inputs, so the rules run after a new extract is taken. The microdata
+# extracts of the location are inputs too, and a change to the extracts of another location
+# does not run the rule. They are found by a glob and not named, because a named input must
+# exist or be the output of a rule, and no rule has an extract as its output.
 # TODO: MIC-7911, write to results/ once the loaders read these CSVs. Until then, results/
 # holds the old CSVs, which MIC-7910 compares these with, and some have the same paths.
-data_needs_dir = "0100_data_prep/data_needs"
+data_needs_dir = Path("0100_data_prep/data_needs")
 data_needs_outputs = {
     inputs_file: [f"{data_needs_dir}/{output_file}" for output_file in output_files]
     for inputs_file, output_files in outputs.get_required_output_files(
@@ -92,28 +104,40 @@ data_needs_outputs = {
     ).items()
 }
 
+# The Gates Foundation snapshot holds every location, so every rule reads it
+shared_extracts = list(extracts_dir.glob("*_long.csv"))
+
 for data_needs_file, data_needs_output_files in data_needs_outputs.items():
+    # The other extracts are in extracts/<location>/. global.yaml has no location, so its
+    # rule has only the snapshot
+    location_extracts = []
+    location_steps = []
+    if data_needs_file != layout.GLOBAL_FILE:
+        data_needs_location = Path(data_needs_file).parent.name
+        location_extracts = list((extracts_dir / data_needs_location).glob("*_long.csv"))
+        location_steps = microdata_steps_by_location.get(data_needs_location, [])
+
     rule:
         name: "compute_" + data_needs_file.removesuffix(".yaml").replace("/", "_")
         input:
             snakemake_utils.freeze(
                 [f"{inputs_dir}/{data_needs_file}"]
                 + sorted(str(path) for path in Path("src/lsff_utils/data_prep").glob("**/*.py"))
-                + sorted(str(path) for path in Path(inputs_dir, "data").glob("**/*.csv"))
-                + sorted(str(path) for path in Path(extracts_dir).glob("*_long.csv")),
+                + sorted(str(path) for path in (inputs_dir / "data").glob("**/*.csv"))
+                + sorted(str(path) for path in shared_extracts + location_extracts),
                 frozen,
             ),
-            snapshot_step + microdata_steps,
+            snapshot_step + location_steps,
         output:
             data_needs_output_files
         params:
             inputs_file=data_needs_file,
         run:
             compute.compute_data_needs(
-                inputs_dir=Path(inputs_dir),
+                inputs_dir=inputs_dir,
                 inputs_file=params.inputs_file,
-                extracts_dir=Path(extracts_dir),
-                outputs_dir=Path(data_needs_dir),
+                extracts_dir=extracts_dir,
+                outputs_dir=data_needs_dir,
             )
 
 rule data_needs:
@@ -122,7 +146,8 @@ rule data_needs:
 
 rule etl:
     input:
-        snapshot_step + microdata_steps,
+        snapshot_step,
+        [step for steps in microdata_steps_by_location.values() for step in steps],
         rules.data_needs.input,
 
 rule prep_vehicle:

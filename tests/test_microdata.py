@@ -1,6 +1,8 @@
 """Tests for the HCES and DHS microdata extracts and the record of their survey settings."""
 
+import json
 import pathlib
+from collections.abc import Mapping
 
 import numpy as np
 import pandas as pd
@@ -12,14 +14,15 @@ DATA_PREP = pathlib.Path(__file__).parents[1] / "0100_data_prep"
 """The data prep folder, which holds the committed extracts and today's results files."""
 
 SETTINGS = {
-    "india": {
-        "round": "2015-2016",
-        "directory": "/snfs1/IND",
-        "files": {1: "a.TXT", 2: "b.TXT"},
-    },
-    "nigeria": {"round": "2023-2024", "directory": "/snfs1/NGA"},
+    "round": 2016,
+    "directory": "/snfs1/FIRST",
+    "files": {1: "a.TXT", 2: "b.TXT", 11: "c.TXT"},
 }
-"""Survey settings with a nested block and integer keys, as location.yaml has for HCES."""
+"""Settings of one survey and location, with a round that is a number, and a nested block
+with integer keys, as location.yaml has for HCES."""
+
+OTHER_SETTINGS = {"round": "2023-2024", "directory": "/snfs1/SECOND"}
+"""Settings that differ from `SETTINGS` in each value and have no nested block."""
 
 
 def test_weighted_avg_and_std_skips_nan() -> None:
@@ -106,49 +109,150 @@ def test_write_extract_rejects_duplicates(tmp_path: pathlib.Path) -> None:
         microdata._write_extract(utilities.to_long(values, "a"), tmp_path / "x.csv")
 
 
-def test_flatten_settings_joins_nested_keys() -> None:
-    table = microdata._flatten_settings("hces", SETTINGS)
-    assert list(table.columns) == microdata.RECORD_COLUMNS
-    india = table[table.location == "india"].set_index("setting").value
-    assert india["round"] == "2015-2016"
-    assert india["files.1"] == "a.TXT"
+def test_needs_extraction_without_a_record(tmp_path: pathlib.Path) -> None:
+    """A survey and location with no settings record needs an extraction."""
+    assert microdata.needs_extraction("dhs", "nigeria", SETTINGS, tmp_path)
 
 
-def test_settings_changed_without_record(tmp_path: pathlib.Path) -> None:
-    assert microdata.settings_changed("dhs", SETTINGS, tmp_path / "microdata_sources.csv")
-
-
-def test_settings_unchanged_after_recording(tmp_path: pathlib.Path) -> None:
-    record = tmp_path / "microdata_sources.csv"
-    microdata._record_settings(record, "dhs", SETTINGS)
-    assert not microdata.settings_changed("dhs", SETTINGS, record)
+def test_needs_no_extraction_after_extracting(
+    tmp_path: pathlib.Path, fake_extractors: None
+) -> None:
+    """After `extract`, the same settings need no extraction, including a nested block with
+    integer keys and a round that is a number. The order of the settings does not matter."""
+    microdata.extract("dhs", "nigeria", SETTINGS, tmp_path)
+    assert not microdata.needs_extraction("dhs", "nigeria", SETTINGS, tmp_path)
+    reordered = dict(reversed(SETTINGS.items()))
+    assert not microdata.needs_extraction("dhs", "nigeria", reordered, tmp_path)
 
 
 @pytest.mark.parametrize(
-    "change",
+    "edited",
     [
-        lambda s: s["nigeria"].update(round="2018"),
-        lambda s: s["india"]["files"].update({1: "new.TXT"}),
-        lambda s: s.pop("nigeria"),
-        lambda s: s.update(ethiopia={"round": "2016"}),
+        pytest.param({**SETTINGS, "women": "W.DTA"}, id="added"),
+        pytest.param(
+            {name: value for name, value in SETTINGS.items() if name != "directory"},
+            id="removed",
+        ),
+        pytest.param({**SETTINGS, "round": 2019}, id="edited"),
+        pytest.param(
+            {**SETTINGS, "files": {**SETTINGS["files"], 2: "d.TXT"}}, id="nested_file_edited"
+        ),
     ],
 )
-def test_settings_changed_after_edit(tmp_path: pathlib.Path, change) -> None:
-    record = tmp_path / "microdata_sources.csv"
-    microdata._record_settings(record, "dhs", SETTINGS)
-    edited = {
-        location: {**s, "files": dict(s.get("files", {}))} for location, s in SETTINGS.items()
+def test_needs_extraction_after_an_edit(
+    tmp_path: pathlib.Path, fake_extractors: None, edited: dict
+) -> None:
+    """A setting that is added, removed or edited after `extract` needs an extraction. So does
+    one edited file of a nested block."""
+    microdata.extract("dhs", "nigeria", SETTINGS, tmp_path)
+    assert microdata.needs_extraction("dhs", "nigeria", edited, tmp_path)
+
+
+@pytest.mark.parametrize("survey, location", [("hces", "nigeria"), ("dhs", "india")])
+def test_needs_extraction_ignores_other_records(
+    tmp_path: pathlib.Path, fake_extractors: None, survey: str, location: str
+) -> None:
+    """A record of another survey of the location, or of the same survey of another location,
+    does not count as the record of this survey and location."""
+    microdata.extract(survey, location, SETTINGS, tmp_path)
+    assert not microdata.needs_extraction(survey, location, SETTINGS, tmp_path)
+    assert microdata.needs_extraction("dhs", "nigeria", SETTINGS, tmp_path)
+
+
+def test_extract_writes_the_extract_and_its_record(
+    tmp_path: pathlib.Path, fake_extractors: None
+) -> None:
+    """`extract` creates the directory of the location, and writes only
+    `nigeria/dhs_long.csv` and `nigeria/dhs_sources.json` in it. Every row of the extract has
+    the location. The record holds the settings as JSON."""
+    microdata.extract("dhs", "nigeria", SETTINGS, tmp_path)
+    assert set(_read_files(tmp_path)) == {"nigeria/dhs_long.csv", "nigeria/dhs_sources.json"}
+
+    rows = pd.read_csv(tmp_path / "nigeria/dhs_long.csv")
+    assert list(rows.columns) == utilities.EXTRACT_COLUMNS
+    assert rows.location.tolist() == ["nigeria", "nigeria"]
+    assert rows.metric.tolist() == ["metric_2016", "metric_2016"]
+    assert rows.value.tolist() == [1.0, 2.0]
+
+    record = json.loads((tmp_path / "nigeria/dhs_sources.json").read_text())
+    # JSON keys are text
+    assert record == {**SETTINGS, "files": {"1": "a.TXT", "2": "b.TXT", "11": "c.TXT"}}
+
+
+def test_extract_changes_no_other_file(tmp_path: pathlib.Path, fake_extractors: None) -> None:
+    """Extracting one survey of one location leaves the bytes of the extracts and records of
+    another survey of that location, and of the same survey of another location, as they
+    were."""
+    microdata.extract("hces", "nigeria", SETTINGS, tmp_path)
+    microdata.extract("dhs", "india", SETTINGS, tmp_path)
+    before = _read_files(tmp_path)
+    assert len(before) == 4
+
+    microdata.extract("dhs", "nigeria", OTHER_SETTINGS, tmp_path)
+
+    after = _read_files(tmp_path)
+    assert {path: after.get(path) for path in before} == before
+
+
+def test_extract_replaces_the_extract_and_its_record(
+    tmp_path: pathlib.Path, fake_extractors: None
+) -> None:
+    """A second `extract` with other settings leaves no rows or settings of the first."""
+    microdata.extract("dhs", "nigeria", SETTINGS, tmp_path)
+    microdata.extract("dhs", "nigeria", OTHER_SETTINGS, tmp_path)
+    rows = pd.read_csv(tmp_path / "nigeria/dhs_long.csv")
+    assert rows.metric.tolist() == ["metric_2023-2024", "metric_2023-2024"]
+    record = json.loads((tmp_path / "nigeria/dhs_sources.json").read_text())
+    assert record == OTHER_SETTINGS
+
+
+def test_extract_with_an_unknown_survey_writes_nothing(tmp_path: pathlib.Path) -> None:
+    """A survey with no extractor raises a ValueError that names it, and no file or directory
+    is created."""
+    with pytest.raises(ValueError, match="mics"):
+        microdata.extract("mics", "nigeria", SETTINGS, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_extract_with_duplicate_rows_writes_nothing(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If the extractor gives duplicate rows, `extract` raises a ValueError and writes neither
+    the extract nor the record, so an extraction is still needed."""
+    rows = _make_rows(SETTINGS, utilities.EXTRACT_COLUMNS)
+    monkeypatch.setattr(dhs, "extract_tables", lambda settings: pd.concat([rows, rows]))
+    with pytest.raises(ValueError, match="duplicate"):
+        microdata.extract("dhs", "nigeria", SETTINGS, tmp_path)
+    assert _read_files(tmp_path) == {}
+    assert microdata.needs_extraction("dhs", "nigeria", SETTINGS, tmp_path)
+
+
+@pytest.fixture
+def fake_extractors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make both extractors return the rows of `_make_rows`, and read no survey files."""
+    monkeypatch.setattr(
+        dhs,
+        "extract_tables",
+        lambda settings: _make_rows(settings, utilities.EXTRACT_COLUMNS),
+    )
+    monkeypatch.setattr(
+        hces, "extract_tables", lambda settings: _make_rows(settings, hces.HCES_COLUMNS)
+    )
+
+
+def _make_rows(settings: Mapping, columns: list[str]) -> pd.DataFrame:
+    """Two extract rows with no location, whose metric names the round of the settings."""
+    values = pd.Series([2.0, 1.0], index=pd.Index([2, 1], name="wealth_quintile"))
+    return utilities.to_long(values, f"metric_{settings['round']}", columns=columns)
+
+
+def _read_files(directory: pathlib.Path) -> dict[str, bytes]:
+    """The bytes of each file under a directory, by its path relative to the directory."""
+    return {
+        path.relative_to(directory).as_posix(): path.read_bytes()
+        for path in directory.rglob("*")
+        if path.is_file()
     }
-    change(edited)
-    assert microdata.settings_changed("dhs", edited, record)
-
-
-def test_record_keeps_other_surveys(tmp_path: pathlib.Path) -> None:
-    record = tmp_path / "microdata_sources.csv"
-    microdata._record_settings(record, "dhs", SETTINGS)
-    microdata._record_settings(record, "hces", {"india": {"round": "2023-2024"}})
-    assert not microdata.settings_changed("dhs", SETTINGS, record)
-    assert not microdata.settings_changed("hces", {"india": {"round": "2023-2024"}}, record)
 
 
 def test_wealth_quintile_probabilities_sum_to_one() -> None:
@@ -352,10 +456,8 @@ def _old_tables(survey: str) -> list[tuple[str, str | None, str, pathlib.Path]]:
 
 @pytest.mark.parametrize("survey", ["dhs", "hces"])
 def test_extract_matches_old_tables(survey: str) -> None:
-    extract_path = DATA_PREP / "extracts" / f"{survey}_long.csv"
-    if not extract_path.exists():
-        pytest.skip(f"{extract_path.name} has not been extracted yet")
-    extract = pd.read_csv(extract_path)
+    extract_paths = (DATA_PREP / "extracts").glob(f"*/{survey}_long.csv")
+    extract = pd.concat([pd.read_csv(path) for path in extract_paths])
     for location, vehicle, metric, path in _old_tables(survey):
         old = _old_table(path)
         rows = extract[(extract.location == location) & (extract.metric == metric)]

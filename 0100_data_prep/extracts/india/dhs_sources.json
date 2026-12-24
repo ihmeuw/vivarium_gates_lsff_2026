@@ -1,0 +1,9 @@
+{
+  "births": "IND_DHS7_2015_2016_BR_IABR74FL_Y2018M12D06.DTA",
+  "directory": "/snfs1/DATA/DHS_PROG_DHS/IND/2015_2016",
+  "household_members": "IND_DHS7_2015_2016_HHM_IAPR74FL_Y2018M12D06.DTA",
+  "households": "IND_DHS7_2015_2016_HH_IAHR74FL_Y2018M12D06.DTA",
+  "maternal_mortality": "household_deaths",
+  "round": "2015-2016",
+  "women": "IND_DHS7_2015_2016_WN_IAIR74FL_Y2018M12D06.DTA"
+}

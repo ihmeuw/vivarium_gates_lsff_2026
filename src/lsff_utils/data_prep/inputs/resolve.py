@@ -1,7 +1,9 @@
 """Resolve a data need's parameters into long tables, with their units, for `call`.
 
-A parameter's value is a number, a CSV in the data directory, or a lookup in an extract,
-such as `gates_foundation_long.csv` in the extracts directory.
+A parameter's value is a number, a CSV in the data directory, or a lookup in an extract in
+the extracts directory. A microdata source, such as `dhs`, reads the extract of its own
+location, such as `nigeria/dhs_long.csv`. The `gates_foundation` source reads
+`gates_foundation_long.csv`, which holds every location.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 
 from lsff_utils.data_prep import layout, strategies
+from lsff_utils.data_prep.inputs import fields
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.layout import Scope
 from lsff_utils.data_prep.strategies import Parameter
@@ -28,7 +31,6 @@ if TYPE_CHECKING:
 _DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_start", "age_end"})
 _QUINTILES = ("1", "2", "3", "4", "5")
 _TOTAL = "total"
-_EXTRACT_SUFFIX = "_long.csv"
 _PROVENANCE = ("source_sheet", "source_cell", "raw")
 _AGE_COLUMNS = ("age_start", "age_end")
 _UNDESCRIBED_COLUMNS = ("location", "vehicle", "metric")
@@ -44,25 +46,25 @@ class _ExtractedTables:
         self.extracts_dir = extracts_dir
         """The directory that holds the extracts."""
         self._tables: dict[str, pd.DataFrame] = {}
-        """Each extract read so far, by source name, with every cell as text, in the
-        forms of `_convert_extract`."""
+        """Each extract read so far, by its path in the directory, with every cell as text,
+        in the forms of `_convert_extract`."""
 
-    def get(self, name: str) -> pd.DataFrame:
-        """Return the extract of a lookup source, such as `gates_foundation`.
+    def get(self, relative_path: str) -> pd.DataFrame:
+        """Return the extract at a path in the directory, such as `nigeria/dhs_long.csv`.
 
         Raise if the extract does not exist or cannot be read.
         """
-        if name not in self._tables:
-            path = self.extracts_dir / f"{name}{_EXTRACT_SUFFIX}"
+        if relative_path not in self._tables:
+            path = self.extracts_dir / relative_path
             if not path.is_file():
                 raise ValueError(
-                    f"extract '{path.name}' does not exist in {self.extracts_dir}"
+                    f"extract '{relative_path}' does not exist in {self.extracts_dir}"
                 )
             try:
-                self._tables[name] = _convert_extract(_read_csv(path))
+                self._tables[relative_path] = _convert_extract(_read_csv(path))
             except ValueError as error:
-                raise ValueError(f"extract '{path.name}' {error}") from error
-        return self._tables[name]
+                raise ValueError(f"extract '{relative_path}' {error}") from error
+        return self._tables[relative_path]
 
 
 def _convert_extract(extract: pd.DataFrame) -> pd.DataFrame:
@@ -154,7 +156,7 @@ def _resolve_source_value(
     source_value = need.get_source_value(reference)
     try:
         if source_value.filters is not None:
-            extract = extracts.get(reference.source_name)
+            extract = extracts.get(_get_extract_file(reference.source_name, need.path))
             return _resolve_lookup(extract, source_value.filters, need.path)
         if source_value.file is not None:
             return _resolve_file(inputs_dir, source_value.file)
@@ -163,6 +165,19 @@ def _resolve_source_value(
         message = f"source '{reference.source_name}': {error}"
         problems.add(need.path, source_value.line, message)
         return None
+
+
+def _get_extract_file(source_name: str, display_path: str) -> str:
+    """Return the path of the extract that a lookup source reads, in the extracts directory.
+
+    A microdata source reads the extract of the location of its inputs file, so `dhs` in
+    `nigeria/wheat.yaml` gives `nigeria/dhs_long.csv`. `gates_foundation` gives
+    `gates_foundation_long.csv` for every inputs file.
+    """
+    if source_name in fields.MICRODATA_SURVEY_FIELDS:
+        location = _get_arm_filters(display_path)["location"]
+        return layout.get_microdata_extract_file(source_name, location)
+    return layout.GATES_FOUNDATION_EXTRACT_FILE
 
 
 def _resolve_need(

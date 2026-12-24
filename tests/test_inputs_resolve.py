@@ -1,4 +1,5 @@
 import collections
+import shutil
 from unittest import mock
 
 import pandas as pd
@@ -194,6 +195,33 @@ def test_microdata_lookup_filters_by_ages_and_sex(inputs_dir):
     table = _fortifiability(inputs_dir)
     assert list(table.columns) == ["value"]
     assert table.value.tolist() == [53]
+
+
+def test_microdata_lookup_reads_only_the_extract_of_its_location(inputs_dir):
+    """An hces lookup of a Nigeria file gives the values of `nigeria/hces_long.csv`, and still
+    works when `india/hces_long.csv` does not exist."""
+    extracts = inputs_dir.parent / "extracts"
+    india_extract = extracts / "india/hces_long.csv"
+    # Give the India extract the Nigeria rows with another value, so that reading it changes
+    # the result or gives duplicate rows
+    shutil.copy(extracts / "nigeria/hces_long.csv", india_extract)
+    edit(india_extract, "Male,5.0,15.0,3,53\n", "Male,5.0,15.0,3,99\n")
+    use_lookup(
+        inputs_dir,
+        [
+            "metric: vehicle_consumption_amount_sd",
+            "sex: male",
+            "age_start: 5",
+            "age_end: 15",
+            "wealth_quintile: 3",
+            "units: proportion",
+        ],
+        "hces",
+    )
+    assert _fortifiability(inputs_dir).value.tolist() == [53]
+
+    india_extract.unlink()
+    assert _fortifiability(inputs_dir).value.tolist() == [53]
 
 
 def test_microdata_lookup_combines_with_a_data_file(inputs_dir):

@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import arms
+from lsff_utils.data_prep import arms, layout
 from lsff_utils.data_prep.extract import microdata
 from lsff_utils.data_prep.inputs import InputError, load_microdata_settings, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
@@ -26,7 +26,7 @@ from tests.test_inputs_schema import (
 
 NIGERIA = "nigeria/location.yaml"
 INDIA = "india/location.yaml"
-RECORD = REPO_ROOT / "0100_data_prep" / "extracts" / "microdata_sources.csv"
+COMMITTED_EXTRACTS_DIR = REPO_ROOT / "0100_data_prep" / "extracts"
 
 SECTION = """\
 microdata:
@@ -132,49 +132,47 @@ def _assert_has_problem(message, location, fragments):
 # load_microdata_settings
 
 
-def test_settings_are_by_survey_and_then_by_location(inputs_dir):
-    """The sections of two locations give `{survey: {location: settings}}`, with the settings
+def test_settings_are_by_location_and_then_by_survey(inputs_dir):
+    """The sections of two locations give `{location: {survey: settings}}`, with the settings
     as written, including integer `level_files` keys."""
-    _add_section(inputs_dir, NIGERIA, DHS_SECTION)
-    _add_section(inputs_dir, INDIA)
+    _add_section(inputs_dir, NIGERIA, SECTION)
+    _add_section(inputs_dir, INDIA, DHS_SECTION)
     settings = _load_settings(inputs_dir)
-    nigeria, india = _parse_section(DHS_SECTION), _parse_section(SECTION)
     assert settings == {
-        "dhs": {"nigeria": nigeria["dhs"], "india": india["dhs"]},
-        "hces": {"india": india["hces"]},
+        "nigeria": _parse_section(SECTION),
+        "india": _parse_section(DHS_SECTION),
     }
-    assert settings["dhs"]["nigeria"]["round"] == 2016
-    assert settings["hces"]["india"]["level_files"] == FILE_BY_LEVEL
+    assert settings["nigeria"]["hces"]["level_files"] == FILE_BY_LEVEL
 
 
-def test_settings_include_locations_of_inactive_arms(inputs_dir):
-    """A location whose arms are all `run_through: none` still gives its settings."""
-    inactive_arm = dataclasses.replace(INDIA_RICE, run_through="none")
-    assert not inactive_arm.is_active()
-    _add_section(inputs_dir, INDIA)
-    settings = _load_settings(inputs_dir, [NIGERIA_WHEAT, inactive_arm])
-    assert settings["dhs"] == {"india": _parse_section(SECTION)["dhs"]}
+def test_settings_leave_out_locations_with_no_active_arm(inputs_dir):
+    """A location whose arms are all `run_through: none` gives no settings, and a problem in
+    its section is not reported. A location with one active arm and one inactive arm gives
+    its settings."""
+    _add_section(inputs_dir, NIGERIA, SECTION)
+    _add_section(inputs_dir, INDIA, _edit_section(("  hces:", "  mics:")))
+    configured_arms = [
+        dataclasses.replace(INDIA_RICE, run_through="none"),
+        dataclasses.replace(INDIA_RICE, vehicle="salt", run_through="none"),
+        dataclasses.replace(NIGERIA_WHEAT, vehicle="rice", run_through="none"),
+        NIGERIA_WHEAT,
+    ]
+    assert _load_settings(inputs_dir, configured_arms) == {"nigeria": _parse_section(SECTION)}
 
 
 def test_location_without_microdata_section_gives_no_settings(inputs_dir):
     """A location file with data needs only, and an empty file, are left out."""
-    _add_section(inputs_dir, INDIA)
-    settings = _load_settings(inputs_dir)
-    assert {survey: set(settings[survey]) for survey in settings} == {
-        "dhs": {"india"},
-        "hces": {"india"},
-    }
+    # The sample Nigeria file has data needs and no section
+    assert _load_nigeria(inputs_dir)
     (inputs_dir / INDIA).write_text("")
     assert _load_settings(inputs_dir) == {}
 
 
 def test_location_without_a_file_gives_no_settings(inputs_dir):
     """A location with no `location.yaml` is left out and is not an error."""
-    _add_section(inputs_dir, NIGERIA, DHS_SECTION)
+    _add_section(inputs_dir, NIGERIA, SECTION)
     (inputs_dir / INDIA).unlink()
-    assert _load_settings(inputs_dir) == {
-        "dhs": {"nigeria": _parse_section(DHS_SECTION)["dhs"]}
-    }
+    assert _load_settings(inputs_dir) == {"nigeria": _parse_section(SECTION)}
 
 
 def test_problem_in_a_data_need_does_not_stop_the_settings(inputs_dir):
@@ -182,9 +180,7 @@ def test_problem_in_a_data_need_does_not_stop_the_settings(inputs_dir):
     edit(inputs_dir / NIGERIA, "  reason: DHS share", "  resaon: DHS share")
     assert "unknown field 'resaon'" in load_error(inputs_dir, NIGERIA)
     _add_section(inputs_dir, NIGERIA, DHS_SECTION)
-    assert _load_settings(inputs_dir) == {
-        "dhs": {"nigeria": _parse_section(DHS_SECTION)["dhs"]}
-    }
+    assert _load_settings(inputs_dir) == {"nigeria": _parse_section(DHS_SECTION)}
 
 
 def test_problems_of_every_location_are_reported_at_once(inputs_dir):
@@ -369,7 +365,7 @@ def test_optional_dhs_settings_can_be_left_out(inputs_dir, section):
     `siblings` with no `households`."""
     _add_section(inputs_dir, NIGERIA, section)
     settings = _load_settings(inputs_dir)
-    assert settings["dhs"]["nigeria"] == _parse_section(section)["dhs"]
+    assert settings["nigeria"]["dhs"] == _parse_section(section)["dhs"]
     assert _load_nigeria(inputs_dir)
 
 
@@ -467,23 +463,46 @@ def real_arms(monkeypatch):
 
 
 def test_committed_settings_match_the_committed_extracts(real_arms):
-    """The settings in `0100_data_prep/inputs/` are the ones that `microdata_sources.csv`
-    records, for exactly the surveys that it records, so no survey is extracted again."""
+    """The settings in `0100_data_prep/inputs/` are the ones that the committed records hold,
+    so nothing is extracted again. The committed extracts and records of each active location
+    are exactly the ones of the surveys that it configures."""
     settings = load_microdata_settings(COMMITTED_INPUTS_DIR)
-    assert set(settings) == set(pd.read_csv(RECORD).survey)
-    for survey, survey_settings in settings.items():
-        assert not microdata.settings_changed(survey, survey_settings, RECORD), survey
+    assert _list_needed_extractions(settings) == []
+    expected = {
+        get_file(survey, location)
+        for location, settings_by_survey in settings.items()
+        for survey in settings_by_survey
+        for get_file in (layout.get_microdata_extract_file, layout.get_microdata_record_file)
+    }
+    committed = {
+        str(path.relative_to(COMMITTED_EXTRACTS_DIR))
+        for path in COMMITTED_EXTRACTS_DIR.glob("*/*")
+        if path.parent.name in settings
+    }
+    assert committed == expected
 
 
-def test_changed_setting_marks_only_its_survey_as_changed(tmp_path, real_arms):
-    """In a copy of the committed inputs, a new Nigeria DHS round changes the `dhs` settings
-    and not the `hces` settings."""
-    inputs_dir = tmp_path / "inputs"
-    shutil.copytree(COMMITTED_INPUTS_DIR, inputs_dir)
-    edit(inputs_dir / NIGERIA, "round: 2023-2024", "round: 2028-2029")
-    settings = load_microdata_settings(inputs_dir)
-    assert microdata.settings_changed("dhs", settings["dhs"], RECORD)
-    assert not microdata.settings_changed("hces", settings["hces"], RECORD)
+def test_changed_setting_marks_only_its_survey_and_location_as_changed(tmp_path, real_arms):
+    """In a copy of the committed inputs, a new Nigeria DHS round changes the settings of
+    `dhs` in Nigeria, and of no other survey and location."""
+    copied_inputs_dir = tmp_path / "inputs"
+    shutil.copytree(COMMITTED_INPUTS_DIR, copied_inputs_dir)
+    edit(copied_inputs_dir / NIGERIA, "round: 2023-2024", "round: 2030")
+    assert _list_needed_extractions(load_microdata_settings(copied_inputs_dir)) == [
+        ("dhs", "nigeria")
+    ]
+
+
+def _list_needed_extractions(settings):
+    """The (survey, location) pairs that need an extraction, given the committed records."""
+    return [
+        (survey, location)
+        for location, settings_by_survey in settings.items()
+        for survey, survey_settings in settings_by_survey.items()
+        if microdata.needs_extraction(
+            survey, location, survey_settings, COMMITTED_EXTRACTS_DIR
+        )
+    ]
 
 
 def test_config_has_no_microdata_block():
