@@ -305,6 +305,9 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
     assert REGISTRY.get_strategy_names() == [
         "assumed_cv_consumer_sd",
         "consumer_sd",
+        "estimate_consumer_sd_by_age",
+        "estimate_consumption_mean_by_age",
+        "estimate_consumption_sd_by_age",
         "gf_baseline_share",
         "government_rice_baseline_coverage",
         "government_rice_fortifiability",
