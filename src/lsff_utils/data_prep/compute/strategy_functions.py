@@ -15,9 +15,9 @@ keys under that data need's ``parameters``.
 Rules:
 
 * Give every parameter a unit in ``units=``. Known units are listed in
-  ``lsff_utils.data_prep.strategies.UNITS``. Each value in the YAML gives its own unit, and
-  ``call`` converts it to the unit in ``units=`` before calling the strategy, so a strategy
-  never converts units. The conversions are in ``strategies.CONVERSIONS``.
+  ``lsff_utils.data_prep.compute.strategies.UNITS``. Each value in the YAML gives its own
+  unit, and ``call`` converts it to the unit in ``units=`` before calling the strategy, so a
+  strategy never converts units. The conversions are in ``strategies.CONVERSIONS``.
 * Give it a docstring whose first line is a one-line summary, and type hints.
 * Name every parameter: no ``*args`` or ``**kwargs``.
 * Return a dict with every value of the data need. A data need with a single value named
@@ -35,8 +35,8 @@ from typing import TypeVar
 import numpy as np
 import pandas as pd
 
-from lsff_utils.data_prep import consumption_by_age
-from lsff_utils.data_prep.strategies import ComputeStrategyError, compute_strategy
+from lsff_utils.data_prep.compute import _consumption_by_age
+from lsff_utils.data_prep.compute.strategies import ComputeStrategyError, compute_strategy
 
 _QUINTILE = "wealth_quintile"
 _TOTAL = "total"
@@ -210,10 +210,10 @@ def estimate_consumption_mean_by_age(
         `u5_mean` by more than 10%.
         If the male to female ratio is not the same in every quintile.
     """
-    u5_quintile_mean = consumption_by_age.distribute_u5_mean(
+    u5_quintile_mean = _consumption_by_age.distribute_u5_mean(
         wra_mean, u5_mean, u5_quintile_probability
     )
-    return consumption_by_age.estimate_all_ages(wra_mean, u5_quintile_mean, "means")
+    return _consumption_by_age.estimate_all_ages(wra_mean, u5_quintile_mean, "means")
 
 
 @compute_strategy(
@@ -266,15 +266,15 @@ def estimate_consumption_sd_by_age(
         `estimate_consumption_mean_by_age` describes.
         If the variance between the quintiles of a sex is not below its total variance.
     """
-    u5_quintile_mean = consumption_by_age.distribute_u5_mean(
+    u5_quintile_mean = _consumption_by_age.distribute_u5_mean(
         wra_mean, u5_mean, u5_quintile_probability
     )
     # The SDs do not use the ratio of the means, but must fail for the same means
-    consumption_by_age.compute_male_to_female_ratio(u5_quintile_mean, "means")
-    u5_quintile_sd = consumption_by_age.distribute_u5_sd(
+    _consumption_by_age.compute_male_to_female_ratio(u5_quintile_mean, "means")
+    u5_quintile_sd = _consumption_by_age.distribute_u5_sd(
         wra_sd, u5_quintile_mean, u5_mean, u5_sd, u5_quintile_probability
     )
-    return consumption_by_age.estimate_all_ages(wra_sd, u5_quintile_sd, "SDs")
+    return _consumption_by_age.estimate_all_ages(wra_sd, u5_quintile_sd, "SDs")
 
 
 @compute_strategy(

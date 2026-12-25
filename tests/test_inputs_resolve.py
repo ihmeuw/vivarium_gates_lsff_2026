@@ -4,10 +4,10 @@ from unittest import mock
 import pandas as pd
 import pytest
 
+from lsff_utils.data_prep.compute.strategies import StrategyRegistry
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputDataNeed, resolve
 from lsff_utils.data_prep.inputs.errors import InputError, Problem, ProblemCollector
 from lsff_utils.data_prep.inputs.resolve import _resolve_file, _resolve_value
-from lsff_utils.data_prep.strategies import StrategyRegistry
 from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, edit, line_of, load, use_lookup
 
 QUINTILES = ["1", "2", "3", "4", "5"]

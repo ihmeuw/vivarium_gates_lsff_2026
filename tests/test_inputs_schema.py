@@ -15,12 +15,12 @@ from jsonschema import Draft7Validator
 from loguru import logger
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import strategies
 from lsff_utils.data_prep.arms import Arm
+from lsff_utils.data_prep.compute import strategies
+from lsff_utils.data_prep.compute.strategies import StrategyRegistry
 from lsff_utils.data_prep.inputs import fields, schema, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import StrategyRegistry
 from tests.conftest import (
     INDIA_RICE,
     NIGERIA_WHEAT,

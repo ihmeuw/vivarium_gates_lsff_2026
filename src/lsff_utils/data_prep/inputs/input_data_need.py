@@ -23,7 +23,9 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep import data_need, strategies
+from lsff_utils.data_prep import data_need
+from lsff_utils.data_prep.compute import strategies
+from lsff_utils.data_prep.compute.strategies import ComputeStrategyError
 from lsff_utils.data_prep.data_need import DataNeed
 from lsff_utils.data_prep.inputs import reader
 from lsff_utils.data_prep.inputs.fields import (
@@ -32,7 +34,6 @@ from lsff_utils.data_prep.inputs.fields import (
     MICRODATA_KEY,
 )
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import ComputeStrategyError
 
 if TYPE_CHECKING:
     import datetime
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
     from typing import Any, Callable
 
     from lsff_utils.data_prep.arms import Arm
-    from lsff_utils.data_prep.strategies import Parameter, Strategy
+    from lsff_utils.data_prep.compute.strategies import Parameter, Strategy
 
 
 def _is_any_arm(arm: Arm) -> bool:
