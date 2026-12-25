@@ -25,7 +25,8 @@ Rules:
 * Never read files. Sources do that.
 * By default it is called once per wealth quintile, sex or scenario entry, with floats.
   With ``whole_mapping=True`` it is called once, with each parameter as a pandas Series
-  indexed by those dimensions, and returns a dict of Series.
+  indexed by those dimensions, and returns a dict of Series. The result has every dimension
+  and entry of the parameters. It can add dimensions, such as ``age_start`` and ``age_end``.
 """
 
 import math
