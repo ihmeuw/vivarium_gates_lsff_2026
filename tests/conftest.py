@@ -5,8 +5,9 @@ from unittest import mock
 import pytest
 
 from lsff_utils import data_prep
-from lsff_utils.data_prep import compute_strategies  # noqa: F401 (the patch replaces it)
 from lsff_utils.data_prep.arms import Arm
+from lsff_utils.data_prep.compute import strategy_functions  # noqa: F401 (patched below)
+from lsff_utils.data_prep.compute.strategies import Parameter
 from lsff_utils.data_prep.inputs import (
     DataNeedGroupKind,
     DataNeedKind,
@@ -15,7 +16,6 @@ from lsff_utils.data_prep.inputs import (
     load_inputs,
 )
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import Parameter
 from tests import sample_strategies
 
 SAMPLE_INPUTS = pathlib.Path(__file__).parent / "fixtures" / "inputs"
@@ -129,7 +129,7 @@ def inputs_dir(tmp_path):
 
 def use_sample_strategies():
     """Make StrategyRegistry() load tests/sample_strategies.py instead of the real module."""
-    return mock.patch.object(data_prep, "compute_strategies", sample_strategies)
+    return mock.patch.object(data_prep.compute, "strategy_functions", sample_strategies)
 
 
 def load(inputs_dir, inputs_file=NIGERIA_WHEAT.file, arms=(NIGERIA_WHEAT,)):

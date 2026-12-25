@@ -13,10 +13,11 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from lsff_utils.data_prep import layout, strategies
+from lsff_utils.data_prep import layout
+from lsff_utils.data_prep.compute import strategies
+from lsff_utils.data_prep.compute.strategies import Parameter
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import Parameter
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Hashable, Iterable, Mapping

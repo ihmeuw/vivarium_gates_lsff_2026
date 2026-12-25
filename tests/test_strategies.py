@@ -9,7 +9,7 @@ from unittest import mock
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.strategies import (
+from lsff_utils.data_prep.compute.strategies import (
     ComputeStrategyError,
     Strategy,
     StrategyRegistry,
@@ -20,7 +20,7 @@ from tests.conftest import make_parameters
 if TYPE_CHECKING:
     from typing import Any, Callable
 
-    from lsff_utils.data_prep.strategies import StrategyFunction
+    from lsff_utils.data_prep.compute.strategies import StrategyFunction
 
 QUINTILES = ["1", "2", "3", "4", "5", "total"]
 CONSUMER_UNITS = {"share": "proportion", "mean": "g/day", "sd": "g/day"}
@@ -293,14 +293,14 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
     module = types.ModuleType("example_strategies")
     exec(
         "from os.path import join\n"
-        "from lsff_utils.data_prep.strategies import compute_strategy\n"
+        "from lsff_utils.data_prep.compute.strategies import compute_strategy\n"
         "@compute_strategy(units={'amount': 'g/day'})\n"
         "def doubled(amount): return 2 * amount\n"
         "def _helper(amount): return amount\n"
         "LIMIT = 3\n",
         vars(module),
     )
-    with mock.patch("lsff_utils.data_prep.compute_strategies", module):
+    with mock.patch("lsff_utils.data_prep.compute.strategy_functions", module):
         assert StrategyRegistry().get_strategy_names() == ["doubled"]
     assert REGISTRY.get_strategy_names() == [
         "assumed_cv_consumer_sd",
