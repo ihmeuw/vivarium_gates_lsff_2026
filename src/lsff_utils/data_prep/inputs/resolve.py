@@ -25,7 +25,6 @@ if TYPE_CHECKING:
 
     from lsff_utils.data_prep.inputs.input_data_need import InputDataNeed, ParameterReference
 
-_DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_start", "age_end"})
 _QUINTILES = ("1", "2", "3", "4", "5")
 _TOTAL = "total"
 _EXTRACT_SUFFIX = "_long.csv"
@@ -323,7 +322,9 @@ def _to_table(rows: pd.DataFrame, filters: Mapping[str, Any], described: str) ->
                 "'pregnant' filter"
             )
     open_columns = [
-        column for column in rows.columns if column in _DIMENSIONS and column not in filters
+        column
+        for column in rows.columns
+        if column in strategies.DIMENSIONS and column not in filters
     ]
     # A column that is blank in every row does not split this metric
     dimensions = [column for column in open_columns if (rows[column] != "").any()]
@@ -411,7 +412,7 @@ def _check_columns(table: pd.DataFrame) -> None:
     """Raise if the table has no `value` column or has a column that is not a dimension."""
     if strategies.VALUE not in table.columns:
         raise ValueError(f"has no '{strategies.VALUE}' column")
-    unknown = sorted(set(_get_dimensions(table)) - _DIMENSIONS)
+    unknown = sorted(set(_get_dimensions(table)) - strategies.DIMENSIONS)
     if unknown:
         raise ValueError(f"has unknown dimension columns {unknown}")
 

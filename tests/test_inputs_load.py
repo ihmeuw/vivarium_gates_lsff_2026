@@ -111,8 +111,6 @@ def test_real_kinds_are_well_formed():
         "consumption.share",
         "consumption.mean",
         "consumption.sd",
-        "u5_consumption.mean",
-        "u5_consumption.sd",
         "fortifiability",
         "{fortificant}_baseline_coverage",
         "{fortificant}_baseline_full_coverage",
@@ -135,7 +133,7 @@ def test_real_kinds_are_well_formed():
         "birth_weight_disparities",
     } <= names
     # A group is not a kind of its own
-    assert not {"consumption", "u5_consumption", "hemoglobin_pregnant"} & names
+    assert not {"consumption", "hemoglobin_pregnant"} & names
     for need in DATA_NEED_KINDS:
         assert isinstance(need.scope, Scope), need.name
         assert need.unit in UNITS, need.name
@@ -160,7 +158,7 @@ def test_build_allowed_contents_fills_in_the_names_of_each_file():
     global_data_needs = allowed_contents_by_path["global.yaml"].data_needs
     assert "iron_baseline_concentration" in wheat.data_needs
     assert "folate_intervention_coverage" in wheat.data_needs
-    assert "mean" in wheat.groups["u5_consumption"]
+    assert "mean" in wheat.groups["consumption"]
     iron_concentration = wheat.data_needs["iron_baseline_concentration"]
     assert iron_concentration.kind.name == "{fortificant}_baseline_concentration"
     assert "wheat_hb_effect" in global_data_needs
@@ -229,11 +227,11 @@ def test_build_allowed_contents_records_the_arms_that_require_each_name():
     # Every arm requires fortifiability, in its own file
     wheat_data_needs = allowed_contents_by_path["nigeria/wheat.yaml"].data_needs
     assert wheat_data_needs["fortifiability"].requiring_arms == [wheat]
-    # Only Nigeria arms require the data needs of `u5_consumption`
+    # Every arm requires the data needs of `consumption`, in its own file
     rice_groups = allowed_contents_by_path["nigeria/rice.yaml"].groups
-    assert rice_groups["u5_consumption"]["mean"].requiring_arms == [rice]
+    assert rice_groups["consumption"]["mean"].requiring_arms == [rice]
     salt_groups = allowed_contents_by_path["india/salt.yaml"].groups
-    assert salt_groups["u5_consumption"]["mean"].requiring_arms == []
+    assert salt_groups["consumption"]["mean"].requiring_arms == [salt]
     # Only arms with iron require the global effects, and the arms share global.yaml
     global_data_needs = allowed_contents_by_path["global.yaml"].data_needs
     assert global_data_needs["wheat_hb_effect"].requiring_arms == [wheat]

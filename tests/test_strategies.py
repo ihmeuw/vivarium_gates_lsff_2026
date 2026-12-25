@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import re
 import types
 from typing import TYPE_CHECKING
@@ -87,6 +88,165 @@ CONSUMER_STRATEGIES: dict[str, StrategyFunction] = {
 REGISTRY = StrategyRegistry()
 
 
+def call_whole_mapping(
+    compute: Callable[[pd.Series], dict[str, pd.Series]], amount: pd.DataFrame
+) -> pd.DataFrame:
+    """Call a whole_mapping strategy named `example` that returns `compute(amount)`."""
+
+    @compute_strategy(units={"amount": "g/day"}, whole_mapping=True)
+    def example(amount: pd.Series) -> dict[str, pd.Series]:
+        """Return what `compute` gives."""
+        return compute(amount)
+
+    return Strategy.from_function("example", example).call(
+        make_parameters({"amount": amount}, {"amount": "g/day"})
+    )
+
+
+def add_age_groups(amount: pd.Series) -> pd.Series:
+    """The amount of each quintile for ages 0 to 5, and twice the amount for ages 5 to 15."""
+    entries = amount.rename("value").reset_index()
+    age_groups = [
+        entries.assign(age_start=0.0, age_end=5.0),
+        entries.assign(age_start=5.0, age_end=15.0, value=2 * entries["value"]),
+    ]
+    dimensions = ["age_start", "wealth_quintile", "age_end"]
+    return pd.concat(age_groups).set_index(dimensions)["value"]
+
+
+@pytest.mark.parametrize(
+    "order", list(itertools.permutations(["age_start", "age_end", "wealth_quintile"]))
+)
+def test_whole_mapping_can_add_dimensions(order: tuple[str, ...]) -> None:
+    """A whole_mapping strategy whose Series adds `age_start` and `age_end` gives a table with
+    every parameter dimension, the added dimensions, `value_name` and `value`, and one row for
+    each age group of each parameter entry. The index levels can be in any order.
+    """
+    result = call_whole_mapping(
+        lambda amount: {"share": add_age_groups(amount).reorder_levels(list(order))},
+        by_quintile([1.0, 3.0]),
+    )
+    dimensions = ["age_end", "age_start", "wealth_quintile"]
+    assert list(result.columns) == [*dimensions, "value_name", "value"]
+    assert len(result) == 4
+    assert set(result["value_name"]) == {"share"}
+    assert result.set_index(dimensions)["value"].to_dict() == {
+        (5.0, 0.0, "1"): 1.0,
+        (5.0, 0.0, "2"): 3.0,
+        (15.0, 5.0, "1"): 2.0,
+        (15.0, 5.0, "2"): 6.0,
+    }
+
+
+def test_whole_mapping_can_add_dimensions_to_parameters_that_have_none() -> None:
+    """Parameters with no dimensions can give a result by age group."""
+    age_groups = pd.MultiIndex.from_tuples(
+        [(0.0, 5.0), (5.0, 15.0)], names=["age_start", "age_end"]
+    )
+    result = call_whole_mapping(
+        lambda amount: {
+            "share": pd.Series([amount.iloc[0], 2 * amount.iloc[0]], index=age_groups)
+        },
+        scalar(3.0),
+    )
+    assert list(result.columns) == ["age_end", "age_start", "value_name", "value"]
+    assert len(result) == 2
+    assert set(result["value_name"]) == {"share"}
+    assert result.set_index(["age_start", "age_end"])["value"].to_dict() == {
+        (0.0, 5.0): 3.0,
+        (5.0, 15.0): 6.0,
+    }
+
+
+def test_whole_mapping_that_drops_a_parameter_dimension_fails() -> None:
+    """A result that adds age groups but does not have a parameter dimension fails."""
+    with pytest.raises(ComputeStrategyError, match="indexed by"):
+        call_whole_mapping(
+            lambda amount: {
+                "share": add_age_groups(amount).groupby(level=["age_start", "age_end"]).sum()
+            },
+            by_quintile([1.0, 3.0]),
+        )
+
+
+@pytest.mark.parametrize(
+    "change_entries",
+    [
+        lambda amount: amount.drop("2"),
+        lambda amount: pd.concat([amount, amount.rename({"1": "3"}).loc[["3"]]]),
+    ],
+    ids=["missing", "extra"],
+)
+def test_whole_mapping_with_added_dimensions_needs_every_parameter_entry(
+    change_entries: Callable[[pd.Series], pd.Series],
+) -> None:
+    """A result that adds age groups but leaves out a parameter entry, or has an entry that
+    the parameters do not have, fails.
+    """
+    with pytest.raises(ComputeStrategyError, match="every entry"):
+        call_whole_mapping(
+            lambda amount: {"share": add_age_groups(change_entries(amount))},
+            by_quintile([1.0, 3.0]),
+        )
+
+
+def test_whole_mapping_with_a_missing_combination_fails() -> None:
+    """A result that gives an age group for one parameter entry and not for another fails."""
+    amount = by_quintile([1.0, 3.0])
+    # The complete result is valid, so only the missing row can make the second call fail.
+    assert len(call_whole_mapping(lambda x: {"share": add_age_groups(x)}, amount)) == 4
+    with pytest.raises(ComputeStrategyError, match="combination of the dimensions"):
+        call_whole_mapping(lambda x: {"share": add_age_groups(x).iloc[:-1]}, amount)
+
+
+def test_whole_mapping_that_repeats_a_combination_fails() -> None:
+    """A result that gives the same age group of the same parameter entry twice fails."""
+    amount = by_quintile([1.0, 3.0])
+    # The result without the repeat is valid, so only the repeat can make the last call fail.
+    assert len(call_whole_mapping(lambda x: {"share": add_age_groups(x)}, amount)) == 4
+    with pytest.raises(ComputeStrategyError, match="more than one value"):
+        call_whole_mapping(
+            lambda x: {"share": add_age_groups(x).iloc[[0, 1, 2, 3, 0]]}, amount
+        )
+
+
+def test_whole_mapping_that_adds_an_unknown_dimension_fails() -> None:
+    """A result that adds a dimension that is not in `strategies.DIMENSIONS` fails, and the
+    message names the dimension.
+    """
+    with pytest.raises(ComputeStrategyError, match="region"):
+        call_whole_mapping(
+            lambda amount: {
+                "share": amount.rename("value")
+                .reset_index()
+                .assign(region="north")
+                .set_index(["wealth_quintile", "region"])["value"]
+            },
+            by_quintile([1.0, 3.0]),
+        )
+
+
+@pytest.mark.parametrize(
+    "with_ages, without_ages", [("first", "second"), ("second", "first")]
+)
+def test_whole_mapping_values_with_different_dimensions_fail(
+    with_ages: str, without_ages: str
+) -> None:
+    """A dict of Series fails if one Series adds age groups and another does not."""
+    amount = by_quintile([1.0, 3.0])
+    # Each Series is valid on its own, so only the difference can make the last call fail.
+    assert len(call_whole_mapping(lambda x: {with_ages: add_age_groups(x)}, amount)) == 4
+    assert len(call_whole_mapping(lambda x: {without_ages: x}, amount)) == 2
+    with pytest.raises(ComputeStrategyError, match="example"):
+        call_whole_mapping(
+            lambda x: {
+                name: add_age_groups(x) if name == with_ages else x
+                for name in ["first", "second"]
+            },
+            amount,
+        )
+
+
 def consumer_call(
     name: str, parameters: dict[str, pd.DataFrame], units: dict[str, str]
 ) -> pd.DataFrame:
@@ -145,6 +305,9 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
     assert REGISTRY.get_strategy_names() == [
         "assumed_cv_consumer_sd",
         "consumer_sd",
+        "estimate_consumer_sd_by_age",
+        "estimate_consumption_mean_by_age",
+        "estimate_consumption_sd_by_age",
         "gf_baseline_share",
         "government_rice_baseline_coverage",
         "government_rice_fortifiability",

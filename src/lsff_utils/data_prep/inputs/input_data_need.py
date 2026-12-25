@@ -197,11 +197,6 @@ def check_kinds(kinds: Sequence[DataNeedKind]) -> None:
             )
 
 
-def _is_nigeria_arm(arm: Arm) -> bool:
-    """Only Nigeria arms require the data need."""
-    return arm.location == "nigeria"
-
-
 def _is_iron_arm(arm: Arm) -> bool:
     """Only arms that fortify with iron require the data need."""
     return "iron" in arm.fortificants
@@ -213,7 +208,6 @@ def _is_india_rice_arm(arm: Arm) -> bool:
 
 
 _CONSUMPTION = DataNeedGroupKind(name="consumption")
-_U5_CONSUMPTION = DataNeedGroupKind(name="u5_consumption")
 _PARTIAL_COVERAGE_AMOUNT = DataNeedGroupKind(name="partial_coverage_amount")
 _HEMOGLOBIN_PREGNANT = DataNeedGroupKind(name="hemoglobin_pregnant", scope=Scope.LOCATION)
 _HEMOGLOBIN_NOT_PREGNANT = DataNeedGroupKind(
@@ -224,18 +218,6 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
     DataNeedKind(short_name="share", group_kind=_CONSUMPTION, unit="proportion"),
     DataNeedKind(short_name="mean", group_kind=_CONSUMPTION, unit="g/day"),
     DataNeedKind(short_name="sd", group_kind=_CONSUMPTION, unit="g/day"),
-    DataNeedKind(
-        short_name="mean",
-        group_kind=_U5_CONSUMPTION,
-        unit="g/day",
-        required=_is_nigeria_arm,
-    ),
-    DataNeedKind(
-        short_name="sd",
-        group_kind=_U5_CONSUMPTION,
-        unit="g/day",
-        required=_is_nigeria_arm,
-    ),
     DataNeedKind(
         short_name="mean",
         group_kind=_PARTIAL_COVERAGE_AMOUNT,

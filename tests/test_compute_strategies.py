@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 import pytest
@@ -10,10 +11,20 @@ import pytest
 from lsff_utils.data_prep.strategies import ComputeStrategyError, StrategyRegistry
 from tests.conftest import make_parameters
 
+if TYPE_CHECKING:
+    from typing import Callable
+
 REGISTRY = StrategyRegistry()
 QUINTILES = ["1", "2", "3", "4", "5"]
 INDIA_HCES = Path(__file__).parent / "fixtures" / "india_hces"
 HCES_DIMENSIONS = ["sex", "age_start", "age_end", "wealth_quintile"]
+NIGERIA_CONSUMPTION = Path(__file__).parent / "fixtures" / "nigeria_consumption"
+SEXES = ["female", "male"]
+VEHICLES = ["wheat", "rice", "salt", "bouillon"]
+ESTIMATE_MEAN = "estimate_consumption_mean_by_age"
+ESTIMATE_SD = "estimate_consumption_sd_by_age"
+ESTIMATE_CONSUMER_SD = "estimate_consumer_sd_by_age"
+BY_AGE_STRATEGIES = [ESTIMATE_MEAN, ESTIMATE_SD, ESTIMATE_CONSUMER_SD]
 PROPORTIONS = {
     name: "proportion"
     for name in [
@@ -122,6 +133,36 @@ def test_strategies_are_registered() -> None:
                 "proportion_purchased": "proportion",
             },
             False,
+        ),
+        "estimate_consumption_mean_by_age": (
+            {
+                "wra_mean": "g/day",
+                "u5_mean": "g/day",
+                "u5_quintile_probability": "proportion",
+            },
+            True,
+        ),
+        "estimate_consumption_sd_by_age": (
+            {
+                "wra_mean": "g/day",
+                "wra_sd": "g/day",
+                "u5_mean": "g/day",
+                "u5_sd": "g/day",
+                "u5_quintile_probability": "proportion",
+            },
+            True,
+        ),
+        "estimate_consumer_sd_by_age": (
+            {
+                "wra_share": "proportion",
+                "wra_mean": "g/day",
+                "wra_survey_sd": "g/day",
+                "u5_share": "proportion",
+                "u5_mean": "g/day",
+                "u5_survey_sd": "g/day",
+                "u5_quintile_probability": "proportion",
+            },
+            True,
         ),
     }
     for name, (units, whole_mapping) in expected.items():
@@ -427,3 +468,339 @@ def test_purchased_gf_baseline_coverage_rounds_only_the_square_root() -> None:
         PROPORTIONS,
     )
     assert values == pytest.approx([0.777 * 0.331 * 0.13], rel=1e-12)
+
+
+def by_sex_and_quintile(values: list[float]) -> pd.DataFrame:
+    """A parameter table by sex and wealth quintile. The five values of women come first."""
+    entries = [(sex, quintile) for sex in SEXES for quintile in QUINTILES]
+    return pd.DataFrame(entries, columns=["sex", "wealth_quintile"]).assign(value=values)
+
+
+def survey_tables(vehicle: str) -> dict[str, pd.DataFrame]:
+    """The table by sex and wealth quintile of each survey parameter of a vehicle.
+
+    `survey.csv` holds the NFCMS and INTAKE values from the old literature extract, and the
+    probabilities from the Nigeria DHS extract. A blank cell means that the value applies to
+    every entry. The wheat tables are valid for each of the three by-age strategies.
+    """
+    survey = pd.read_csv(NIGERIA_CONSUMPTION / "survey.csv", dtype={"wealth_quintile": str})
+    survey = survey[survey["vehicle"].isna() | (survey["vehicle"] == vehicle)]
+    tables = {}
+    for parameter, rows in survey.groupby("parameter"):
+        values = [
+            rows.loc[
+                (rows["sex"].isna() | (rows["sex"] == sex))
+                & (rows["wealth_quintile"].isna() | (rows["wealth_quintile"] == quintile)),
+                "value",
+            ].item()
+            for sex in SEXES
+            for quintile in QUINTILES
+        ]
+        tables[str(parameter)] = by_sex_and_quintile(values)
+    return tables
+
+
+def estimate(name: str, tables: dict[str, pd.DataFrame]) -> pd.Series:
+    """Call a by-age strategy with the survey tables that it takes.
+
+    The survey SDs of the consumer strategy are the `wra_sd` and `u5_sd` tables. The result
+    is indexed by sex, age_start, age_end and wealth_quintile.
+    """
+    strategy = REGISTRY.get_strategy(name)
+    available = {
+        **tables,
+        "wra_survey_sd": tables["wra_sd"],
+        "u5_survey_sd": tables["u5_sd"],
+    }
+    taken = {parameter: available[parameter] for parameter in strategy.units}
+    result = strategy.call(make_parameters(taken, strategy.units))
+    dimensions = ["sex", "age_start", "age_end", "wealth_quintile"]
+    return result.set_index(dimensions)["value"].sort_index()
+
+
+def assert_matches_nigeria_results(name: str, vehicle: str, statistic: str) -> None:
+    """The strategy's values equal the 30 rows of a vehicle's statistic in `expected.csv`.
+
+    `expected.csv` is a frozen copy of the Nigeria amounts that `prep_extracted.ipynb` wrote
+    to `0100_data_prep/results/`.
+    """
+    expected = pd.read_csv(
+        NIGERIA_CONSUMPTION / "expected.csv", dtype={"wealth_quintile": str}
+    )
+    expected = expected[
+        (expected["vehicle"] == vehicle) & (expected["statistic"] == statistic)
+    ]
+    dimensions = ["sex", "age_start", "age_end", "wealth_quintile"]
+    wanted = expected.set_index(dimensions)["value"].to_dict()
+    assert len(wanted) == 30
+
+    actual = estimate(name, survey_tables(vehicle))
+    assert len(actual) == 30
+    for age in ["age_start", "age_end"]:
+        assert pd.api.types.is_float_dtype(actual.index.get_level_values(age))
+    assert actual.to_dict() == pytest.approx(wanted, rel=1e-12, abs=0.0)
+
+
+@pytest.mark.parametrize("vehicle", VEHICLES)
+def test_estimate_consumption_mean_matches_nigeria_results(vehicle: str) -> None:
+    """For each vehicle, the means equal the 30 `mean` rows of
+    `fixtures/nigeria_consumption/expected.csv`, from the values in its `survey.csv`.
+    """
+    assert_matches_nigeria_results(ESTIMATE_MEAN, vehicle, "mean")
+
+
+@pytest.mark.parametrize("vehicle", ["salt", "bouillon"])
+def test_estimate_consumption_sd_matches_nigeria_results(vehicle: str) -> None:
+    """For salt and bouillon, the SDs equal the 30 `sd` rows of
+    `fixtures/nigeria_consumption/expected.csv`, from the values in its `survey.csv`.
+    """
+    assert_matches_nigeria_results(ESTIMATE_SD, vehicle, "sd")
+
+
+@pytest.mark.parametrize("vehicle", ["wheat", "rice"])
+def test_estimate_consumer_sd_matches_nigeria_results(vehicle: str) -> None:
+    """For wheat and rice, the SDs equal the 30 `sd` rows of
+    `fixtures/nigeria_consumption/expected.csv`, from the values in its `survey.csv`.
+    """
+    assert_matches_nigeria_results(ESTIMATE_CONSUMER_SD, vehicle, "sd")
+
+
+def select_sex(table: pd.DataFrame, sex: str) -> pd.Series:
+    """The values of one sex, indexed by wealth quintile."""
+    return table[table["sex"] == sex].set_index("wealth_quintile")["value"]
+
+
+@pytest.mark.parametrize("sex", SEXES)
+@pytest.mark.parametrize("vehicle", VEHICLES)
+def test_estimated_u5_means_average_to_the_survey_mean(vehicle: str, sex: str) -> None:
+    """The means of ages 0 to 5, weighted by the wealth quintile probabilities, equal the
+    `u5_mean` of each sex.
+    """
+    tables = survey_tables(vehicle)
+    means = estimate(ESTIMATE_MEAN, tables).loc[(sex, 0.0, 5.0)]
+    probabilities = select_sex(tables["u5_quintile_probability"], sex)
+    u5_mean = select_sex(tables["u5_mean"], sex)["1"]
+    assert len(means) == 5
+    assert (probabilities * means).sum() == pytest.approx(u5_mean, rel=1e-12)
+
+
+@pytest.mark.parametrize("sex", SEXES)
+@pytest.mark.parametrize("vehicle", VEHICLES)
+def test_estimated_u5_sds_give_the_total_variance(vehicle: str, sex: str) -> None:
+    """For ages 0 to 5 of each sex, the weighted variance between the quintile means plus the
+    weighted average of the squared SDs equals `u5_sd` squared.
+    """
+    tables = survey_tables(vehicle)
+    means = estimate(ESTIMATE_MEAN, tables).loc[(sex, 0.0, 5.0)]
+    sds = estimate(ESTIMATE_SD, tables).loc[(sex, 0.0, 5.0)]
+    probabilities = select_sex(tables["u5_quintile_probability"], sex)
+    u5_mean = select_sex(tables["u5_mean"], sex)["1"]
+    u5_sd = select_sex(tables["u5_sd"], sex)["1"]
+    assert len(means) == len(sds) == 5
+    between = (probabilities * (means - u5_mean) ** 2).sum()
+    within = (probabilities * sds**2).sum()
+    assert between + within == pytest.approx(u5_sd**2, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    "name, wra_parameter", [(ESTIMATE_MEAN, "wra_mean"), (ESTIMATE_SD, "wra_sd")]
+)
+@pytest.mark.parametrize("vehicle", VEHICLES)
+def test_estimate_keeps_the_wra_values_for_adult_women(
+    vehicle: str, name: str, wra_parameter: str
+) -> None:
+    """For women aged 15 to 125, the mean and the SD in each wealth quintile are those of
+    WRA."""
+    tables = survey_tables(vehicle)
+    values = estimate(name, tables).loc[("female", 15.0, 125.0)]
+    wanted = select_sex(tables[wra_parameter], "female")
+    assert values.to_dict() == pytest.approx(wanted.to_dict(), rel=1e-12)
+
+
+@pytest.mark.parametrize("sex, change", [("female", 0.01), ("male", -0.01)])
+@pytest.mark.parametrize("name", BY_AGE_STRATEGIES)
+def test_estimate_fails_if_probabilities_do_not_sum_to_one(
+    name: str, sex: str, change: float
+) -> None:
+    """Each of the three by-age strategies fails if the wealth quintile
+    probabilities of one sex do not sum to 1.
+    """
+    tables = survey_tables("wheat")
+    table = tables["u5_quintile_probability"]
+    table.loc[(table["sex"] == sex) & (table["wealth_quintile"] == "3"), "value"] += change
+    with pytest.raises(ComputeStrategyError, match="(?i)probabilit"):
+        estimate(name, tables)
+
+
+@pytest.mark.parametrize(
+    "dimension, entry, message",
+    [("wealth_quintile", "5", "(?i)quintile"), ("sex", "male", "(?i)sex")],
+)
+@pytest.mark.parametrize("name", BY_AGE_STRATEGIES)
+def test_estimate_fails_without_every_sex_and_wealth_quintile(
+    name: str, dimension: str, entry: str, message: str
+) -> None:
+    """Each of the three by-age strategies fails if its parameters lack a wealth
+    quintile or a sex.
+    """
+    tables = {
+        parameter: table[table[dimension] != entry]
+        for parameter, table in survey_tables("wheat").items()
+    }
+    # The probabilities that are left must sum to 1, or that check could fail instead.
+    probability = tables["u5_quintile_probability"]
+    shares = probability["value"] / probability.groupby("sex")["value"].transform("sum")
+    tables["u5_quintile_probability"] = probability.assign(value=shares)
+    with pytest.raises(ComputeStrategyError, match=message):
+        estimate(name, tables)
+
+
+@pytest.mark.parametrize("name", BY_AGE_STRATEGIES)
+def test_estimate_fails_with_a_total_wealth_quintile(name: str) -> None:
+    """Each of the three by-age strategies fails if its parameters have a `total`
+    wealth quintile entry."""
+    tables = {}
+    for parameter, table in survey_tables("wheat").items():
+        total = table[table["wealth_quintile"] == "1"].assign(wealth_quintile="total")
+        if parameter == "u5_quintile_probability":
+            # The probabilities still sum to 1, so that check cannot fail instead
+            total = total.assign(value=0.0)
+        tables[parameter] = pd.concat([table, total], ignore_index=True)
+    with pytest.raises(ComputeStrategyError, match="total"):
+        estimate(name, tables)
+
+
+@pytest.mark.parametrize(
+    "change_dimensions",
+    [
+        lambda table: table[table["sex"] == "female"].drop(columns="sex"),
+        # With one age group, the probabilities of each sex still sum to 1.
+        lambda table: table.assign(age_start=0.0, age_end=5.0),
+    ],
+    ids=["without_sex", "with_age"],
+)
+@pytest.mark.parametrize("name", BY_AGE_STRATEGIES)
+def test_estimate_fails_for_other_dimensions(
+    name: str, change_dimensions: Callable[[pd.DataFrame], pd.DataFrame]
+) -> None:
+    """Each of the three by-age strategies fails if its parameters do not vary by
+    sex, or if they also vary by age.
+    """
+    tables = {
+        parameter: change_dimensions(table)
+        for parameter, table in survey_tables("wheat").items()
+    }
+    with pytest.raises(ComputeStrategyError, match="(?i)sex") as error:
+        estimate(name, tables)
+    # `Strategy.call` says "must return" about a bad result. The strategy must fail before.
+    assert "must return" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "probabilities",
+    [
+        # The weighted average of the WRA means is 22 and the unweighted average is 30.
+        [0.4, 0.3, 0.1, 0.1, 0.1],
+        # The weighted average of the WRA means is 38 and the unweighted average is 30.
+        [0.1, 0.1, 0.1, 0.3, 0.4],
+    ],
+    ids=["above", "below"],
+)
+@pytest.mark.parametrize("name", BY_AGE_STRATEGIES)
+def test_estimate_fails_if_quintile_means_are_far_from_the_u5_mean(
+    name: str, probabilities: list[float]
+) -> None:
+    """Each of the three by-age strategies fails if the unweighted average of the
+    quintile means of children under 5 differs from `u5_mean` by more than 10%.
+    """
+    # The variance between quintiles is 176, so its CV is at most √176 / 22 = 0.60. That is
+    # below the CVs of children under 5 (0.76 and 0.88), so the variance check cannot fail.
+    tables = {
+        **survey_tables("wheat"),
+        "wra_mean": by_sex_and_quintile([10.0, 20.0, 30.0, 40.0, 50.0] * 2),
+        "u5_quintile_probability": by_sex_and_quintile(probabilities * 2),
+    }
+    with pytest.raises(ComputeStrategyError, match="(?i)average|differ|10 ?%"):
+        estimate(name, tables)
+
+
+def test_estimate_allows_quintile_means_within_10_percent_of_the_u5_mean() -> None:
+    """The unweighted average of the quintile means of one sex can be 9% from `u5_mean`, and
+    the mean strategy fails if it is 11% from it."""
+    even = [0.2] * 5
+    tables = {
+        **survey_tables("wheat"),
+        "wra_mean": by_sex_and_quintile([10.0, 20.0, 30.0, 40.0, 50.0] * 2),
+    }
+    # The unweighted average of the WRA means is 30. The weighted average for men is 27.6,
+    # and 30 / 27.6 is 1.087.
+    tables["u5_quintile_probability"] = by_sex_and_quintile(
+        [*even, 0.26, 0.2, 0.2, 0.2, 0.14]
+    )
+    assert len(estimate(ESTIMATE_MEAN, tables)) == 30
+    # The weighted average for men is 27, and 30 / 27 is 1.111
+    tables["u5_quintile_probability"] = by_sex_and_quintile(
+        [*even, 0.275, 0.2, 0.2, 0.2, 0.125]
+    )
+    with pytest.raises(ComputeStrategyError, match="average"):
+        estimate(ESTIMATE_MEAN, tables)
+
+
+@pytest.mark.parametrize(
+    "name, parameter",
+    [
+        (ESTIMATE_MEAN, "wra_mean"),
+        (ESTIMATE_MEAN, "u5_mean"),
+        (ESTIMATE_SD, "wra_sd"),
+        (ESTIMATE_SD, "u5_sd"),
+        (ESTIMATE_CONSUMER_SD, "wra_share"),
+        (ESTIMATE_CONSUMER_SD, "u5_share"),
+    ],
+)
+def test_estimate_fails_if_wra_varies_by_sex_or_u5_by_quintile(
+    name: str, parameter: str
+) -> None:
+    """The WRA values must be the same for both sexes, and the values of children under 5
+    must be the same for every wealth quintile of a sex."""
+    tables = survey_tables("wheat")
+    table = tables[parameter]
+    one_entry = (table["sex"] == "male") & (table["wealth_quintile"] == "3")
+    table.loc[one_entry, "value"] *= 1.01
+    with pytest.raises(ComputeStrategyError, match="must be the same for every entry"):
+        estimate(name, tables)
+
+
+@pytest.mark.parametrize("name", BY_AGE_STRATEGIES)
+def test_estimate_fails_if_the_male_to_female_ratio_is_not_constant(name: str) -> None:
+    """Each of the three by-age strategies fails if a WRA quintile mean is 0, because
+    the male to female ratio of that quintile is then not defined.
+    """
+    # Quintile 3 has a probability of about 0.2 for both sexes, so the weighted average of
+    # the WRA means is close to the unweighted average of 32.
+    tables = {
+        **survey_tables("wheat"),
+        "wra_mean": by_sex_and_quintile([40.0, 40.0, 0.0, 40.0, 40.0] * 2),
+    }
+    with pytest.raises(ComputeStrategyError, match="(?i)ratio"):
+        estimate(name, tables)
+
+
+@pytest.mark.parametrize("sex", SEXES)
+@pytest.mark.parametrize("name", [ESTIMATE_SD, ESTIMATE_CONSUMER_SD])
+def test_estimate_sd_fails_if_variance_between_quintiles_is_too_large(
+    name: str, sex: str
+) -> None:
+    """Both SD strategies fail if the variance between the quintile means of a sex is not
+    below its total variance.
+    """
+    # With shares of 1, the SD over everyone in the consumer strategy is the survey SD.
+    tables = {
+        **survey_tables("wheat"),
+        "wra_share": by_sex_and_quintile([1.0] * 10),
+        "u5_share": by_sex_and_quintile([1.0] * 10),
+    }
+    # The variance between the quintile means is above 100 for both sexes.
+    table = tables["u5_sd"]
+    table.loc[table["sex"] == sex, "value"] = 1.0
+    with pytest.raises(ComputeStrategyError, match="(?i)varianc"):
+        estimate(name, tables)
