@@ -4,27 +4,50 @@ consumption:
   decider: unknown
   date_of_decision: unknown
   sources:
-    share:
-      citation: 'Literature extraction: INTAKE'
-      file: nigeria_rice_consumption_share.csv
+    wra_share:
+      citation: 'Literature extraction: INTAKE, women aged 15 to 50'
+      file: nigeria_rice_wra_consumption_share.csv
       units: proportion
-    mean:
-      citation: 'Literature extraction: NFCMS, Tables 172 and 173, p 223 and 224'
-      file: nigeria_rice_consumption_mean.csv
+    wra_mean:
+      citation: 'Literature extraction: NFCMS, Table 172, p 224, women aged 15 to 50'
+      file: nigeria_rice_wra_consumption_mean.csv
       units: g/day
-    sd:
-      citation: 'Derived from NFCMS, Tables 172 and 173, p 223 and 224: literature CV applied to consumers'
-      file: nigeria_rice_consumption_sd.csv
+    wra_sd:
+      citation: 'Literature extraction: NFCMS, Table 172, p 224, women aged 15 to 50'
+      file: nigeria_rice_wra_consumption_sd.csv
       units: g/day
+    u5_share:
+      citation: 'Literature extraction: INTAKE, women aged 15 to 50, all wealth quintiles'
+      value: 0.536
+      units: proportion
+    u5_mean:
+      citation: 'Literature extraction: NFCMS, Table 173, p 223, children under 5'
+      file: nigeria_rice_u5_consumption_mean.csv
+      units: g/day
+    u5_sd:
+      citation: 'Literature extraction: NFCMS, Table 173, p 223, children under 5'
+      file: nigeria_rice_u5_consumption_sd.csv
+      units: g/day
+    dhs:
+      citation: Nigeria DHS 2023-2024
+      values:
+        u5_wealth_quintile_probabilities:
+          metric: wealth_quintile_probabilities
+          pregnant: not_pregnant
+          age_start: 0
+          age_end: 5
+          units: proportion
   data_needs:
     share:
       compute_strategy: identity
       parameters:
-        value: share
+        value: wra_share
     mean:
-      compute_strategy: identity
+      compute_strategy: estimate_consumption_mean_by_age
       parameters:
-        value: mean
+        wra_mean: wra_mean
+        u5_mean: u5_mean
+        u5_quintile_probability: dhs.u5_wealth_quintile_probabilities
     sd:
       reason: 'Nigeria rice SDs from the NFCMS CV applied to consumers (CONSUMPTION_DISTRIBUTION.md section
         4, in git history before PR 95): per capita, the NFCMS SDs as published make consumer variance
@@ -32,9 +55,15 @@ consumption:
         The NFCMS SDs for children under 5 (Table 173) make it negative too, at national WRA coverage'
       decider: Nathaniel
       date_of_decision: 2026-10-09
-      compute_strategy: identity
+      compute_strategy: estimate_consumer_sd_by_age
       parameters:
-        value: sd
+        wra_share: wra_share
+        wra_mean: wra_mean
+        wra_survey_sd: wra_sd
+        u5_share: u5_share
+        u5_mean: u5_mean
+        u5_survey_sd: u5_sd
+        u5_quintile_probability: dhs.u5_wealth_quintile_probabilities
 
 fortifiability:
   reason: No recorded decision

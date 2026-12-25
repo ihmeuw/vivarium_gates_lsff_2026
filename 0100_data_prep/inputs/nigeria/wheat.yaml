@@ -4,36 +4,65 @@ consumption:
   decider: unknown
   date_of_decision: unknown
   sources:
-    share:
-      citation: 'Literature extraction: NFCMS, Table 146, p 191'
-      file: nigeria_wheat_consumption_share.csv
+    wra_share:
+      citation: 'Literature extraction: NFCMS, Table 146, p 191, women aged 15 to 50'
+      file: nigeria_wheat_wra_consumption_share.csv
       units: proportion
-    mean:
-      citation: 'Literature extraction: NFCMS, Tables 147 and 148, p 193 and 194'
-      file: nigeria_wheat_consumption_mean.csv
+    wra_mean:
+      citation: 'Literature extraction: NFCMS, Table 147, p 193, women aged 15 to 50'
+      file: nigeria_wheat_wra_consumption_mean.csv
       units: g/day
-    sd:
-      citation: 'Derived from NFCMS, Tables 147 and 148, p 193 and 194: literature CV applied to consumers'
-      file: nigeria_wheat_consumption_sd.csv
+    wra_sd:
+      citation: 'Literature extraction: NFCMS, Table 147, p 193, women aged 15 to 50'
+      file: nigeria_wheat_wra_consumption_sd.csv
       units: g/day
+    u5_share:
+      citation: 'Literature extraction: NFCMS, Table 146, p 191, women aged 15 to 50, all wealth quintiles'
+      value: 0.282
+      units: proportion
+    u5_mean:
+      citation: 'Literature extraction: NFCMS, Table 148, p 194, children under 5'
+      file: nigeria_wheat_u5_consumption_mean.csv
+      units: g/day
+    u5_sd:
+      citation: 'Literature extraction: NFCMS, Table 148, p 194, children under 5'
+      file: nigeria_wheat_u5_consumption_sd.csv
+      units: g/day
+    dhs:
+      citation: Nigeria DHS 2023-2024
+      values:
+        u5_wealth_quintile_probabilities:
+          metric: wealth_quintile_probabilities
+          pregnant: not_pregnant
+          age_start: 0
+          age_end: 5
+          units: proportion
   data_needs:
     share:
       compute_strategy: identity
       parameters:
-        value: share
+        value: wra_share
     mean:
-      compute_strategy: identity
+      compute_strategy: estimate_consumption_mean_by_age
       parameters:
-        value: mean
+        wra_mean: wra_mean
+        u5_mean: u5_mean
+        u5_quintile_probability: dhs.u5_wealth_quintile_probabilities
     sd:
       reason: NFCMS usual-intake SDs are incompatible with the zero-inflated model at 19-35% coverage;
         give consumers the NFCMS CV (CONSUMPTION_DISTRIBUTION.md section 4, in git history before PR 95).
-        The same applies to children under 5
+        The same applies to children under 5, at national WRA coverage
       decider: Nathaniel
       date_of_decision: 2026-10-02
-      compute_strategy: identity
+      compute_strategy: estimate_consumer_sd_by_age
       parameters:
-        value: sd
+        wra_share: wra_share
+        wra_mean: wra_mean
+        wra_survey_sd: wra_sd
+        u5_share: u5_share
+        u5_mean: u5_mean
+        u5_survey_sd: u5_sd
+        u5_quintile_probability: dhs.u5_wealth_quintile_probabilities
 
 fortifiability:
   reason: No recorded decision
