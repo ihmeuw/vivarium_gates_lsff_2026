@@ -24,7 +24,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any
 
-    from lsff_utils.data_prep.inputs.input_data_need import InputDataNeed, ParameterReference
+    from lsff_utils.data_prep.inputs.input_data_need import InputDataNeed
+    from lsff_utils.data_prep.inputs.source import ParameterReference
 
 _QUINTILES = ("1", "2", "3", "4", "5")
 _TOTAL = "total"
