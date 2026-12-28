@@ -93,7 +93,7 @@ def calculate_coverage_needs(needs: Mapping[str, DataNeed], arm: Arm) -> list[Da
         name = _BASELINE_EFFECTIVE_COVERAGE.format(fortificant=fortificant)
         try:
             current_coverage = calculate_current_coverage(
-                any_coverage=results[f"{fortificant}_baseline_coverage"],
+                any_coverage=results[f"{fortificant}_baseline_any_coverage"],
                 full_coverage=results[
                     _BASELINE_FULL_COVERAGE.format(fortificant=fortificant)
                 ],
@@ -241,7 +241,7 @@ def _add_partial_coverage_defaults(
             "is partly covered."
         )
     for fortificant in arm.fortificants:
-        any_coverage = tables[f"{fortificant}_baseline_coverage"]
+        any_coverage = tables[f"{fortificant}_baseline_any_coverage"]
         results[_BASELINE_FULL_COVERAGE.format(fortificant=fortificant)] = any_coverage.copy()
     for name in (_PARTIAL_MEAN, _PARTIAL_SD):
         results[name] = pd.DataFrame({strategies.VALUE: [0.0]})

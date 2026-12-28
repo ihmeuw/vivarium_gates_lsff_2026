@@ -54,7 +54,7 @@ fortifiability:
           metric: proportion_purchased
           units: proportion
 
-folate_baseline_coverage:
+folate_baseline_any_coverage:
   reason: India wheat baseline share fortified = consolidation 0.15 x sqrt(5% compliance) = 0.15 x 0.2236;
     see folate_baseline_effectiveness. Confirm with GF
   decider: Nathaniel
@@ -162,7 +162,7 @@ folate_intervention_concentration:
       value: 0.1
       units: mcg/g
 
-iron_baseline_coverage:
+iron_baseline_any_coverage:
   reason: India wheat baseline share fortified = consolidation 0.15 x sqrt(5% compliance) = 0.15 x 0.2236;
     see iron_baseline_effectiveness. Confirm with GF
   decider: Nathaniel

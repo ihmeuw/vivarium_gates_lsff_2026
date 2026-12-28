@@ -42,7 +42,7 @@ CONSUMPTION_DIRECTORIES = {
 }
 # The directory of each measure under `baseline_fortification/`
 BASELINE_DIRECTORIES = {
-    "coverage": "any_coverage",
+    "any_coverage": "any_coverage",
     "full_coverage": "full_coverage",
     "effectiveness": "effectiveness",
     "concentration": "concentration",

@@ -39,7 +39,7 @@ def make_arm_tables(*fortificants):
         "fortifiability": make_table([0.9]),
     }
     for fortificant in fortificants:
-        tables[f"{fortificant}_baseline_coverage"] = make_table(
+        tables[f"{fortificant}_baseline_any_coverage"] = make_table(
             [0.4, 0.6], wealth_quintile=QUINTILES
         )
         tables[f"{fortificant}_baseline_effectiveness"] = make_table([0.5])
@@ -87,7 +87,7 @@ def read_todays_results(path):
 def test_full_coverage_defaults_to_any_coverage():
     """With no full coverage and no partial amount, full coverage equals the fortificant's baseline coverage."""
     tables = make_arm_tables("iron", "folate")
-    tables["folate_baseline_coverage"] = make_table([0.1])
+    tables["folate_baseline_any_coverage"] = make_table([0.1])
     result = calculate_coverage(tables, ["iron", "folate"])
     check_table(
         result["iron_baseline_full_coverage"],
@@ -306,7 +306,7 @@ def test_consumption_share_of_one_population_can_vary_by_wealth_quintile():
 def test_each_fortificant_uses_its_own_tables():
     """Iron and folate with different coverage and effectiveness give different effective coverage."""
     tables = make_arm_tables("iron", "folate")
-    tables["folate_baseline_coverage"] = make_table([0.1])
+    tables["folate_baseline_any_coverage"] = make_table([0.1])
     tables["folate_intervention_effectiveness"] = make_table([1.0])
     result = calculate_coverage(tables, ["iron", "folate"])
     expected = {

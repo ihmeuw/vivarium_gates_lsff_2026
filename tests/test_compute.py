@@ -35,7 +35,7 @@ KINDS = [
         unit="proportion",
     ),
     FORTIFIABILITY,
-    DataNeedKind(short_name="{fortificant}_baseline_coverage", unit="proportion"),
+    DataNeedKind(short_name="{fortificant}_baseline_any_coverage", unit="proportion"),
     DataNeedKind(short_name="{fortificant}_baseline_effectiveness", unit="proportion"),
     DataNeedKind(
         short_name="{fortificant}_intervention_coverage",
@@ -86,7 +86,7 @@ def write_arm_file(inputs_dir, intervention_coverage=0.8):
             },
         },
         "fortifiability": make_need(0.9),
-        "iron_baseline_coverage": make_need(0.4),
+        "iron_baseline_any_coverage": make_need(0.4),
         "iron_baseline_effectiveness": make_need(0.5),
         "iron_intervention_coverage": make_need(intervention_coverage),
         "iron_intervention_effectiveness": make_need(0.7),
@@ -222,7 +222,7 @@ def test_outputs_of_an_arm_file(small_inputs_dir):
     expected_tables = {
         "consumption/share": make_quintile_table([0.5, 0.6, 0.7, 0.8, 0.9]),
         "fortifiability": make_number(0.9),
-        "iron_baseline_coverage": make_number(0.4),
+        "iron_baseline_any_coverage": make_number(0.4),
         "iron_baseline_full_coverage": make_number(0.4),
         "iron_baseline_effectiveness": make_number(0.5),
         "iron_intervention_coverage": make_number(0.8),

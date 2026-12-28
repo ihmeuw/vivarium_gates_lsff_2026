@@ -60,7 +60,7 @@ fortifiability:
           metric: non_government_rice_proportion_purchased
           units: proportion
 
-folate_baseline_coverage:
+folate_baseline_any_coverage:
   reason: No recorded decision
   decider: unknown
   date_of_decision: unknown
@@ -182,7 +182,7 @@ folate_intervention_concentration:
       value: 1.3
       units: mcg/g
 
-iron_baseline_coverage:
+iron_baseline_any_coverage:
   reason: No recorded decision
   decider: unknown
   date_of_decision: unknown

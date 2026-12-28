@@ -112,7 +112,7 @@ def test_real_kinds_are_well_formed():
         "consumption.mean",
         "consumption.sd",
         "fortifiability",
-        "{fortificant}_baseline_coverage",
+        "{fortificant}_baseline_any_coverage",
         "{fortificant}_baseline_full_coverage",
         "{fortificant}_baseline_effectiveness",
         "{fortificant}_baseline_concentration",
