@@ -27,6 +27,10 @@ Rules:
   With ``whole_mapping=True`` it is called once, with each parameter as a pandas Series
   indexed by those dimensions, and returns a dict of Series. The result has every dimension
   and entry of the parameters. It can add dimensions, such as ``age_start`` and ``age_end``.
+* Return exactly what the model code needs, with all of its dimensions and entries. Only the
+  parameters are broadcast: before the call, each one is repeated over the dimensions that
+  it lacks and another parameter has. The result is not. It is written to the data need's
+  CSV as it is, except that the rows are sorted.
 """
 
 import math
