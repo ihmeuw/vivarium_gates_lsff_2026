@@ -142,6 +142,20 @@ def purchased_baseline_coverage(
     return proportion_purchased * baseline_share
 
 
+@compute_strategy(
+    units={
+        "consolidation": "proportion",
+        "compliance": "proportion",
+        "proportion_purchased": "proportion",
+    }
+)
+def purchased_gf_baseline_coverage(
+    consolidation: float, compliance: float, proportion_purchased: float
+) -> float:
+    """Proportion purchased times the GF baseline share, as `gf_baseline_share` gives it."""
+    return proportion_purchased * gf_baseline_share(consolidation, compliance)
+
+
 def _mixture_sd(share: float, mean: float, consumer_cv: float) -> float:
     """SD of a zero-inflated normal over everyone, given the consumers' CV."""
     consumer_mean = mean / share

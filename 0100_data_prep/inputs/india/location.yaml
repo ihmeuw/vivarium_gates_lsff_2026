@@ -119,8 +119,9 @@ birth_weight_disparities:
           units: g
 
 maternal_disorders_incidence_disparities:
-  reason: 'No recorded decision. These values do not match the DHS extract, so today''s values are kept
-    until the researchers review them. TODO: MIC-7910 remove the CSV when the lookup is supported'
+  reason: 'No recorded decision. These values come from an earlier DHS notebook that left out all living
+    women by mistake. They do not match the corrected DHS extract. Today''s values are kept until the
+    researchers review the new ones. TODO: MIC-7959 use the DHS lookup after that review'
   decider: unknown
   date_of_decision: unknown
   compute_strategy: identity

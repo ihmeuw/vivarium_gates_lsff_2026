@@ -31,43 +31,72 @@ consumption:
         value: hces.sd
 
 fortifiability:
-  reason: 'No recorded decision. TODO: MIC-7910 remove the CSV when the lookup is supported'
+  reason: No recorded decision
   decider: unknown
   date_of_decision: unknown
-  compute_strategy: identity
+  compute_strategy: purchased_fortifiability
   parameters:
-    value: extraction_build
+    consolidation: gates_foundation.consolidation
+    proportion_purchased: hces.proportion_purchased
   sources:
-    extraction_build:
-      citation: India HCES 2023-2024 and the Gates Foundation workbook, computed in prep_extracted.ipynb
-      file: india_salt_fortifiability.csv
-      units: proportion
+    gates_foundation:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      values:
+        consolidation:
+          metric: consolidation
+          year: 2035
+          wealth_quintile: total
+          units: proportion
+    hces:
+      citation: India HCES 2023-2024
+      values:
+        proportion_purchased:
+          metric: proportion_purchased
+          units: proportion
 
 iron_baseline_coverage:
-  reason: 'No recorded decision. TODO: MIC-7910 remove the CSV when the lookup is supported'
+  reason: No recorded decision
   decider: unknown
   date_of_decision: unknown
-  compute_strategy: identity
+  compute_strategy: purchased_gf_baseline_coverage
   parameters:
-    value: extraction_build
+    consolidation: gates_foundation.consolidation
+    compliance: gates_foundation.compliance
+    proportion_purchased: hces.proportion_purchased
   sources:
-    extraction_build:
-      citation: India HCES 2023-2024 and the Gates Foundation workbook, computed in prep_extracted.ipynb
-      file: india_salt_iron_baseline_coverage.csv
-      units: proportion
+    gates_foundation:
+      citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
+      values:
+        consolidation:
+          metric: consolidation
+          wealth_quintile: total
+          units: proportion
+        compliance:
+          metric: compliance
+          wealth_quintile: total
+          units: proportion
+    hces:
+      citation: India HCES 2023-2024
+      values:
+        proportion_purchased:
+          metric: proportion_purchased
+          units: proportion
 
 iron_baseline_effectiveness:
   reason: No recorded decision
   decider: unknown
   date_of_decision: unknown
-  compute_strategy: identity
+  compute_strategy: sqrt_compliance
   parameters:
-    value: extraction_build
+    compliance: gates_foundation.compliance
   sources:
-    extraction_build:
+    gates_foundation:
       citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
-      value: 0.57
-      units: proportion
+      values:
+        compliance:
+          metric: compliance
+          wealth_quintile: total
+          units: proportion
 
 iron_baseline_concentration:
   reason: No recorded decision
@@ -86,27 +115,35 @@ iron_intervention_coverage:
   reason: No recorded decision
   decider: unknown
   date_of_decision: unknown
-  compute_strategy: identity
+  compute_strategy: sqrt_compliance
   parameters:
-    value: extraction_build
+    compliance: gates_foundation.compliance
   sources:
-    extraction_build:
+    gates_foundation:
       citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
-      value: 0.92
-      units: proportion
+      values:
+        compliance:
+          metric: compliance
+          year: 2035
+          wealth_quintile: total
+          units: proportion
 
 iron_intervention_effectiveness:
   reason: No recorded decision
   decider: unknown
   date_of_decision: unknown
-  compute_strategy: identity
+  compute_strategy: sqrt_compliance
   parameters:
-    value: extraction_build
+    compliance: gates_foundation.compliance
   sources:
-    extraction_build:
+    gates_foundation:
       citation: GF Nutrition PST Background Data (updated 30 Sep 2026)
-      value: 0.92
-      units: proportion
+      values:
+        compliance:
+          metric: compliance
+          year: 2035
+          wealth_quintile: total
+          units: proportion
 
 iron_intervention_concentration:
   reason: No recorded decision

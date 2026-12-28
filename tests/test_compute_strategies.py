@@ -66,8 +66,8 @@ def call(name: str, tables: dict[str, pd.DataFrame], units: dict[str, str]) -> l
     return result["value"].tolist()
 
 
-def test_ported_strategies_are_registered() -> None:
-    """Each ported strategy is in the registry, with its units and whole_mapping."""
+def test_strategies_are_registered() -> None:
+    """Each strategy is in the registry, with its units and whole_mapping."""
     expected = {
         "consumer_sd": (
             {
@@ -111,6 +111,14 @@ def test_ported_strategies_are_registered() -> None:
             {
                 "baseline_share": "proportion",
                 "consolidation": "proportion",
+                "proportion_purchased": "proportion",
+            },
+            False,
+        ),
+        "purchased_gf_baseline_coverage": (
+            {
+                "consolidation": "proportion",
+                "compliance": "proportion",
                 "proportion_purchased": "proportion",
             },
             False,
@@ -388,3 +396,34 @@ def test_purchased_baseline_coverage_refuses_a_share_fortified_above_one() -> No
             },
             PROPORTIONS,
         )
+
+
+def test_purchased_gf_baseline_coverage_matches_india_salt_results() -> None:
+    """With GF current consolidation 0.035 and compliance 0.33, the values equal the India
+    salt fixture `expected_salt_any_coverage.csv` for all 50 entries."""
+    proportion_purchased = hces("salt_proportion_purchased")
+    assert len(proportion_purchased) == 50
+    assert_matches_india_results(
+        {
+            "consolidation": hces_constant(0.035),
+            "compliance": hces_constant(0.33),
+            "proportion_purchased": proportion_purchased,
+        },
+        "purchased_gf_baseline_coverage",
+        "salt_any_coverage",
+    )
+
+
+def test_purchased_gf_baseline_coverage_rounds_only_the_square_root() -> None:
+    """The square root of compliance is rounded half up to 2 decimal places, and the product
+    with the consolidation and the proportion purchased is not rounded."""
+    values = call(
+        "purchased_gf_baseline_coverage",
+        {
+            "consolidation": scalar(0.331),
+            "compliance": scalar(0.015625),  # √ is 0.125, which rounds half up to 0.13
+            "proportion_purchased": scalar(0.777),
+        },
+        PROPORTIONS,
+    )
+    assert values == pytest.approx([0.777 * 0.331 * 0.13], rel=1e-12)

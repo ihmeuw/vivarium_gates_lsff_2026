@@ -151,6 +151,7 @@ def test_compute_strategies_are_the_module_public_functions() -> None:
         "identity",
         "purchased_baseline_coverage",
         "purchased_fortifiability",
+        "purchased_gf_baseline_coverage",
         "scale_to_gf_total",
         "sqrt_compliance",
     ]
