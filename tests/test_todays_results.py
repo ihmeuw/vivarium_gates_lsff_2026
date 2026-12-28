@@ -39,12 +39,6 @@ CONSUMPTION_DIRECTORIES = {
     "consumption.sd": "amount/sd",
     "fortifiability": "fortifiability",
 }
-# Today's Nigeria amount files hold every age group. The inputs give children under 5 as
-# data needs of their own.
-U5_CONSUMPTION_DIRECTORIES = {
-    "u5_consumption.mean": "amount/mean",
-    "u5_consumption.sd": "amount/sd",
-}
 # The directory of each measure under `baseline_fortification/`
 BASELINE_DIRECTORIES = {
     "coverage": "any_coverage",
@@ -184,16 +178,7 @@ def _get_todays_arm_table(arm: Arm, name: str) -> pd.DataFrame:
     if name in CONSUMPTION_DIRECTORIES:
         directory = CONSUMPTION_DIRECTORIES[name]
         path = f"{vehicle}/vehicle_consumption/{directory}/{location}.csv"
-        table = _read_todays_file(name, path)
-        if location == "nigeria" and name in ("consumption.mean", "consumption.sd"):
-            table = table[table["age_start"] != 0]
-        return table
-
-    if location == "nigeria" and name in U5_CONSUMPTION_DIRECTORIES:
-        directory = U5_CONSUMPTION_DIRECTORIES[name]
-        path = f"{vehicle}/vehicle_consumption/{directory}/{location}.csv"
-        table = _read_todays_file(name, path)
-        return table[table["age_start"] == 0]
+        return _read_todays_file(name, path)
 
     if name in ("partial_coverage_amount.mean", "partial_coverage_amount.sd"):
         directory = f"baseline_fortification/{name.replace('.', '/')}"

@@ -10,6 +10,9 @@
           "enum": [
             "assumed_cv_consumer_sd",
             "consumer_sd",
+            "estimate_consumer_sd_by_age",
+            "estimate_consumption_mean_by_age",
+            "estimate_consumption_sd_by_age",
             "gf_baseline_share",
             "government_rice_baseline_coverage",
             "government_rice_fortifiability",
@@ -224,6 +227,9 @@
           "enum": [
             "assumed_cv_consumer_sd",
             "consumer_sd",
+            "estimate_consumer_sd_by_age",
+            "estimate_consumption_mean_by_age",
+            "estimate_consumption_sd_by_age",
             "gf_baseline_share",
             "government_rice_baseline_coverage",
             "government_rice_fortifiability",
@@ -714,71 +720,6 @@
                 }
               ],
               "description": "Value in proportion."
-            }
-          },
-          "type": "object"
-        },
-        "date_of_decision": {
-          "description": "The default date of decision of the data needs of the group.",
-          "type": "string"
-        },
-        "decider": {
-          "description": "The default decider of the data needs of the group.",
-          "type": "string"
-        },
-        "reason": {
-          "description": "The default reason of the data needs of the group.",
-          "type": "string"
-        },
-        "sources": {
-          "additionalProperties": {
-            "$ref": "#/definitions/source"
-          },
-          "description": "The sources that every data need of the group can use. Give each source a name of your choice.",
-          "properties": {
-            "dhs": {
-              "$ref": "#/definitions/dhs_source"
-            },
-            "gates_foundation": {
-              "$ref": "#/definitions/gates_foundation_source"
-            },
-            "hces": {
-              "$ref": "#/definitions/hces_source"
-            }
-          },
-          "type": "object"
-        }
-      },
-      "required": [
-        "sources",
-        "data_needs"
-      ],
-      "type": "object"
-    },
-    "u5_consumption": {
-      "additionalProperties": false,
-      "description": "A group of data needs that share one set of sources: u5_consumption.mean, u5_consumption.sd.",
-      "properties": {
-        "data_needs": {
-          "additionalProperties": false,
-          "description": "The data needs of the group. Each one has its own compute strategy and parameters.",
-          "minProperties": 1,
-          "properties": {
-            "mean": {
-              "allOf": [
-                {
-                  "$ref": "#/definitions/group_data_need"
-                }
-              ],
-              "description": "Value in g/day."
-            },
-            "sd": {
-              "allOf": [
-                {
-                  "$ref": "#/definitions/group_data_need"
-                }
-              ],
-              "description": "Value in g/day."
             }
           },
           "type": "object"

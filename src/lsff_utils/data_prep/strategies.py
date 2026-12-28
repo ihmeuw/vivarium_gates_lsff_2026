@@ -22,6 +22,8 @@ _UNIT_RANGES = {
     "g/day": (0.0, math.inf),
     "mcg/g": (0.0, math.inf),
 }
+DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_start", "age_end"})
+"""The dimensions that a data need can vary by."""
 IDENTITY = "identity"
 VALUE = "value"
 VALUE_NAME = "value_name"
@@ -285,30 +287,68 @@ def _check_values(result: Any, where: str) -> None:
 
 
 def _convert_mapping_to_long(
-    result: Any, index: pd.Index, dims: list[str], where: str
+    result: Any, index: pd.Index, parameter_dimensions: list[str], where: str
 ) -> pd.DataFrame:
-    """A whole_mapping result as a long table. Raise unless it covers every entry."""
+    """A whole_mapping result as a long table, with its dimension columns sorted by name.
+
+    `index` and `parameter_dimensions` are the entries and the dimensions of the parameters.
+    Each Series of the result is indexed by those dimensions, and by any of DIMENSIONS that
+    it adds, in any order.
+
+    Raise ComputeStrategyError unless every Series has the same dimensions, is finite, and
+    has one value for each entry of the parameters and each combination of the dimensions
+    that it adds, such as an age group.
+    """
+    # The result is a dict with values
     if not isinstance(result, dict) or not result:
         raise ComputeStrategyError(
             f"{where} must return a Series or a non-empty dict of Series."
         )
     frames = []
     for value_name, series in result.items():
-        if not isinstance(series, pd.Series) or series.index.names != index.names:
+        # Each value is a Series with rows
+        if not isinstance(series, pd.Series) or series.empty:
             raise ComputeStrategyError(
-                f"{where} must return a Series indexed by {dims} for '{value_name}'."
+                f"{where} must return a Series with at least one value for '{value_name}'."
             )
-        if not series.index.sort_values().equals(index):
-            raise ComputeStrategyError(
-                f"{where} must return a value for every entry of its parameters for "
-                f"'{value_name}'."
-            )
+        # Every number is finite
         if not pd.api.types.is_numeric_dtype(series) or not series.map(math.isfinite).all():
             raise ComputeStrategyError(
                 f"{where} returned non-finite values for '{value_name}'."
             )
-        frame = series.rename(VALUE).astype(float).to_frame()
-        frame = frame.reset_index() if dims else frame.reset_index(drop=True)
-        frame.insert(len(dims), VALUE_NAME, value_name)
-        frames.append(frame)
-    return pd.concat(frames, ignore_index=True)
+        frame = series.astype(float).rename(VALUE).to_frame()
+        # The index has no name when there are no dimensions
+        frame = frame.reset_index(drop=series.index.names == [None])
+        frames.append(frame.assign(**{VALUE_NAME: value_name}))
+    long = pd.concat(frames, ignore_index=True)
+
+    dimensions = sorted(set(long.columns) - {VALUE_NAME, VALUE})
+    # Every Series has the same dimensions. One that a Series does not have is blank here
+    if set(parameter_dimensions) - set(dimensions) or long[dimensions].isna().any(axis=None):
+        raise ComputeStrategyError(
+            f"{where} must return every Series indexed by {parameter_dimensions} and by the "
+            f"same added dimensions. The Series have {dimensions}."
+        )
+    added = [name for name in dimensions if name not in parameter_dimensions]
+    # Added dimensions are known
+    if set(added) - DIMENSIONS:
+        raise ComputeStrategyError(
+            f"{where} adds dimensions {sorted(set(added) - DIMENSIONS)} that are not in: "
+            f"{', '.join(sorted(DIMENSIONS))}."
+        )
+    # No row is repeated
+    if long.duplicated([*dimensions, VALUE_NAME]).any():
+        raise ComputeStrategyError(
+            f"{where} returned more than one value for the same {[*dimensions, VALUE_NAME]}."
+        )
+    if parameter_dimensions:
+        wide = long.pivot(
+            index=parameter_dimensions, columns=[VALUE_NAME, *added], values=VALUE
+        )
+        # No row is missing or extra
+        if not wide.index.equals(index) or wide.isna().any(axis=None):
+            raise ComputeStrategyError(
+                f"{where} must return a value for every entry of its parameters and every "
+                f"combination of the dimensions that it adds ({added}), and no others."
+            )
+    return long[[*dimensions, VALUE_NAME, VALUE]]
