@@ -1,36 +1,12 @@
-"""Compute strategies that turn a data need's sources into its values.
+"""Compute strategies: the functions that turn a data need's sources into its values.
 
-Every public function defined in this module is a compute strategy. Helper functions start
-with an underscore. To add a strategy, write a function and decorate it:
+A strategy must return exactly what the downstream model code expects as input. Nothing
+fills in or changes its result afterwards.
 
-    @compute_strategy(units={"compliance": "proportion"})
-    def gf_target(compliance: float) -> dict[str, float]:
-        \"\"\"GF compliance split equally between coverage and effectiveness.\"\"\"
-        split = round(sqrt(compliance), 2)
-        return {"coverage": split, "effectiveness": split}
-
-Then name it in a data need's ``compute_strategy`` in the YAML. The parameter names are the
-keys under that data need's ``parameters``.
-
-Rules:
-
-* Give every parameter a unit in ``units=``. Known units are listed in
-  ``lsff_utils.data_prep.strategies.UNITS``. Each value in the YAML gives its own unit, and
-  ``call`` converts it to the unit in ``units=`` before calling the strategy, so a strategy
-  never converts units. The conversions are in ``strategies.CONVERSIONS``.
-* Give it a docstring whose first line is a one-line summary, and type hints.
-* Name every parameter: no ``*args`` or ``**kwargs``.
-* Return a dict with every value of the data need. A data need with a single value named
-  ``value`` can return a bare number instead, or a bare Series with ``whole_mapping=True``.
-* Never read files. Sources do that.
-* By default it is called once per wealth quintile, sex or scenario entry, with floats.
-  With ``whole_mapping=True`` it is called once, with each parameter as a pandas Series
-  indexed by those dimensions, and returns a dict of Series. The result has every dimension
-  and entry of the parameters. It can add dimensions, such as ``age_start`` and ``age_end``.
-* Return exactly what the model code needs, with all of its dimensions and entries. Only the
-  parameters are broadcast: before the call, each one is repeated over the dimensions that
-  it lacks and another parameter has. The result is not. It is written to the data need's
-  CSV as it is, except that the rows are sorted.
+Every public function in this module is a strategy, and the YAML inputs name it in
+``compute_strategy``. Its parameters arrive in the units that ``units=`` gives, and all with
+the same dimensions. By default it is called once per entry, with floats. With
+``whole_mapping=True`` it is called once, with a Series for each parameter.
 """
 
 import math
