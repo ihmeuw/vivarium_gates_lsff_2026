@@ -7,8 +7,8 @@ import pandas as pd
 from hypothesis import given
 from hypothesis import strategies as gen
 
-from lsff_utils.data_prep import strategies
-from lsff_utils.data_prep.strategies import (
+from lsff_utils.data_prep.compute import strategies
+from lsff_utils.data_prep.compute.strategies import (
     CONVERSIONS,
     Strategy,
     StrategyRegistry,

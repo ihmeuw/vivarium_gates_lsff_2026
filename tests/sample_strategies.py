@@ -1,6 +1,6 @@
 """The compute strategies the sample inputs use."""
 
-from lsff_utils.data_prep.strategies import compute_strategy
+from lsff_utils.data_prep.compute.strategies import compute_strategy
 
 
 def identity(**values: float) -> dict[str, float]:

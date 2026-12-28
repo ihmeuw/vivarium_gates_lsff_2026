@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep import arms, coverage
-from lsff_utils.data_prep.inputs import loader
+from lsff_utils.data_prep import arms
+from lsff_utils.data_prep.compute import coverage
 from lsff_utils.data_prep.layout import Scope
 
 if TYPE_CHECKING:
@@ -43,6 +43,9 @@ def compute_data_needs(
     ComputeStrategyError
         If a compute strategy fails, or gives anything but one value named `value`.
     """
+    # inputs imports compute.strategies, so an import at the top would be circular
+    from lsff_utils.data_prep.inputs import loader
+
     needs = loader.load_inputs(inputs_dir, inputs_file, extracts_dir)
     for need in needs.values():
         need.compute()

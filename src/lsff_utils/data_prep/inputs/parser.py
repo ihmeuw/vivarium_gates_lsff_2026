@@ -7,11 +7,11 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from lsff_utils.data_prep.compute.strategies import StrategyRegistry
 from lsff_utils.data_prep.inputs import fields, input_data_need, reader, validation
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.input_data_need import DataNeedGroup, InputDataNeed, Source
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
     from typing import Any, Sequence

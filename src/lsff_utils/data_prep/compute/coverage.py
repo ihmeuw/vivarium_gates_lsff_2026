@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from lsff_utils.data_prep import strategies
+from lsff_utils.data_prep.compute import strategies
 from lsff_utils.data_prep.data_need import DataNeed
 
 if TYPE_CHECKING:

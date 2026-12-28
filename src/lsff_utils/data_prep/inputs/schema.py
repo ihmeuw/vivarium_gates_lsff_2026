@@ -33,10 +33,11 @@ from typing import TYPE_CHECKING
 from loguru import logger
 
 from lsff_utils import paths
-from lsff_utils.data_prep import arms, layout, strategies
+from lsff_utils.data_prep import arms, layout
+from lsff_utils.data_prep.compute import strategies
+from lsff_utils.data_prep.compute.strategies import StrategyRegistry
 from lsff_utils.data_prep.inputs import fields, input_data_need
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import StrategyRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path

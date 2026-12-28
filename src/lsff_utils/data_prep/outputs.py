@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep import coverage, layout
+from lsff_utils.data_prep import layout
+from lsff_utils.data_prep.compute import coverage
 from lsff_utils.data_prep.inputs import input_data_need
 
 if TYPE_CHECKING:

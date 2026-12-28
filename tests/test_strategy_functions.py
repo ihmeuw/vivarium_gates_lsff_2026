@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep.strategies import ComputeStrategyError, StrategyRegistry
+from lsff_utils.data_prep.compute.strategies import ComputeStrategyError, StrategyRegistry
 from tests.conftest import make_parameters
 
 if TYPE_CHECKING:

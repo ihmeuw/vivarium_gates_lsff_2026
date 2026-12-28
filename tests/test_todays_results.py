@@ -18,8 +18,9 @@ import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import arms, coverage
+from lsff_utils.data_prep import arms
 from lsff_utils.data_prep.arms import Arm
+from lsff_utils.data_prep.compute import coverage
 from lsff_utils.data_prep.inputs import loader
 from lsff_utils.data_prep.inputs.input_data_need import InputDataNeed
 from lsff_utils.data_prep.layout import GLOBAL_FILE

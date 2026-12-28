@@ -12,6 +12,7 @@ import yaml
 
 from lsff_utils.data_prep import arms, compute, outputs
 from lsff_utils.data_prep.arms import Arm
+from lsff_utils.data_prep.compute.strategies import ComputeStrategyError, StrategyRegistry
 from lsff_utils.data_prep.data_need import DataNeed
 from lsff_utils.data_prep.inputs import (
     DataNeedGroupKind,
@@ -20,7 +21,6 @@ from lsff_utils.data_prep.inputs import (
     input_data_need,
 )
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import ComputeStrategyError, StrategyRegistry
 from tests.conftest import make_parameters
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -333,6 +333,5 @@ def test_snakemake_runs_only_the_rule_of_the_arm():
     )
     printed = result.stdout + result.stderr
     assert result.returncode == 0, printed
-    # The module compute_strategies.py is an input of every compute rule
-    rules = set(re.findall(r"\bcompute_\w+", printed)) - {"compute_strategies"}
+    rules = set(re.findall(r"\bcompute_\w+", printed))
     assert rules == {"compute_nigeria_wheat"}

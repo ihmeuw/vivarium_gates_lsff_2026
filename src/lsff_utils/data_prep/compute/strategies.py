@@ -68,7 +68,7 @@ class Strategy:
     def from_function(cls, name: str, function: StrategyFunction) -> Strategy:
         """A Strategy for a function, with the units and whole_mapping its decorator gave.
 
-        `name` is the name of the function in the compute strategies module. Raise
+        `name` is the name of the function in `strategy_functions`. Raise
         ComputeStrategyError if the decorator leaves out a parameter's unit or gives a
         unit that is not in UNITS. A unit for a name that is not a parameter is dropped.
         """
@@ -164,10 +164,10 @@ def compute_strategy(
 
 
 class StrategyRegistry:
-    """Every compute strategy in the compute strategies module, built at pipeline start."""
+    """Every compute strategy in `strategy_functions`, built at pipeline start."""
 
     def __init__(self) -> None:
-        """Build a Strategy for each public function the compute strategies module defines."""
+        """Build a Strategy for each public function that `strategy_functions` defines."""
         self._strategies = self._load_strategies()
         """Each strategy by name, which data needs give in `compute_strategy`."""
 
@@ -186,7 +186,7 @@ class StrategyRegistry:
     @staticmethod
     def _load_strategies() -> dict[str, Strategy]:
         """A Strategy for each public function defined in the module. Imports are left out."""
-        from lsff_utils.data_prep import compute_strategies as module
+        from lsff_utils.data_prep.compute import strategy_functions as module
 
         return {
             name: Strategy.from_function(name, member)

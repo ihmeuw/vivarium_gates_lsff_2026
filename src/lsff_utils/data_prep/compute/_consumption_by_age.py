@@ -1,7 +1,7 @@
 """Consumption by sex, wealth quintile and age, from survey values for two groups of people.
 
 The groups are women of reproductive age (WRA) and children under 5 (U5). The strategies in
-`compute_strategies` whose names end with ``_by_age`` use these functions. Every Series
+`strategy_functions` whose names end with ``_by_age`` use these functions. Every Series
 that they take is indexed by sex and wealth quintile.
 """
 
@@ -11,7 +11,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from lsff_utils.data_prep.strategies import ComputeStrategyError
+from lsff_utils.data_prep.compute.strategies import ComputeStrategyError
 
 _QUINTILE = "wealth_quintile"
 _QUINTILE_LABELS = ("1", "2", "3", "4", "5")
@@ -30,7 +30,7 @@ def distribute_u5_mean(
     """Mean of children under 5 by sex and wealth quintile, in proportion to the WRA means.
 
     Raise ComputeStrategyError if the parameters or the resulting means fail a check that
-    `compute_strategies.estimate_consumption_mean_by_age` describes.
+    `strategy_functions.estimate_consumption_mean_by_age` describes.
     """
     _check_sex_and_quintile_entries(wra_mean.index)
     _check_same_within(_QUINTILE, wra_mean, "the means of WRA")

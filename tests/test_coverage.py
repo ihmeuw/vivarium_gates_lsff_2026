@@ -6,8 +6,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from lsff_utils.data_prep import coverage
 from lsff_utils.data_prep.arms import Arm
+from lsff_utils.data_prep.compute import coverage
 from lsff_utils.data_prep.data_need import DataNeed
 
 RESULTS_DIR = Path(__file__).resolve().parents[1] / "0100_data_prep" / "results"

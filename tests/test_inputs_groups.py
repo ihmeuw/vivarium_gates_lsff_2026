@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from lsff_utils.data_prep.arms import Arm
+from lsff_utils.data_prep.compute.strategies import StrategyRegistry
 from lsff_utils.data_prep.inputs import (
     DataNeedGroup,
     DataNeedGroupKind,
@@ -23,7 +24,6 @@ from lsff_utils.data_prep.inputs import (
     schema,
 )
 from lsff_utils.data_prep.layout import Scope
-from lsff_utils.data_prep.strategies import StrategyRegistry
 from tests.conftest import (
     NIGERIA_WHEAT,
     TEST_KINDS,
