@@ -62,14 +62,10 @@ def _is_string_mapping(value: Any) -> bool:
     )
 
 
-def _is_level_file_mapping(value: Any) -> bool:
-    """Whether a value is a mapping of int to string that has every level of
+def _is_hces_level_file_mapping(value: Any) -> bool:
+    """Whether a value is a mapping of level number to string that has exactly the levels of
     `_REQUIRED_HCES_LEVELS`."""
-    return (
-        _is_string_mapping(value)
-        and all(isinstance(level, int) for level in value)
-        and all(level in value for level in _REQUIRED_HCES_LEVELS)
-    )
+    return _is_string_mapping(value) and set(value) == set(_REQUIRED_HCES_LEVELS)
 
 
 def is_mapping_of_mappings(value: Any) -> bool:
@@ -321,8 +317,8 @@ MICRODATA_SURVEY_FIELDS: dict[str, dict[str, Field]] = {
         "directory": Field(_STRING),
         "level_files": Field(
             _FieldKind(
-                _is_level_file_mapping,
-                "a mapping of level number to file name, with levels "
+                _is_hces_level_file_mapping,
+                "a mapping of level number to file name, with exactly levels "
                 f"{', '.join(str(level) for level in _REQUIRED_HCES_LEVELS[:-1])} and "
                 f"{_REQUIRED_HCES_LEVELS[-1]}",
                 {"type": "object", "additionalProperties": _STRING_SCHEMA},
@@ -337,6 +333,6 @@ MICRODATA_SURVEY_FIELDS: dict[str, dict[str, Field]] = {
   `siblings`. The method `household_deaths` requires `households`. The validation module
   checks that rule.
 - `hces` requires `round`, `directory` and `level_files`, a mapping of level number to file
-  name. `level_files` must have levels 1, 2, 3, 5, 7 and 11, and can have others.
+  name. `level_files` must have levels 1, 2, 3, 5, 7 and 11, and no others.
 
 A `round` is a number or a string. Every other setting except `level_files` is a string."""
