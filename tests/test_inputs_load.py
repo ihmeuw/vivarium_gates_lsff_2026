@@ -9,7 +9,7 @@ from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.compute.strategies import UNITS
 from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
-from lsff_utils.data_prep.inputs.input_data_need import Source
+from lsff_utils.data_prep.inputs.source import Source
 from lsff_utils.data_prep.layout import Scope
 from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, line_of, load
 
