@@ -271,6 +271,25 @@ def test_two_group_kinds_of_one_name_are_an_error():
     assert set(groups["consumption"]) == {"share", "mean"}
 
 
+@pytest.mark.parametrize(
+    "make_kind",
+    [
+        lambda: DataNeedKind(short_name="microdata", unit="proportion"),
+        lambda: _make_kind("share", DataNeedGroupKind(name="microdata")),
+    ],
+    ids=["data_need", "group"],
+)
+def test_kind_with_the_reserved_name_is_an_error(make_kind):
+    """Checking the kinds raises ValueError for a data need or a group named `microdata`,
+    which is the key of the survey settings in a location file."""
+    assert "'microdata' is reserved" in _check_kinds_do_not_fit([make_kind()])
+
+
+def test_data_need_in_a_group_can_have_the_reserved_name():
+    """A data need in a group is not a top-level key, so its short name can be `microdata`."""
+    input_data_need.check_kinds([_make_kind("microdata")])
+
+
 def test_kinds_that_do_not_fit_are_an_error_where_kinds_are_used():
     """Building the allowed names and building the schemas each raise ValueError for kinds
     that do not fit together."""

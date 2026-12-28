@@ -1,4 +1,24 @@
 # yaml-language-server: $schema=../../schema/location.schema.json
+microdata:
+  dhs:
+    round: 2015-2016
+    directory: /snfs1/DATA/DHS_PROG_DHS/IND/2015_2016
+    women: IND_DHS7_2015_2016_WN_IAIR74FL_Y2018M12D06.DTA
+    births: IND_DHS7_2015_2016_BR_IABR74FL_Y2018M12D06.DTA
+    household_members: IND_DHS7_2015_2016_HHM_IAPR74FL_Y2018M12D06.DTA
+    households: IND_DHS7_2015_2016_HH_IAHR74FL_Y2018M12D06.DTA
+    maternal_mortality: household_deaths
+  hces:
+    round: 2023-2024
+    directory: /snfs1/Project/simulation_science/IND_HOUSEHOLD_CONSUMPTION_EXPENDITURE_SURVEY_HCES_2023_2024
+    level_files:
+      1: IND_HCES_2023_2024_LVL_01_TAB_Y2026M09D03.TXT
+      2: IND_HCES_2023_2024_LVL_02_TAB_Y2026M09D03.TXT
+      3: IND_HCES_2023_2024_LVL_03_TAB_Y2026M09D03.TXT
+      5: IND_HCES_2023_2024_LVL_05_TAB_Y2026M09D03.TXT
+      7: IND_HCES_2023_2024_LVL_07_TAB_Y2026M09D03.TXT
+      11: IND_HCES_2023_2024_LVL_11_TAB_Y2026M09D03.TXT
+
 wealth_quintile_probabilities_pregnant:
   reason: No recorded decision
   decider: unknown

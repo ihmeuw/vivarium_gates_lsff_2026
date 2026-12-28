@@ -1,4 +1,4 @@
-"""The fields of a data need, of a group, of a source and of a named value.
+"""The fields of a data need, a group, a source, a named value and a microdata survey.
 
 Each `*_FIELDS` mapping gives the fields that one owner can have in the YAML, by field name.
 A `Field` gives the kind of a field, which says which values it can have, and whether the
@@ -60,6 +60,12 @@ def _is_string_mapping(value: Any) -> bool:
     return isinstance(value, Mapping) and all(
         isinstance(entry, str) for entry in value.values()
     )
+
+
+def _is_hces_level_file_mapping(value: Any) -> bool:
+    """Whether a value is a mapping of level number to string that has exactly the levels of
+    `_REQUIRED_HCES_LEVELS`."""
+    return _is_string_mapping(value) and set(value) == set(_REQUIRED_HCES_LEVELS)
 
 
 def is_mapping_of_mappings(value: Any) -> bool:
@@ -276,3 +282,57 @@ source name."""
 
 ARM_ONLY_LOOKUP_SOURCES = ("hces",)
 """The lookup sources whose values are per vehicle, so only an arm file may hold them."""
+
+MICRODATA_KEY = "microdata"
+"""The top-level key of a location file that holds the settings of the location's surveys.
+It is not a data need, so it gives no output."""
+
+HOUSEHOLD_DEATHS = "household_deaths"
+"""The `maternal_mortality` method of a `dhs` survey that reads the `households` file."""
+
+_MATERNAL_MORTALITY_METHODS = (HOUSEHOLD_DEATHS, "siblings")
+
+_REQUIRED_HCES_LEVELS = (1, 2, 3, 5, 7, 11)
+"""The levels of an `hces` survey that the HCES extractor reads."""
+
+MICRODATA_SURVEY_FIELDS: dict[str, dict[str, Field]] = {
+    "dhs": {
+        "round": Field(_NUMBER_OR_STRING),
+        "directory": Field(_STRING),
+        "women": Field(_STRING),
+        "births": Field(_STRING),
+        "household_members": Field(_STRING),
+        "households": Field(_STRING, required=False),
+        "maternal_mortality": Field(
+            _FieldKind(
+                lambda value: value in _MATERNAL_MORTALITY_METHODS,
+                " or ".join(_MATERNAL_MORTALITY_METHODS),
+                {"type": "string", "enum": list(_MATERNAL_MORTALITY_METHODS)},
+            ),
+            required=False,
+        ),
+    },
+    "hces": {
+        "round": Field(_NUMBER_OR_STRING),
+        "directory": Field(_STRING),
+        "level_files": Field(
+            _FieldKind(
+                _is_hces_level_file_mapping,
+                "a mapping of level number to file name, with exactly levels "
+                f"{', '.join(str(level) for level in _REQUIRED_HCES_LEVELS[:-1])} and "
+                f"{_REQUIRED_HCES_LEVELS[-1]}",
+                {"type": "object", "additionalProperties": _STRING_SCHEMA},
+            )
+        ),
+    },
+}
+"""The settings of each survey under `MICRODATA_KEY`, by survey name.
+
+- `dhs` requires `round`, `directory`, `women`, `births` and `household_members`. It can
+  also have `households` and `maternal_mortality`, which is `household_deaths` or
+  `siblings`. The method `household_deaths` requires `households`. The validation module
+  checks that rule.
+- `hces` requires `round`, `directory` and `level_files`, a mapping of level number to file
+  name. `level_files` must have levels 1, 2, 3, 5, 7 and 11, and no others.
+
+A `round` is a number or a string. Every other setting except `level_files` is a string."""

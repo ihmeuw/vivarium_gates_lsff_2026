@@ -1,4 +1,13 @@
 # yaml-language-server: $schema=../../schema/location.schema.json
+microdata:
+  dhs:
+    round: 2023-2024
+    directory: /snfs1/DATA/DHS_PROG_DHS/NGA/2023_2024
+    women: NGA_DHS8_2023_2024_WN_NGIR8AFL_Y2025M10D30.DTA
+    births: NGA_DHS8_2023_2024_BR_NGBR8AFL_Y2025M10D30.DTA
+    household_members: NGA_DHS8_2023_2024_HHM_NGPR8AFL_Y2025M10D30.DTA
+    maternal_mortality: siblings
+
 wealth_quintile_probabilities_pregnant:
   reason: No recorded decision
   decider: unknown

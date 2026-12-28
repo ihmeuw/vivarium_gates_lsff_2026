@@ -3,9 +3,12 @@
 The checks also cover the fields of a group and of a data need in a group. The data
 needs of a group use the sources of the group.
 
-The parser calls these checks before it builds an InputDataNeed. Each check adds its problems
-to a ProblemCollector. The checks of a file as a whole are in the parser, and the checks
-of values and files are in the resolve stage.
+`check_microdata` checks the `microdata` section of a location file, which is not a data
+need. `loader.load_microdata_settings` calls it.
+
+The parser calls the other checks before it builds an InputDataNeed. Each check adds
+its problems to a ProblemCollector. The checks of a file as a whole are in the parser, and
+the checks of values and files are in the resolve stage.
 """
 
 from __future__ import annotations
@@ -142,6 +145,63 @@ def _check_fields(
     for field in fields.list_required_fields(allowed_fields):
         if field not in mapping:
             problems.add(display_path, line, f"{owner} is missing '{field}'")
+    return problems.count == count
+
+
+def check_microdata(
+    display_path: str,
+    body: Any,
+    line: int,
+    problems: ProblemCollector,
+) -> bool:
+    """Add the problems of the `microdata` section of a location file.
+
+    The section must be a mapping of survey name to settings. Each survey must be one of
+    `fields.MICRODATA_SURVEY_FIELDS`, with its settings. A `dhs` survey whose
+    `maternal_mortality` is `household_deaths` must also give `households`, the file that
+    the method reads. This does not check that the survey files exist.
+
+    `body` is the section as loaded, and `line` is the line of its key. Return whether the
+    section has no problems.
+    """
+    count = problems.count
+    section = f"'{fields.MICRODATA_KEY}'"
+    if not isinstance(body, Mapping):
+        message = f"{section} must be a mapping of survey name to settings"
+        problems.add(display_path, line, message)
+        return False
+    for survey, settings in body.items():
+        survey_line = reader.get_key_line(body, survey, line)
+        # Each survey must be one that has an extractor
+        if survey not in fields.MICRODATA_SURVEY_FIELDS:
+            problems.add(display_path, survey_line, f"unknown survey '{survey}' in {section}")
+            continue
+        owner = f"survey '{survey}'"
+        if not isinstance(settings, Mapping):
+            message = f"{owner} in {section} must be a mapping of settings"
+            problems.add(display_path, survey_line, message)
+            continue
+        # The settings must be known and of the right type, with the required ones
+        _check_fields(
+            display_path=display_path,
+            mapping=settings,
+            line=survey_line,
+            owner=owner,
+            allowed_fields=fields.MICRODATA_SURVEY_FIELDS[survey],
+            problems=problems,
+        )
+        # The household deaths are in the households file, so the method needs that file
+        if (
+            survey == "dhs"
+            and settings.get("maternal_mortality") == fields.HOUSEHOLD_DEATHS
+            and "households" not in settings
+        ):
+            method_line = reader.get_key_line(settings, "maternal_mortality", survey_line)
+            message = (
+                f"{owner} is missing 'households', which 'maternal_mortality' needs when it "
+                f"is '{fields.HOUSEHOLD_DEATHS}'"
+            )
+            problems.add(display_path, method_line, message)
     return problems.count == count
 
 

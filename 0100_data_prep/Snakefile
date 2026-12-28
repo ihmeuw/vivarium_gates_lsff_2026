@@ -4,6 +4,7 @@ from lsff_utils import config_utils, snakemake_utils
 from lsff_utils.data_prep import arms, compute, outputs
 from lsff_utils.data_prep.extract import microdata
 from lsff_utils.data_prep.extract.snapshot import gates_foundation_is_new, snapshot_gates_foundation
+from lsff_utils.data_prep.inputs import load_microdata_settings
 from snakemake.io import directory, touch
 
 debug = config["debug"]
@@ -21,6 +22,7 @@ papermill_engine = "--engine debug" if debug else ""
 frozen = config["skip_data_prep"]
 common_setup = env_setup + "\ncd 0100_data_prep"
 
+inputs_dir = "0100_data_prep/inputs"
 extracts_dir = "0100_data_prep/extracts"
 
 # ETL pipeline. Its first step snapshots the Gates Foundation workbook that researchers
@@ -51,12 +53,13 @@ if gates_foundation_new:
                 gates_foundation_workbook, extracts_dir, f"{extracts_dir}/sources.csv"
             )
 
-# Microdata extraction. A survey in config.yaml's microdata block is extracted when its settings
-# differ from the ones microdata_sources.csv records for its extract. Its marker works as the
-# snapshot's does.
+# Microdata extraction. The settings of each survey come from the microdata section of every
+# location.yaml. A survey is extracted, for all of its locations, when its settings differ from
+# the ones microdata_sources.csv records for its extract. Its marker works as the snapshot's
+# does.
 microdata_record = f"{extracts_dir}/microdata_sources.csv"
 microdata_steps = []
-for microdata_survey, microdata_settings in config["microdata"].items():
+for microdata_survey, microdata_settings in load_microdata_settings(Path(inputs_dir)).items():
     if not microdata.settings_changed(microdata_survey, microdata_settings, microdata_record):
         continue
     microdata_marker = f"0100_data_prep/build/{microdata_survey}_extracted"
@@ -81,7 +84,6 @@ for microdata_survey, microdata_settings in config["microdata"].items():
 # after a new extract is taken.
 # TODO: MIC-7911, write to results/ once the loaders read these CSVs. Until then, results/
 # holds the old CSVs, which MIC-7910 compares these with, and some have the same paths.
-inputs_dir = "0100_data_prep/inputs"
 data_needs_dir = "0100_data_prep/data_needs"
 data_needs_outputs = {
     inputs_file: [f"{data_needs_dir}/{output_file}" for output_file in output_files]
