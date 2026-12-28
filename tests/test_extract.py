@@ -274,9 +274,9 @@ def test_record_source_replaces_old_columns(tmp_path: pathlib.Path, paths: dict)
     sources = tmp_path / "sources.csv"
     sources.write_text(
         "snapshot,source_file,source_modified,sha256,extracted_on\n"
-        "gates_foundation_long.csv,old.xlsx,2026-01-01 00:00,abc,2026-01-02\n"
+        "gates_foundation.csv,old.xlsx,2026-01-01 00:00,abc,2026-01-02\n"
     )
-    snapshot.record_source(sources, "gates_foundation_long.csv", paths["workbook"])
+    snapshot.record_source(sources, "gates_foundation.csv", paths["workbook"])
     header, row = sources.read_text().splitlines()
     assert header == ",".join(snapshot.SOURCES_COLUMNS)
-    assert row.startswith("gates_foundation_long.csv,Nutrition PST Background Data.xlsx,")
+    assert row.startswith("gates_foundation.csv,Nutrition PST Background Data.xlsx,")

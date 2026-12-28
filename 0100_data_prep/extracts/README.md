@@ -3,7 +3,7 @@
 The ETL pipeline (`snakemake -c1 etl`) writes the files in this folder. Commit them when they
 change.
 
-- `gates_foundation_long.csv` and `sources.csv` are the Gates Foundation workbook snapshot and
+- `gates_foundation.csv` and `sources.csv` are the Gates Foundation workbook snapshot and
   its record. See `../workbooks/README.md`. The snapshot has the same columns as the microdata
   extracts, plus `year` and the sheet, cell and raw text of each value. It holds only the
   national values (wealth quintile `total`) and the wealth quintile values. The subnational,
@@ -11,7 +11,7 @@ change.
   is kept with an empty `value`, and a lookup that selects it fails and names the cell. Taking
   the snapshot logs a warning when the mean of a series' five quintiles is more than 10% from
   its total.
-- `<location>/<survey>_long.csv`, such as `nigeria/dhs_long.csv`, is the microdata extract of
+- `<location>/<survey>.csv`, such as `nigeria/dhs.csv`, is the microdata extract of
   one survey (`dhs` or `hces`) and one location, with one value per row.
 - `<location>/<survey>_sources.json`, such as `nigeria/dhs_sources.json`, is the record of the
   settings that the extract came from. The settings are in the

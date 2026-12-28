@@ -105,7 +105,7 @@ data_needs_outputs = {
 }
 
 # The Gates Foundation snapshot holds every location, so every rule reads it
-shared_extracts = list(extracts_dir.glob("*_long.csv"))
+shared_extracts = list(extracts_dir.glob(layout.GATES_FOUNDATION_EXTRACT_FILE))
 
 for data_needs_file, data_needs_output_files in data_needs_outputs.items():
     # The other extracts are in extracts/<location>/. global.yaml has no location, so its
@@ -114,7 +114,7 @@ for data_needs_file, data_needs_output_files in data_needs_outputs.items():
     location_steps = []
     if data_needs_file != layout.GLOBAL_FILE:
         data_needs_location = Path(data_needs_file).parent.name
-        location_extracts = list((extracts_dir / data_needs_location).glob("*_long.csv"))
+        location_extracts = list((extracts_dir / data_needs_location).glob("*.csv"))
         location_steps = microdata_steps_by_location.get(data_needs_location, [])
 
     rule:

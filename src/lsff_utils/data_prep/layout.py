@@ -12,7 +12,7 @@ from enum import StrEnum
 GLOBAL_FILE = "global.yaml"
 LOCATION_FILE = "location.yaml"
 DATA_DIR = "data"
-GATES_FOUNDATION_EXTRACT_FILE = "gates_foundation_long.csv"
+GATES_FOUNDATION_EXTRACT_FILE = "gates_foundation.csv"
 """The path of the Gates Foundation snapshot, relative to the extracts directory. It holds
 every location."""
 
@@ -82,9 +82,9 @@ def get_output_file(name: str, inputs_file: str) -> str:
 def get_microdata_extract_file(survey: str, location: str) -> str:
     """Return the path of a microdata extract, relative to the extracts directory.
 
-    The survey `dhs` and the location `nigeria` give `nigeria/dhs_long.csv`.
+    The survey `dhs` and the location `nigeria` give `nigeria/dhs.csv`.
     """
-    return f"{location}/{survey}_long.csv"
+    return f"{location}/{survey}.csv"
 
 
 def get_microdata_record_file(survey: str, location: str) -> str:

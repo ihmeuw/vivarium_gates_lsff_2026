@@ -96,7 +96,7 @@ def test_write_extract_writes_rows_without_a_pregnant_column(tmp_path: pathlib.P
             hces.HCES_COLUMNS,
         )
     ).assign(location="india")
-    path = tmp_path / "hces_long.csv"
+    path = tmp_path / "hces.csv"
     microdata._write_extract(rows, path)
     written = pd.read_csv(path)
     assert "pregnant" not in written.columns
@@ -163,12 +163,12 @@ def test_extract_writes_the_extract_and_its_record(
     tmp_path: pathlib.Path, fake_extractors: None
 ) -> None:
     """`extract` creates the directory of the location, and writes only
-    `nigeria/dhs_long.csv` and `nigeria/dhs_sources.json` in it. Every row of the extract has
+    `nigeria/dhs.csv` and `nigeria/dhs_sources.json` in it. Every row of the extract has
     the location. The record holds the settings as JSON."""
     microdata.extract("dhs", "nigeria", SETTINGS, tmp_path)
-    assert set(_read_files(tmp_path)) == {"nigeria/dhs_long.csv", "nigeria/dhs_sources.json"}
+    assert set(_read_files(tmp_path)) == {"nigeria/dhs.csv", "nigeria/dhs_sources.json"}
 
-    rows = pd.read_csv(tmp_path / "nigeria/dhs_long.csv")
+    rows = pd.read_csv(tmp_path / "nigeria/dhs.csv")
     assert list(rows.columns) == utilities.EXTRACT_COLUMNS
     assert rows.location.tolist() == ["nigeria", "nigeria"]
     assert rows.metric.tolist() == ["metric_2016", "metric_2016"]
@@ -200,7 +200,7 @@ def test_extract_replaces_the_extract_and_its_record(
     """A second `extract` with other settings leaves no rows or settings of the first."""
     microdata.extract("dhs", "nigeria", SETTINGS, tmp_path)
     microdata.extract("dhs", "nigeria", OTHER_SETTINGS, tmp_path)
-    rows = pd.read_csv(tmp_path / "nigeria/dhs_long.csv")
+    rows = pd.read_csv(tmp_path / "nigeria/dhs.csv")
     assert rows.metric.tolist() == ["metric_2023-2024", "metric_2023-2024"]
     record = json.loads((tmp_path / "nigeria/dhs_sources.json").read_text())
     assert record == OTHER_SETTINGS
@@ -456,7 +456,7 @@ def _old_tables(survey: str) -> list[tuple[str, str | None, str, pathlib.Path]]:
 
 @pytest.mark.parametrize("survey", ["dhs", "hces"])
 def test_extract_matches_old_tables(survey: str) -> None:
-    extract_paths = (DATA_PREP / "extracts").glob(f"*/{survey}_long.csv")
+    extract_paths = (DATA_PREP / "extracts").glob(f"*/{survey}.csv")
     extract = pd.concat([pd.read_csv(path) for path in extract_paths])
     for location, vehicle, metric, path in _old_tables(survey):
         old = _old_table(path)

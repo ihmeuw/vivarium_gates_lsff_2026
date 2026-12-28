@@ -2,8 +2,8 @@
 
 A parameter's value is a number, a CSV in the data directory, or a lookup in an extract in
 the extracts directory. A microdata source, such as `dhs`, reads the extract of its own
-location, such as `nigeria/dhs_long.csv`. The `gates_foundation` source reads
-`gates_foundation_long.csv`, which holds every location.
+location, such as `nigeria/dhs.csv`. The `gates_foundation` source reads
+`gates_foundation.csv`, which holds every location.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ class _ExtractedTables:
         in the forms of `_convert_extract`."""
 
     def get(self, relative_path: str) -> pd.DataFrame:
-        """Return the extract at a path in the directory, such as `nigeria/dhs_long.csv`.
+        """Return the extract at a path in the directory, such as `nigeria/dhs.csv`.
 
         Raise if the extract does not exist or cannot be read.
         """
@@ -171,8 +171,8 @@ def _get_extract_file(source_name: str, display_path: str) -> str:
     """Return the path of the extract that a lookup source reads, in the extracts directory.
 
     A microdata source reads the extract of the location of its inputs file, so `dhs` in
-    `nigeria/wheat.yaml` gives `nigeria/dhs_long.csv`. `gates_foundation` gives
-    `gates_foundation_long.csv` for every inputs file.
+    `nigeria/wheat.yaml` gives `nigeria/dhs.csv`. `gates_foundation` gives
+    `gates_foundation.csv` for every inputs file.
     """
     if source_name in fields.MICRODATA_SURVEY_FIELDS:
         location = _get_arm_filters(display_path)["location"]

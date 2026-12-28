@@ -82,15 +82,15 @@ def test_changed_settings_of_one_survey_plan_a_rule_per_location(tmp_path):
 def test_compute_rules_read_only_the_extracts_of_their_location(committed_plan):
     """The microdata extracts among the inputs of a compute rule are all of the extracts of
     its own location, and `compute_global` has none. Every compute rule has
-    `gates_foundation_long.csv` as an input."""
+    `gates_foundation.csv` as an input."""
     compute_rules = _get_compute_rules(committed_plan)
     assert "compute_global" in compute_rules
     for name, inputs in compute_rules.items():
         # `compute_global` has no directory of extracts, so it gets no files here
-        microdata_extracts = (REPO_ROOT / EXTRACTS / _get_location(name)).glob("*_long.csv")
+        microdata_extracts = (REPO_ROOT / EXTRACTS / _get_location(name)).glob("*.csv")
         expected = {str(path.relative_to(REPO_ROOT)) for path in microdata_extracts}
-        expected.add(f"{EXTRACTS}/gates_foundation_long.csv")
-        actual = {path for path in inputs if path.endswith("_long.csv")}
+        expected.add(f"{EXTRACTS}/gates_foundation.csv")
+        actual = {path for path in inputs if path.startswith(f"{EXTRACTS}/")}
         assert actual == expected, name
 
 

@@ -223,7 +223,7 @@ def lookup_with_partly_blank_ages(inputs):
 
 @case
 def extract_row_with_one_age(inputs):
-    extract = inputs.parent / "extracts" / "nigeria" / "hces_long.csv"
+    extract = inputs.parent / "extracts" / "nigeria" / "hces.csv"
     edit(extract, "Female,0.0,5.0,", "Female,0.0,,")
     path = use_lookup(
         inputs, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
@@ -237,7 +237,7 @@ def extract_row_with_one_age(inputs):
 
 @case
 def extract_row_with_an_age_that_is_not_a_number(inputs):
-    extract = inputs.parent / "extracts" / "nigeria" / "hces_long.csv"
+    extract = inputs.parent / "extracts" / "nigeria" / "hces.csv"
     edit(extract, "Female,0.0,5.0,", "Female,zero,5.0,")
     path = use_lookup(
         inputs, ["metric: vehicle_consumption_amount_sd", "units: proportion"], "hces"
@@ -280,21 +280,21 @@ def microdata_lookup_with_no_matching_row(inputs):
 
 @case
 def lookup_with_no_extract(inputs):
-    (inputs.parent / "extracts" / "gates_foundation_long.csv").unlink()
+    (inputs.parent / "extracts" / "gates_foundation.csv").unlink()
     path = use_lookup(inputs, ["metric: coverage", "units: proportion"])
     return (
         WHEAT,
         _get_lookup_value_line(path),
-        "extract 'gates_foundation_long.csv' does not exist",
+        "extract 'gates_foundation.csv' does not exist",
     )
 
 
 @case
 def microdata_lookup_with_no_extract_of_its_location(inputs):
-    """A Nigeria lookup with no `nigeria/dhs_long.csv` is a problem whose message has
-    "extract 'nigeria/dhs_long.csv' does not exist", even if `india/dhs_long.csv` exists."""
+    """A Nigeria lookup with no `nigeria/dhs.csv` is a problem whose message has
+    "extract 'nigeria/dhs.csv' does not exist", even if `india/dhs.csv` exists."""
     extracts = inputs.parent / "extracts"
-    (extracts / "nigeria" / "dhs_long.csv").rename(extracts / "india" / "dhs_long.csv")
+    (extracts / "nigeria" / "dhs.csv").rename(extracts / "india" / "dhs.csv")
     path = use_lookup(
         inputs,
         ["metric: maternal_disorders_incidence_disparities", "units: proportion"],
@@ -303,7 +303,7 @@ def microdata_lookup_with_no_extract_of_its_location(inputs):
     return (
         WHEAT,
         _get_lookup_value_line(path, "dhs"),
-        "extract 'nigeria/dhs_long.csv' does not exist",
+        "extract 'nigeria/dhs.csv' does not exist",
     )
 
 

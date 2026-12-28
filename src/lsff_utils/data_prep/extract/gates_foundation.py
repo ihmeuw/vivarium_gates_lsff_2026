@@ -1,4 +1,4 @@
-"""GF background data workbook -> gates_foundation_long.csv.
+"""GF background data workbook -> gates_foundation.csv.
 
 `extract` reads one row per typed-in cell of the GF tabs that hold source data:
 
@@ -286,7 +286,7 @@ def extract_coverage_over_time(wb: Workbook, rows: list[dict], skipped: list[str
 
 
 def extract(workbook: str | pathlib.Path) -> pd.DataFrame:
-    """The gates_foundation_long table of the GF background data workbook."""
+    """The `gates_foundation.csv` table of the GF background data workbook."""
     wb = openpyxl.load_workbook(workbook)  # formulas, not cached values
     rows, skipped = [], []
     extract_matrix(wb, rows, skipped)
