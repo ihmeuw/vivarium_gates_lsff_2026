@@ -262,9 +262,8 @@ def build_schemas(
     The location schema also has the property `microdata`, a mapping of survey name to
     settings. It allows only the surveys of `fields.MICRODATA_SURVEY_FIELDS`, each with
     exactly its fields and their types. A `dhs` survey whose `maternal_mortality` is
-    `household_deaths` requires `households`. The schema does not check that the keys of
-    `level_files` are integers or that the required levels are there. Loading the inputs
-    checks both.
+    `household_deaths` requires `households`. The schema does not check the levels of
+    `level_files`. Loading the settings checks them.
 
     The result does not depend on the order of `kinds`, of `arms` or of `strategy_names`.
 
