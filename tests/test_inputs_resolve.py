@@ -1,4 +1,5 @@
 import collections
+import shutil
 from unittest import mock
 
 import pandas as pd
@@ -196,6 +197,33 @@ def test_microdata_lookup_filters_by_ages_and_sex(inputs_dir):
     assert table.value.tolist() == [53]
 
 
+def test_microdata_lookup_reads_only_the_extract_of_its_location(inputs_dir):
+    """An hces lookup of a Nigeria file gives the values of `nigeria/hces.csv`, and still
+    works when `india/hces.csv` does not exist."""
+    extracts = inputs_dir.parent / "extracts"
+    india_extract = extracts / "india/hces.csv"
+    # Give the India extract the Nigeria rows with another value, so that reading it changes
+    # the result or gives duplicate rows
+    shutil.copy(extracts / "nigeria/hces.csv", india_extract)
+    edit(india_extract, "Male,5.0,15.0,3,53\n", "Male,5.0,15.0,3,99\n")
+    use_lookup(
+        inputs_dir,
+        [
+            "metric: vehicle_consumption_amount_sd",
+            "sex: male",
+            "age_start: 5",
+            "age_end: 15",
+            "wealth_quintile: 3",
+            "units: proportion",
+        ],
+        "hces",
+    )
+    assert _fortifiability(inputs_dir).value.tolist() == [53]
+
+    india_extract.unlink()
+    assert _fortifiability(inputs_dir).value.tolist() == [53]
+
+
 def test_microdata_lookup_combines_with_a_data_file(inputs_dir):
     """`u5_consumption.sd` takes its mean from a CSV by sex and age, and its SD
     from an hces lookup. Both tables have the same entries, so they combine."""
@@ -383,7 +411,7 @@ def test_lookup_that_several_data_needs_reference_is_resolved_once(inputs_dir):
         call for call in resolve_lookup.call_args_list if call.args[1]["metric"] == "coverage"
     ]
     assert len(coverage_lookups) == 1
-    assert _count_reads(read_csv)["gates_foundation_long.csv"] == 1
+    assert _count_reads(read_csv)["gates_foundation.csv"] == 1
 
 
 def test_every_data_need_that_references_a_bad_source_value_stays_unresolved(inputs_dir):

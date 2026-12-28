@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 from loguru import logger
 
+from lsff_utils.data_prep import layout
 from lsff_utils.data_prep.extract import gates_foundation, snapshot
 
 
@@ -233,17 +234,17 @@ def test_snapshot_matches_extract(paths: dict) -> None:
     expected = gates_foundation.to_snapshot(
         gates_foundation.extract(paths["workbook"])
     ).to_csv(index=False, lineterminator="\n")
-    assert (paths["extracts"] / snapshot.SNAPSHOT).read_text() == expected
+    assert (paths["extracts"] / layout.GATES_FOUNDATION_EXTRACT_FILE).read_text() == expected
     sources = pd.read_csv(paths["sources"], dtype=str)
     assert list(sources.columns) == snapshot.SOURCES_COLUMNS
     assert dict(zip(sources.snapshot, sources.sha256)) == {
-        snapshot.SNAPSHOT: snapshot.sha256(paths["workbook"])
+        layout.GATES_FOUNDATION_EXTRACT_FILE: snapshot.sha256(paths["workbook"])
     }
 
 
 def test_snapshotting_twice_gives_identical_bytes(paths: dict) -> None:
     snapshot.snapshot_gates_foundation(paths["workbook"], paths["extracts"], paths["sources"])
-    outputs = [paths["extracts"] / snapshot.SNAPSHOT, paths["sources"]]
+    outputs = [paths["extracts"] / layout.GATES_FOUNDATION_EXTRACT_FILE, paths["sources"]]
     before = {p: p.read_bytes() for p in outputs}
     snapshot.snapshot_gates_foundation(paths["workbook"], paths["extracts"], paths["sources"])
     assert {p: p.read_bytes() for p in outputs} == before
@@ -273,9 +274,9 @@ def test_record_source_replaces_old_columns(tmp_path: pathlib.Path, paths: dict)
     sources = tmp_path / "sources.csv"
     sources.write_text(
         "snapshot,source_file,source_modified,sha256,extracted_on\n"
-        "gates_foundation_long.csv,old.xlsx,2026-01-01 00:00,abc,2026-01-02\n"
+        "gates_foundation.csv,old.xlsx,2026-01-01 00:00,abc,2026-01-02\n"
     )
-    snapshot.record_source(sources, "gates_foundation_long.csv", paths["workbook"])
+    snapshot.record_source(sources, "gates_foundation.csv", paths["workbook"])
     header, row = sources.read_text().splitlines()
     assert header == ",".join(snapshot.SOURCES_COLUMNS)
-    assert row.startswith("gates_foundation_long.csv,Nutrition PST Background Data.xlsx,")
+    assert row.startswith("gates_foundation.csv,Nutrition PST Background Data.xlsx,")
