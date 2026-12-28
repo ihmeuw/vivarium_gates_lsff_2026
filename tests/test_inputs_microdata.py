@@ -238,7 +238,7 @@ def _make_missing_case(survey, setting, text):
 
 LEVELS_MESSAGE = (
     "'level_files' of survey 'hces' must be a mapping of level number to file name, with "
-    "levels 1, 2, 3, 5, 7 and 11"
+    "exactly levels 1, 2, 3, 5, 7 and 11"
 )
 
 PROBLEM_CASES = [
@@ -318,6 +318,12 @@ PROBLEM_CASES = [
         [LEVELS_MESSAGE],
         id="level_files_without_a_level",
     ),
+    pytest.param(
+        _replace_level_files({**FILE_BY_LEVEL, 4: "L4.TXT"}),
+        "    level_files:",
+        [LEVELS_MESSAGE],
+        id="level_files_with_an_extra_level",
+    ),
     # The method for maternal mortality
     pytest.param(
         _edit_section(("household_deaths", "neighbors")),
@@ -339,6 +345,7 @@ LOADER_ONLY_CASES = (
     "level_files_key_not_an_integer",
     "level_files_empty",
     "level_files_without_a_level",
+    "level_files_with_an_extra_level",
 )
 """The problem cases that the schema does not check, by id."""
 
@@ -350,9 +357,9 @@ def test_problem_in_the_section_reports_file_line_and_fix(
     """Each case raises an InputError with the file, the line and the problem: a section
     that is not a mapping of mappings, an unknown survey, an unknown setting, each missing
     required setting of each survey, a setting of the wrong type, `level_files` with a key
-    that is not an integer or a value that is not a string, `level_files` that is empty or
-    lacks a level, an unknown `maternal_mortality` method, and `household_deaths` without
-    `households`."""
+    that is not an integer or a value that is not a string, `level_files` that is empty,
+    lacks a level or has an extra level, an unknown `maternal_mortality` method, and
+    `household_deaths` without `households`."""
     line = _add_section(inputs_dir, NIGERIA, section) + _find_line(section, key_text)
     with pytest.raises(InputError) as error:
         _load_settings(inputs_dir)
@@ -428,9 +435,6 @@ def test_only_the_location_schema_allows_microdata():
     "section, loader_expected, schema_expected",
     [
         *[pytest.param(*case.values, True, True, id=case.id) for case in VALID_SECTIONS],
-        pytest.param(
-            _replace_level_files({**FILE_BY_LEVEL, 4: "L4.TXT"}), True, True, id="extra_level"
-        ),
         *[
             pytest.param(case.values[0], False, case.id in LOADER_ONLY_CASES, id=case.id)
             for case in PROBLEM_CASES
@@ -439,9 +443,8 @@ def test_only_the_location_schema_allows_microdata():
 )
 def test_schema_and_loader_agree_on_microdata(section, loader_expected, schema_expected):
     """For valid sections and for each problem above, the location schema and
-    `validation.check_microdata` agree, except on a `level_files` key that is not an
-    integer and on `level_files` that is empty or lacks a level, which only the loader
-    rejects. Both accept an extra level."""
+    `validation.check_microdata` agree, except on the levels of `level_files`, which only
+    the loader checks."""
     # The collector is not used as a context manager, so it raises no InputError
     problems = ProblemCollector()
     loader_accepts = validation.check_microdata(
