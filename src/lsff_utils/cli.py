@@ -77,14 +77,17 @@ def _build_snakemake_args(options: Sequence[str]) -> list[str]:
     # Not every install has Snakemake, and the other commands do not need it
     from snakemake.cli import get_argument_parser
 
-    settings = get_argument_parser().parse_args(list(options)).config or []
+    parsed = get_argument_parser().parse_args(list(options))
+    settings = parsed.config or []
     if any(setting.startswith("write_local=") for setting in settings):
         raise click.UsageError(
             "write_local cannot be set, because data prep writes only to the repository"
         )
-    # Snakemake uses only the last --config, and the last value of a repeated option
+    # --jobs also sets the number of cores, unless --cores is given
+    cores = ["-c1"] if parsed.cores is None and parsed.jobs is None else []
+    # Snakemake uses only the last --config
     config = ["--config", *settings, "write_local=true"]
-    return ["-c1", *options, *config, "--", *_RUN_TARGETS]
+    return [*cores, *options, *config, "--", *_RUN_TARGETS]
 
 
 def _describe_strategy(strategy: Strategy) -> str:

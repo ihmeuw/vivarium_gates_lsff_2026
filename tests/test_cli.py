@@ -116,6 +116,14 @@ def test_run_refuses_write_local(sample_inputs, snakemake, options):
     snakemake.assert_not_called()
 
 
+def test_run_leaves_the_cores_to_jobs():
+    """Snakemake takes the number of cores from `--jobs` only if `--cores` is not given."""
+    snakemake_cli = pytest.importorskip("snakemake.cli")
+    args = snakemake_cli.get_argument_parser().parse_args(cli._build_snakemake_args(["-j8"]))
+    assert args.cores is None
+    assert str(args.jobs) == "8"
+
+
 @pytest.mark.parametrize(
     "options, cores, config",
     [
