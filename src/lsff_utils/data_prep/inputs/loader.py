@@ -76,7 +76,8 @@ def load_all_inputs(
     Raises
     ------
     InputError
-        If any file has a problem. It has the problems of all files.
+        If any file has a problem. It has the problems of every file, from the first stage
+        of `load_inputs` that fails in each.
     """
     # Arms can share a file, and each file is loaded once
     inputs_files = dict.fromkeys(
