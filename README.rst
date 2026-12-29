@@ -201,7 +201,8 @@ only data prep. They work from any directory.
 ``lsff run`` passes its options to Snakemake, so ``lsff run -n`` is a dry run. It uses
 ``-c1`` unless you give another value. Data prep writes only to your working tree, so
 ``lsff run`` does not accept ``write_local``. See "Snakemake flags" for the other options.
-``lsff run`` sets its own targets, so a file path does not limit what it runs.
+``lsff run`` sets its own targets, so a file path does not limit what it runs. It
+reads relative paths in the options from the repository root.
 
 Snakemake flags
 ~~~~~~~~~~~~~~~
