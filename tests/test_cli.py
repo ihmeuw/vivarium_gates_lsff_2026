@@ -7,6 +7,7 @@ import pytest
 from click.testing import CliRunner
 
 from lsff_utils import cli, data_prep, paths
+from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.compute.strategies import StrategyRegistry
 from lsff_utils.data_prep.inputs import InputError, input_data_need, load_all_inputs
 from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, TEST_KINDS, edit, use_sample_strategies
@@ -14,8 +15,10 @@ from tests.conftest import INDIA_RICE, NIGERIA_WHEAT, TEST_KINDS, edit, use_samp
 
 @pytest.fixture
 def sample_inputs(inputs_dir):
-    """The sample inputs, as the inputs that the commands read, with two active arms."""
-    arms = [NIGERIA_WHEAT, INDIA_RICE]
+    """The sample inputs, as the inputs that the commands read, with two active arms and one
+    inactive arm that has no inputs file."""
+    inactive_arm = Arm("nigeria", "salt", ("iron",), ("intervention",), "none")
+    arms = [NIGERIA_WHEAT, INDIA_RICE, inactive_arm]
     with (
         mock.patch.object(data_prep.arms, "get_configured_arms", return_value=arms),
         mock.patch.object(input_data_need, "DATA_NEED_KINDS", TEST_KINDS),
@@ -49,7 +52,7 @@ def _break_two_files(inputs_dir):
 def test_validate_accepts_valid_inputs(sample_inputs):
     result = _invoke("validate")
     assert result.exit_code == 0, result.output
-    # Two arm files, two location files and the global file
+    # The files of the two active arms, two location files and the global file
     assert "valid (5 files)" in result.output
 
 
