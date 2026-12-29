@@ -19,7 +19,6 @@ if TYPE_CHECKING:
     from lsff_utils.data_prep.compute.strategies import Strategy
 
 _RUN_TARGETS = ("etl", "check_data_prep_results")
-_CONFIG_FLAGS = ("--config", "-C")
 
 
 @click.group()
@@ -70,32 +69,22 @@ def _validate_inputs() -> None:
 
 
 def _build_snakemake_args(options: Sequence[str]) -> list[str]:
-    """Return the Snakemake arguments: the defaults, the user's options and the targets."""
-    # Snakemake uses the last value of a repeated option, so the user's --cores wins
-    return ["-c1", *_add_write_local(options), "--", *_RUN_TARGETS]
+    """Return the Snakemake arguments: the user's options, the defaults and the targets.
 
-
-def _add_write_local(options: Sequence[str]) -> list[str]:
-    """Return the options with `write_local=true` in `--config`.
-
-    Data prep writes only to the repository, but without this setting the root Snakefile
-    needs the team drive. It goes into the user's own `--config`, because Snakemake uses only
-    the last one. Raise UsageError if the options give `write_local`.
+    Data prep writes only to the repository, but without `write_local=true` the root Snakefile
+    needs the team drive. Raise UsageError if the options give `write_local`.
     """
-    args: list[str] = []
-    for option in options:
-        flag, equals, setting = option.partition("=")
-        # Split `--config=name=value`, so that another setting can follow the flag
-        args += [flag, setting] if flag in _CONFIG_FLAGS and equals else [option]
-    if any(arg.startswith("write_local=") for arg in args):
+    # Not every install has Snakemake, and the other commands do not need it
+    from snakemake.cli import get_argument_parser
+
+    settings = get_argument_parser().parse_args(list(options)).config or []
+    if any(setting.startswith("write_local=") for setting in settings):
         raise click.UsageError(
             "write_local cannot be set, because data prep writes only to the repository"
         )
-    config_positions = [index for index, arg in enumerate(args) if arg in _CONFIG_FLAGS]
-    if not config_positions:
-        return [*args, "--config", "write_local=true"]
-    after_flag = config_positions[-1] + 1
-    return [*args[:after_flag], "write_local=true", *args[after_flag:]]
+    # Snakemake uses only the last --config, and the last value of a repeated option
+    config = ["--config", *settings, "write_local=true"]
+    return ["-c1", *options, *config, "--", *_RUN_TARGETS]
 
 
 def _describe_strategy(strategy: Strategy) -> str:

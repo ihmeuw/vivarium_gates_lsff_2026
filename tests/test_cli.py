@@ -29,6 +29,7 @@ def sample_inputs(inputs_dir):
 @pytest.fixture
 def snakemake():
     """A mock of the Snakemake process, which exits with 0."""
+    pytest.importorskip("snakemake")
     result = subprocess.CompletedProcess([], 0)
     with mock.patch.object(cli.subprocess, "run", return_value=result) as run:
         yield run
@@ -105,6 +106,7 @@ def test_run_gives_the_exit_code_of_snakemake(sample_inputs, snakemake):
         ["--config", "write_local=false"],
         ["-C", "a=1", "write_local=true"],
         ["--config=write_local=false"],
+        ["-Cwrite_local=false"],
     ],
 )
 def test_run_refuses_write_local(sample_inputs, snakemake, options):
@@ -122,6 +124,7 @@ def test_run_refuses_write_local(sample_inputs, snakemake, options):
         (["--config", "a=1", "b=2"], "1", {"write_local=true", "a=1", "b=2"}),
         (["-C", "a=1", "-n"], "1", {"write_local=true", "a=1"}),
         (["--config=a=1"], "1", {"write_local=true", "a=1"}),
+        (["-Ca=1"], "1", {"write_local=true", "a=1"}),
     ],
 )
 def test_snakemake_reads_the_options_as_intended(options, cores, config):
