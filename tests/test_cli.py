@@ -133,6 +133,8 @@ def test_run_leaves_the_cores_to_jobs():
         (["-C", "a=1", "-n"], "1", {"write_local=true", "a=1"}),
         (["--config=a=1"], "1", {"write_local=true", "a=1"}),
         (["-Ca=1"], "1", {"write_local=true", "a=1"}),
+        # Snakemake uses only the last --config
+        (["--config", "a=1", "--config", "b=2"], "1", {"write_local=true", "b=2"}),
     ],
 )
 def test_snakemake_reads_the_options_as_intended(options, cores, config):
