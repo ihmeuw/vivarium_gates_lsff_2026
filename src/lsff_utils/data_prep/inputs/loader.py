@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 from lsff_utils.data_prep import arms
 from lsff_utils.data_prep.inputs import fields, parser, reader, resolve, validation
-from lsff_utils.data_prep.inputs.errors import ProblemCollector
+from lsff_utils.data_prep.inputs.errors import InputError, ProblemCollector
+from lsff_utils.data_prep.layout import Scope
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,6 +52,54 @@ def load_inputs(
     needs = parser.parse_file(inputs_file, contents, active_arms)
     resolve.resolve_data_needs(needs.values(), inputs_dir, extracts_dir)
     return needs
+
+
+def load_all_inputs(
+    inputs_dir: Path, extracts_dir: Path
+) -> dict[str, dict[str, InputDataNeed]]:
+    """Return the resolved data needs of every inputs file of the active arms.
+
+    The microdata settings are checked too, but not returned. A problem in one file does not
+    stop the check of the others.
+
+    Parameters
+    ----------
+    inputs_dir
+        The directory of the YAML inputs.
+    extracts_dir
+        The directory of the extracts that lookup sources read.
+
+    Returns
+    -------
+        What `load_inputs` returns for each file, as `{inputs file: {name: data need}}`.
+
+    Raises
+    ------
+    InputError
+        If any file has a problem. It has the problems of all files.
+    """
+    # Arms can share a file, and each file is loaded once
+    inputs_files = dict.fromkeys(
+        arm.get_file(scope)
+        for arm in arms.get_configured_arms()
+        if arm.is_active()
+        for scope in Scope
+    )
+    needs_by_file = {}
+    problems = []
+    for inputs_file in inputs_files:
+        try:
+            needs_by_file[inputs_file] = load_inputs(inputs_dir, inputs_file, extracts_dir)
+        except InputError as error:
+            problems += error.problems
+    try:
+        load_microdata_settings(inputs_dir)
+    except InputError as error:
+        problems += error.problems
+    if problems:
+        # Both loaders read the location files, so both can report the same problem
+        raise InputError(list(dict.fromkeys(problems)))
+    return needs_by_file
 
 
 def load_microdata_settings(inputs_dir: Path) -> dict[str, Mapping[str, Mapping[str, Any]]]:

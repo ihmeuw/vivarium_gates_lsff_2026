@@ -57,6 +57,10 @@ from pathlib import Path
 #: Repository root, derived from this file's location: <repo>/src/lsff_utils/paths.py.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+#: The YAML files that data prep reads, and the extracts that their lookup sources read.
+DATA_PREP_INPUTS_ROOT = REPO_ROOT / "0100_data_prep" / "inputs"
+DATA_PREP_EXTRACTS_ROOT = REPO_ROOT / "0100_data_prep" / "extracts"
+
 #: The CSVs that data prep writes. They are committed. See lsff_utils.models.data_need_loader.
 DATA_PREP_RESULTS_ROOT = REPO_ROOT / "0100_data_prep" / "results"
 

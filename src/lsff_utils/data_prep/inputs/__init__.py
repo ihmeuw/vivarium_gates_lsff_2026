@@ -6,4 +6,8 @@ from lsff_utils.data_prep.inputs.input_data_need import (
     DataNeedKind,
     InputDataNeed,
 )
-from lsff_utils.data_prep.inputs.loader import load_inputs, load_microdata_settings
+from lsff_utils.data_prep.inputs.loader import (
+    load_all_inputs,
+    load_inputs,
+    load_microdata_settings,
+)

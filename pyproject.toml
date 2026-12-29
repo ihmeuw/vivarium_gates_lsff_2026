@@ -110,6 +110,7 @@ Homepage = "https://github.com/ihmeuw/vivarium_gates_lsff_2026"
 
 [project.scripts]
 make_artifacts = "vivarium_gates_lsff_2026.tools.cli:make_artifacts"
+lsff = "lsff_utils.cli:lsff"
 
 [tool.uv]
 # The oldest uv this repo is tested with. Keep in step with UV_MIN_VERSION in the Makefile.

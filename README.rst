@@ -183,6 +183,24 @@ the arms in ``location_fortificant_vehicles.csv`` or a YAML file, run without
 ``skip_data_prep=true`` and commit the CSVs that change. A test fails if the committed
 CSVs do not match the inputs.
 
+Data prep commands
+~~~~~~~~~~~~~~~~~~
+
+After you edit the data prep inputs, use the ``lsff`` commands to check them and to run
+only data prep. They work from any directory.
+
+* ``lsff validate`` checks the YAML files of every arm that runs. It prints each problem
+  with its file and line. It takes a few seconds and does not need the cluster.
+* ``lsff run`` checks the YAML files, and then runs data prep and its results check. It
+  stops before data prep if a YAML file has a problem. Snakemake skips the steps that are
+  up to date.
+* ``lsff strategies`` lists the compute strategies that a YAML file can name, with their
+  parameters and units.
+
+``lsff run`` passes its options to Snakemake, so ``lsff run -n`` is a dry run. It uses
+``-c1`` unless you give another value. Data prep writes only to your working tree, so
+``lsff run`` does not accept ``write_local``. See "Snakemake flags" for the other options.
+
 Snakemake flags
 ~~~~~~~~~~~~~~~
 
