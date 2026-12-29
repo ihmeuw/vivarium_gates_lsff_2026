@@ -155,6 +155,9 @@ def test_strategies_lists_every_strategy():
     for name in registry.get_strategy_names():
         strategy = registry.get_strategy(name)
         assert name in result.output.splitlines()
-        assert strategy.summary in result.output
+        for line in strategy.docstring.splitlines():
+            assert line in result.output
         for parameter, unit in strategy.units.items():
             assert f"{parameter} ({unit})" in result.output
+    # `identity` has no units
+    assert "any, each in its own unit" in result.output
