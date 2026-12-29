@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import click
 
 from lsff_utils import paths
+from lsff_utils.data_prep import arms
 from lsff_utils.data_prep.compute.strategies import StrategyRegistry
 from lsff_utils.data_prep.inputs import InputError, load_all_inputs
 
@@ -55,6 +56,10 @@ def strategies() -> None:
 
 def _validate_inputs() -> None:
     """Load every inputs file. Print the problems and exit with 1 if there are any."""
+    try:
+        arms.get_configured_arms()
+    except ValueError as error:
+        raise click.ClickException(f"The arm list in 0050_config is not valid: {error}")
     try:
         needs_by_file = load_all_inputs(
             paths.DATA_PREP_INPUTS_ROOT, paths.DATA_PREP_EXTRACTS_ROOT

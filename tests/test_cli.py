@@ -65,6 +65,14 @@ def test_validate_prints_the_problems_of_every_file(sample_inputs):
     assert "india/rice.yaml:" in result.output
 
 
+def test_validate_prints_a_problem_in_the_arm_list(sample_inputs):
+    """A problem in the arm list is printed as a message, without a traceback."""
+    data_prep.arms.get_configured_arms.side_effect = ValueError("unknown vehicle")
+    result = _invoke("validate")
+    assert result.exit_code == 1
+    assert "Error: The arm list in 0050_config is not valid: unknown vehicle" in result.output
+
+
 def test_load_all_inputs_reports_a_shared_problem_once(sample_inputs):
     """The data needs and the microdata settings are both read from a location file, and its
     invalid YAML is one problem."""
