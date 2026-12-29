@@ -78,16 +78,16 @@ class DataNeedKind:
 
     Each data need in an inputs file is an example of one kind, and follows its rules.
 
-    For example, `{fortificant}_baseline_coverage` is held in each arm file, has a value
+    For example, `{fortificant}_baseline_any_coverage` is held in each arm file, has a value
     in `proportion` that does not vary by scenario, and every arm requires it. For
-    an arm with folate and iron, it matches two keys: `folate_baseline_coverage` and
-    `iron_baseline_coverage`.
+    an arm with folate and iron, it matches two keys: `folate_baseline_any_coverage` and
+    `iron_baseline_any_coverage`.
     """
 
     short_name: str
     """The name without the group kind's name. For a kind in a group, it is the key under
     `data_needs`, such as `share`. For a kind that is not in a group, it is the whole
-    name, such as `fortifiability` or `{fortificant}_baseline_coverage`."""
+    name, such as `fortifiability` or `{fortificant}_baseline_any_coverage`."""
     unit: str
     """The unit of the data need's value, such as `g/day`."""
     varies_by_scenario: bool = False
@@ -137,7 +137,7 @@ class DataNeedKind:
         """Return the filled-in names that this kind gives for one arm.
 
         Each name is a pair: the name of the group, and the name without the group name.
-        For example, `("consumption", "share")` and `(None, "iron_baseline_coverage")`. A
+        For example, `("consumption", "share")` and `(None, "iron_baseline_any_coverage")`. A
         placeholder in the name of the group kind and the same placeholder in the name of
         this kind get the same value.
         """
@@ -207,6 +207,11 @@ def _is_india_rice_arm(arm: Arm) -> bool:
     return (arm.location, arm.vehicle) == ("india", "rice")
 
 
+def _is_folate_arm(arm: Arm) -> bool:
+    """Only arms that fortify with folate require the data need."""
+    return "folate" in arm.fortificants
+
+
 _CONSUMPTION = DataNeedGroupKind(name="consumption")
 _PARTIAL_COVERAGE_AMOUNT = DataNeedGroupKind(name="partial_coverage_amount")
 _HEMOGLOBIN_PREGNANT = DataNeedGroupKind(name="hemoglobin_pregnant", scope=Scope.LOCATION)
@@ -231,7 +236,7 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         required=_is_india_rice_arm,
     ),
     DataNeedKind(short_name="fortifiability", unit="proportion"),
-    DataNeedKind(short_name="{fortificant}_baseline_coverage", unit="proportion"),
+    DataNeedKind(short_name="{fortificant}_baseline_any_coverage", unit="proportion"),
     DataNeedKind(
         short_name="{fortificant}_baseline_full_coverage",
         unit="proportion",
@@ -287,6 +292,21 @@ DATA_NEED_KINDS: list[DataNeedKind] = [
         required=_is_iron_arm,
     ),
     DataNeedKind(short_name="birth_weight_disparities", _scope=Scope.LOCATION, unit="g"),
+    # The dietary folate equivalents (DFE) in 1 mcg of folic acid
+    DataNeedKind(
+        short_name="folic_acid_to_dfe",
+        _scope=Scope.GLOBAL,
+        unit="mcg DFE/mcg folic acid",
+        required=_is_folate_arm,
+    ),
+    # TODO: Ask the research team whether the sources report intake in DFE. The notebooks
+    # assume that they do.
+    DataNeedKind(
+        short_name="folate_intake",
+        _scope=Scope.LOCATION,
+        unit="mcg DFE/day",
+        required=_is_folate_arm,
+    ),
 ]
 
 

@@ -59,7 +59,7 @@ fortifiability:
           wealth_quintile: total
           units: proportion
 
-folate_baseline_coverage:
+folate_baseline_any_coverage:
   reason: No recorded decision
   decider: unknown
   date_of_decision: unknown

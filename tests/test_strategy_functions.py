@@ -50,7 +50,7 @@ def scalar(value: float) -> pd.DataFrame:
 
 
 def hces(name: str) -> pd.DataFrame:
-    """A table from the frozen fixture copy of `0100_data_prep/hces/`."""
+    """A table from the frozen fixture copy of the removed `0100_data_prep/hces/` folder."""
     return pd.read_csv(INDIA_HCES / f"india_{name}.csv")
 
 
@@ -521,8 +521,8 @@ def estimate(name: str, tables: dict[str, pd.DataFrame]) -> pd.Series:
 def assert_matches_nigeria_results(name: str, vehicle: str, statistic: str) -> None:
     """The strategy's values equal the 30 rows of a vehicle's statistic in `expected.csv`.
 
-    `expected.csv` is a frozen copy of the Nigeria amounts that `prep_extracted.ipynb` wrote
-    to `0100_data_prep/results/`.
+    `expected.csv` is a frozen copy of the Nigeria amounts that the removed notebook
+    `prep_extracted.ipynb` wrote to `0100_data_prep/results/`.
     """
     expected = pd.read_csv(
         NIGERIA_CONSUMPTION / "expected.csv", dtype={"wealth_quintile": str}

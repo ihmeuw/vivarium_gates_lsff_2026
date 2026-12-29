@@ -8,7 +8,6 @@ REPO_ROOT = (BASE_DIR / ".." / ".." / "..").resolve()
 
 MODEL_SPEC_DIR = BASE_DIR / "model_specifications"
 RAW_DATA_DIR = BASE_DIR / "data/raw_data"
-DATA_PREP_RESULTS_ROOT = BASE_DIR / ".." / ".." / ".." / "0100_data_prep" / "results"
 
 # In-repo locations, re-exported from lsff_utils.paths so this package and the
 # maternal package cannot drift apart. The specifications no longer name an

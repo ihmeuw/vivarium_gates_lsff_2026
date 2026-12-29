@@ -54,7 +54,7 @@ fortifiability:
           metric: proportion_purchased
           units: proportion
 
-iron_baseline_coverage:
+iron_baseline_any_coverage:
   reason: No recorded decision
   decider: unknown
   date_of_decision: unknown

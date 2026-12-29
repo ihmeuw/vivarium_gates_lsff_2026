@@ -26,7 +26,7 @@ class _AllowedDataNeed:
     """A data need that one inputs file may hold: what is known before the file is read."""
 
     kind: DataNeedKind
-    """The kind that gives the name, such as `{fortificant}_baseline_coverage`."""
+    """The kind that gives the name, such as `{fortificant}_baseline_any_coverage`."""
     requiring_arms: list[Arm] = dataclasses.field(default_factory=list)
     """The arms that require this data need in the file. Empty if none does."""
 
@@ -35,7 +35,7 @@ class _AllowedDataNeed:
 class _AllowedContents:
     """The data needs and the groups that one inputs file may hold.
 
-    Each name has its placeholders filled in, such as `iron_baseline_coverage`.
+    Each name has its placeholders filled in, such as `iron_baseline_any_coverage`.
     """
 
     data_needs: dict[str, _AllowedDataNeed] = dataclasses.field(default_factory=dict)
@@ -115,8 +115,8 @@ def _build_allowed_contents(
     replaced with the arm's fortificants and vehicle. For a wheat arm with iron and folate:
 
     - `fortifiability` stays `fortifiability`.
-    - `{fortificant}_baseline_coverage` becomes `iron_baseline_coverage` and
-      `folate_baseline_coverage`.
+    - `{fortificant}_baseline_any_coverage` becomes `iron_baseline_any_coverage` and
+      `folate_baseline_any_coverage`.
     - `{vehicle}_hb_effect` becomes `wheat_hb_effect`.
     - `share` of the group kind `consumption` becomes `share` in the group
       `consumption`.

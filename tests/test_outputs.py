@@ -58,6 +58,28 @@ def list_coverage_files(place, *fortificants):
     return {f"{name}/{place}.csv" for name in names}
 
 
+@pytest.mark.parametrize(
+    ("location", "vehicle", "expected"),
+    [
+        ("nigeria", "wheat", "nigeria/wheat.yaml"),
+        ("Nigeria", "wheat", "nigeria/wheat.yaml"),
+        ("nigeria", None, "nigeria/location.yaml"),
+        ("Nigeria", None, "nigeria/location.yaml"),
+        (None, None, "global.yaml"),
+    ],
+)
+def test_inputs_file_is_the_one_of_the_location_and_vehicle(location, vehicle, expected):
+    """A vehicle gives the arm file, a location alone gives its location file, and neither
+    gives the global file. The location can be in any case."""
+    assert layout.get_inputs_file(location, vehicle) == expected
+
+
+def test_inputs_file_fails_for_a_vehicle_without_a_location():
+    """A vehicle with no location raises `ValueError`, and the message has the vehicle."""
+    with pytest.raises(ValueError, match="wheat"):
+        layout.get_inputs_file(vehicle="wheat")
+
+
 def test_output_of_an_arm_file_is_under_its_location_and_vehicle():
     """`fortifiability` of `nigeria/wheat.yaml` is `fortifiability/nigeria/wheat.csv`."""
     path = layout.get_output_file("fortifiability", "nigeria/wheat.yaml")
@@ -185,3 +207,26 @@ def test_microdata_files_are_in_the_directory_of_their_location():
     and `nigeria/dhs_sources.json` for the record."""
     assert layout.get_microdata_extract_file("dhs", "nigeria") == "nigeria/dhs.csv"
     assert layout.get_microdata_record_file("dhs", "nigeria") == "nigeria/dhs_sources.json"
+
+
+def test_folate_data_needs_are_required_where_they_are_used(real_arms):
+    """`folic_acid_to_dfe` is required when an arm has folate, and `folate_intake` is required
+    for every location with a folate arm."""
+    required = outputs.get_required_output_files(real_arms)
+    assert "folic_acid_to_dfe.csv" in required["global.yaml"]
+    folate_intake_files = {
+        inputs_file: [path for path in output_files if path.startswith("folate_intake")]
+        for inputs_file, output_files in required.items()
+    }
+    assert {file: paths for file, paths in folate_intake_files.items() if paths} == {
+        f"{location}/location.yaml": [f"folate_intake/{location}.csv"]
+        for location in ("ethiopia", "india", "nigeria")
+    }
+
+    iron_arm = Arm("india", "salt", ("iron",), ("intervention",))
+    iron_required = outputs.get_required_output_files([iron_arm])
+    assert "folic_acid_to_dfe.csv" not in iron_required["global.yaml"]
+    assert "folate_intake/india.csv" not in iron_required["india/location.yaml"]
+    folate_arm = Arm("nigeria", "salt", ("folate",), ("intervention",))
+    folate_required = outputs.get_required_output_files([folate_arm])
+    assert folate_required["global.yaml"] == ["folic_acid_to_dfe.csv"]

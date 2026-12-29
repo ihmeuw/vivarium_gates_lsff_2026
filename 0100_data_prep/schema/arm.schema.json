@@ -126,6 +126,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -191,6 +193,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -317,6 +321,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -366,6 +372,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -469,6 +477,8 @@
             "g/L",
             "g/dL",
             "g/day",
+            "mcg DFE/day",
+            "mcg DFE/mcg folic acid",
             "mcg/g",
             "ppm",
             "proportion",
@@ -576,6 +586,14 @@
       ],
       "type": "object"
     },
+    "folate_baseline_any_coverage": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in proportion."
+    },
     "folate_baseline_concentration": {
       "allOf": [
         {
@@ -583,14 +601,6 @@
         }
       ],
       "description": "Value in mcg/g."
-    },
-    "folate_baseline_coverage": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/data_need"
-        }
-      ],
-      "description": "Value in proportion."
     },
     "folate_baseline_effectiveness": {
       "allOf": [
@@ -640,6 +650,14 @@
       ],
       "description": "Value in proportion."
     },
+    "iron_baseline_any_coverage": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/data_need"
+        }
+      ],
+      "description": "Value in proportion."
+    },
     "iron_baseline_concentration": {
       "allOf": [
         {
@@ -647,14 +665,6 @@
         }
       ],
       "description": "Value in mcg/g."
-    },
-    "iron_baseline_coverage": {
-      "allOf": [
-        {
-          "$ref": "#/definitions/data_need"
-        }
-      ],
-      "description": "Value in proportion."
     },
     "iron_baseline_effectiveness": {
       "allOf": [

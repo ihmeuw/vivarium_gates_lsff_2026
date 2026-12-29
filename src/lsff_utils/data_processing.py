@@ -9,27 +9,9 @@ DHS_MAPPING = {
 }
 assert set(DHS_MAPPING.values()) == set(WEALTH_QUINTILES)
 
-EXTRACTION_MAPPING = {
-    "Lowest": 1,
-    "Second": 2,
-    "Middle": 3,
-    "Fourth": 4,
-    "Highest": 5,
-    "All (assumed same)": "All (assumed same)",
-    "Total": "Total",
-}
-assert set(EXTRACTION_MAPPING.values()) == set(WEALTH_QUINTILES) | {
-    "All (assumed same)",
-    "Total",
-}
-
 
 def recode_dhs_wealth_quintile(series):
     return series.map(DHS_MAPPING)
-
-
-def recode_extraction_wealth_quintile(series):
-    return series.map(EXTRACTION_MAPPING)
 
 
 def reindex_series_onto_df_by_age_groups(df, series):

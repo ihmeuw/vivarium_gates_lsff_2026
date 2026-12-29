@@ -13,14 +13,28 @@ import pandas as pd
 if TYPE_CHECKING:
     from typing import Any
 
-UNITS = frozenset({"proportion", "ratio", "g", "g/day", "mcg/g", "g/L", "g/(mg/person-day)"})
+UNITS = frozenset(
+    {
+        "proportion",
+        "ratio",
+        "g",
+        "g/day",
+        "mcg DFE/day",
+        "mcg/g",
+        "mcg DFE/mcg folic acid",
+        "g/L",
+        "g/(mg/person-day)",
+    }
+)
 CONVERSIONS = {("%", "proportion"): 0.01, ("ppm", "mcg/g"): 1.0, ("g/dL", "g/L"): 10.0}
 KNOWN_UNITS = UNITS | {given for given, _ in CONVERSIONS}
 _UNIT_RANGES = {
     "proportion": (0.0, 1.0),
     "g": (0.0, math.inf),
     "g/day": (0.0, math.inf),
+    "mcg DFE/day": (0.0, math.inf),
     "mcg/g": (0.0, math.inf),
+    "mcg DFE/mcg folic acid": (0.0, math.inf),
 }
 DIMENSIONS = frozenset({"wealth_quintile", "sex", "scenario", "age_start", "age_end"})
 """The dimensions that a data need can vary by."""

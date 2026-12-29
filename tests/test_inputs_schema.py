@@ -822,14 +822,14 @@ def test_written_schemas_use_the_real_kinds_arms_and_strategies(tmp_path, real_c
     schema.write_schemas(tmp_path)
     arm_schema = json.loads((tmp_path / SCHEMA_FILES[Scope.ARM]).read_text())
 
-    # `{fortificant}_baseline_coverage` is a real kind that the test kinds do not have
+    # `{fortificant}_baseline_any_coverage` is a real kind that the test kinds do not have
     content = {
         "fortifiability": _make_need(),
-        "iron_baseline_coverage": _make_need(),
-        "folate_baseline_coverage": _make_need(),
+        "iron_baseline_any_coverage": _make_need(),
+        "folate_baseline_any_coverage": _make_need(),
     }
     assert _get_errors(arm_schema, content) == []
-    assert _get_errors(arm_schema, {"zinc_baseline_coverage": _make_need()})
+    assert _get_errors(arm_schema, {"zinc_baseline_any_coverage": _make_need()})
 
     real_names = StrategyRegistry().get_strategy_names()
     assert "identity" in real_names
