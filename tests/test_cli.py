@@ -49,6 +49,20 @@ def _break_two_files(inputs_dir):
         edit(inputs_dir / file, "compute_strategy: identity", "compute_strategy: unknown")
 
 
+def _get_targets(snakemake):
+    """The targets of each run of the mock Snakemake process."""
+    commands = [call.args[0] for call in snakemake.call_args_list]
+    return [command[command.index("--") + 1 :] for command in commands]
+
+
+def _parse_built_args(options):
+    """The arguments that `run` builds from the options, as Snakemake's own parser reads them."""
+    snakemake_cli = pytest.importorskip("snakemake.cli")
+    parsed = cli._parse_snakemake_options(options)
+    args = cli._build_snakemake_args(options, parsed, ["etl"])
+    return snakemake_cli.get_argument_parser().parse_args(args)
+
+
 def test_validate_accepts_valid_inputs(sample_inputs):
     result = _invoke("validate")
     assert result.exit_code == 0, result.output
@@ -89,26 +103,74 @@ def test_load_all_inputs_checks_the_microdata_settings(sample_inputs):
         load_all_inputs(sample_inputs, sample_inputs.parent / "extracts")
 
 
-def test_run_does_not_start_snakemake_with_invalid_inputs(sample_inputs, snakemake):
+def test_run_takes_only_the_extracts_with_invalid_inputs(sample_inputs, snakemake):
+    """With a problem in the inputs, `run` takes the extracts and does not run data prep."""
     _break_two_files(sample_inputs)
-    assert _invoke("run").exit_code == 1
+    result = _invoke("run")
+    assert result.exit_code == 1
+    assert "nigeria/wheat.yaml:" in result.output
+    assert _get_targets(snakemake) == [["extracts"]]
+
+
+def test_run_validates_against_the_new_extracts(sample_inputs, snakemake):
+    """`run` accepts inputs that need an extract which the same run takes."""
+    extract = sample_inputs.parent / "extracts/nigeria/dhs.csv"
+    contents = extract.read_bytes()
+    extract.unlink()
+    assert _invoke("validate").exit_code == 1
+
+    def take_extract(*args, **kwargs):
+        """Write the extract, as the first Snakemake run does."""
+        extract.write_bytes(contents)
+        return subprocess.CompletedProcess([], 0)
+
+    snakemake.side_effect = take_extract
+    result = _invoke("run")
+    assert result.exit_code == 0, result.output
+    assert _get_targets(snakemake) == [["extracts"], ["etl", "check_data_prep_results"]]
+
+
+def test_dry_run_warns_about_invalid_inputs(sample_inputs, snakemake):
+    """A dry run takes no extracts, so it prints the problems and still shows the plan."""
+    _break_two_files(sample_inputs)
+    result = _invoke("run", "-n")
+    assert result.exit_code == 0, result.output
+    assert "nigeria/wheat.yaml:" in result.output
+    assert "Warning: 2 problem(s) in the YAML inputs" in result.output
+    assert _get_targets(snakemake) == [["extracts"], ["etl", "check_data_prep_results"]]
+
+
+def test_run_checks_the_microdata_settings_first(sample_inputs, snakemake):
+    """A problem in the settings that the Snakefile reads stops `run` before Snakemake."""
+    (sample_inputs / "nigeria/location.yaml").write_text("a: [1\n")
+    result = _invoke("run")
+    assert result.exit_code == 1
+    assert "nigeria/location.yaml:" in result.output
     snakemake.assert_not_called()
 
 
 def test_run_starts_snakemake_in_the_repository(sample_inputs, snakemake):
+    """Both Snakemake runs get the user's options, and start in the repository root."""
     result = _invoke("run", "-n", "--quiet", "rules")
     assert result.exit_code == 0, result.output
-    command = snakemake.call_args.args[0]
-    assert command[1:] == [
+    options = [
         *["-m", "snakemake", "-c1", "-n", "--quiet", "rules"],
-        *["--config", "write_local=true", "--", "etl", "check_data_prep_results"],
+        *["--config", "write_local=true", "--"],
     ]
-    assert snakemake.call_args.kwargs["cwd"] == paths.REPO_ROOT
+    assert [call.args[0][1:] for call in snakemake.call_args_list] == [
+        [*options, "extracts"],
+        [*options, "etl", "check_data_prep_results"],
+    ]
+    for call in snakemake.call_args_list:
+        assert call.kwargs["cwd"] == paths.REPO_ROOT
 
 
-def test_run_gives_the_exit_code_of_snakemake(sample_inputs, snakemake):
-    snakemake.return_value = subprocess.CompletedProcess([], 3)
+@pytest.mark.parametrize("exit_codes", [[3], [0, 3]])
+def test_run_stops_when_snakemake_fails(sample_inputs, snakemake, exit_codes):
+    """`run` stops at the Snakemake run that fails, and exits with its exit code."""
+    snakemake.side_effect = [subprocess.CompletedProcess([], code) for code in exit_codes]
     assert _invoke("run").exit_code == 3
+    assert snakemake.call_count == len(exit_codes)
 
 
 @pytest.mark.parametrize(
@@ -129,8 +191,7 @@ def test_run_refuses_write_local(sample_inputs, snakemake, options):
 
 def test_run_leaves_the_cores_to_jobs():
     """Snakemake takes the number of cores from `--jobs` only if `--cores` is not given."""
-    snakemake_cli = pytest.importorskip("snakemake.cli")
-    args = snakemake_cli.get_argument_parser().parse_args(cli._build_snakemake_args(["-j8"]))
+    args = _parse_built_args(["-j8"])
     assert args.cores is None
     assert str(args.jobs) == "8"
 
@@ -151,11 +212,10 @@ def test_run_leaves_the_cores_to_jobs():
 def test_snakemake_reads_the_options_as_intended(options, cores, config):
     """Snakemake's own parser gets the user's options, the defaults that they do not
     replace, and the targets."""
-    snakemake_cli = pytest.importorskip("snakemake.cli")
-    args = snakemake_cli.get_argument_parser().parse_args(cli._build_snakemake_args(options))
+    args = _parse_built_args(options)
     assert str(args.cores) == cores
     assert set(args.config) == config
-    assert set(args.targets) == {"etl", "check_data_prep_results"}
+    assert args.targets == ["etl"]
 
 
 def test_strategies_lists_every_strategy():

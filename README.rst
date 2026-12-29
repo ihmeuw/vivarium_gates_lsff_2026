@@ -192,9 +192,9 @@ only data prep. They work from any directory.
 * ``lsff validate`` checks the YAML files of every arm that runs. It prints each problem
   with its file and line. Run it again after you fix them, because some checks start only
   after others pass. It takes a few seconds and does not need the cluster.
-* ``lsff run`` checks the YAML files, and then runs data prep and its results check. It
-  stops before data prep if a YAML file has a problem. Snakemake skips the steps that are
-  up to date.
+* ``lsff run`` takes any new extracts, checks the YAML files, and then runs data prep and
+  its results check. It stops after the extracts if a YAML file has a problem. Snakemake
+  skips the steps that are up to date.
 * ``lsff strategies`` lists the compute strategies that a YAML file can name, with their
   parameters and units.
 
