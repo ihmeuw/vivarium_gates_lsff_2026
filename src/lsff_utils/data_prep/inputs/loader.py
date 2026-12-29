@@ -87,19 +87,19 @@ def load_all_inputs(
         for scope in Scope
     )
     needs_by_file = {}
-    problems = []
-    for inputs_file in inputs_files:
+    with ProblemCollector() as problems:
+        for inputs_file in inputs_files:
+            try:
+                needs_by_file[inputs_file] = load_inputs(
+                    inputs_dir, inputs_file, extracts_dir
+                )
+            except InputError as error:
+                problems.problems += error.problems
         try:
-            needs_by_file[inputs_file] = load_inputs(inputs_dir, inputs_file, extracts_dir)
+            load_microdata_settings(inputs_dir)
         except InputError as error:
-            problems += error.problems
-    try:
-        load_microdata_settings(inputs_dir)
-    except InputError as error:
-        problems += error.problems
-    if problems:
-        # Both loaders read the location files, so both can report the same problem
-        raise InputError(list(dict.fromkeys(problems)))
+            # Both loaders read the location files, so both can report the same problem
+            problems.problems += [p for p in error.problems if p not in problems.problems]
     return needs_by_file
 
 
