@@ -143,7 +143,7 @@ rule data_needs:
     input:
         data_prep_targets
 
-# `lsff run` asks for this first, so that it validates the inputs against the new extracts
+# Only the new extracts, so that a caller can validate the inputs against them before data prep
 rule extracts:
     input:
         snapshot_step,

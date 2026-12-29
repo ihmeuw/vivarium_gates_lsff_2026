@@ -1,6 +1,7 @@
 """Tests of the reader of the data prep results."""
 
 from pathlib import Path
+from typing import get_args
 
 import numpy as np
 import pandas as pd
@@ -8,6 +9,7 @@ import pytest
 
 from lsff_utils import config_utils, paths
 from lsff_utils.data_prep import arms, outputs
+from lsff_utils.data_prep.compute import strategies
 from lsff_utils.models import data_need_loader
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -226,6 +228,13 @@ def test_load_fails_for_scenario_without_a_vehicle(write_result, place):
         data_need_loader.load(*place, dimensions=["scenario"])
     for text in ("bw_effect", "scenario", "vehicle"):
         assert text in str(error.value)
+
+
+def test_the_reader_knows_every_dimension_of_a_data_need():
+    """The dimensions that `load` can add, and the age columns, are the dimensions that a data
+    need can vary by. A new dimension must be added to both modules."""
+    addable = set(get_args(data_need_loader.Dimension))
+    assert addable | set(data_need_loader._AGE_COLUMNS) == strategies.DIMENSIONS
 
 
 def test_committed_results_load_for_every_arm(monkeypatch):
