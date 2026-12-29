@@ -96,14 +96,26 @@ def test_compute_rules_read_only_the_extracts_of_their_location(committed_plan):
         assert actual == expected, name
 
 
+def test_extracts_plans_no_compute_rule(tmp_path):
+    """After a new Nigeria DHS round, `extracts` plans `extract_dhs_nigeria` and no compute
+    rule."""
+    _copy_data_prep(tmp_path)
+    edit(tmp_path / INPUTS / "nigeria/location.yaml", "round: 2023-2024", "round: 2030")
+
+    plan = _plan_etl(tmp_path, target="extracts")
+
+    assert _get_extraction_rules(plan) == {"extract_dhs_nigeria"}
+    assert _get_compute_rules(plan) == {}
+
+
 def _copy_data_prep(target):
     """Copy the files that a dry run needs to the target directory."""
     for directory in ("0050_config", INPUTS, EXTRACTS):
         shutil.copytree(REPO_ROOT / directory, target / directory)
 
 
-def _plan_etl(directory):
-    """The inputs of each rule that a dry run of `etl` in a directory plans, by rule name."""
+def _plan_etl(directory, target="etl"):
+    """The inputs of each rule that a dry run of a target in a directory plans, by rule name."""
     options = ["-n", "-F", "-c1", "-s", str(REPO_ROOT / "Snakefile"), "-d", str(directory)]
     config = ["--config", "write_local=true", "env_setup=true"]
     # Use the source of this checkout, and not an installed copy of another one
@@ -111,7 +123,7 @@ def _plan_etl(directory):
         path for path in (str(REPO_ROOT / "src"), os.environ.get("PYTHONPATH")) if path
     )
     result = subprocess.run(
-        [sys.executable, "-m", "snakemake", *options, *config, "--", "etl"],
+        [sys.executable, "-m", "snakemake", *options, *config, "--", target],
         cwd=directory,
         env={**os.environ, "PYTHONPATH": python_path},
         capture_output=True,

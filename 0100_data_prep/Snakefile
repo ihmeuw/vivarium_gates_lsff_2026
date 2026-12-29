@@ -143,10 +143,15 @@ rule data_needs:
     input:
         data_prep_targets
 
-rule etl:
+# Only the new extracts, so that a caller can validate the inputs against them before data prep
+rule extracts:
     input:
         snapshot_step,
         [step for steps in microdata_steps_by_location.values() for step in steps],
+
+rule etl:
+    input:
+        rules.extracts.input,
         rules.data_needs.input,
 
 # Check every data prep results file of the arms that run (lsff_utils.results_check): finite,
