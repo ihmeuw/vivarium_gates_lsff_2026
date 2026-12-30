@@ -99,7 +99,18 @@ data_needs_outputs = {
 # The Gates Foundation snapshot holds every location, so every rule reads it
 shared_extracts = list(extracts_dir.glob(layout.GATES_FOUNDATION_EXTRACT_FILE))
 
+
+def is_published(inputs_file):
+    files = zip(staged_outputs[inputs_file], data_needs_outputs[inputs_file])
+    try:
+        return all(filecmp.cmp(staged, result, shallow=False) for staged, result in files)
+    # No exists() check first: each job reads this Snakefile again, and another job can
+    # replace a result between the check and the comparison
+    except FileNotFoundError:
+        return False
+
 for data_needs_file, staged_output_files in staged_outputs.items():
+    rule_suffix = data_needs_file.removesuffix(".yaml").replace("/", "_")
     # The other extracts are in extracts/<location>/. global.yaml has no location, so its
     # rule has only the snapshot
     location_extracts = []
@@ -110,7 +121,7 @@ for data_needs_file, staged_output_files in staged_outputs.items():
         location_steps = microdata_steps_by_location.get(data_needs_location, [])
 
     rule:
-        name: "compute_" + data_needs_file.removesuffix(".yaml").replace("/", "_")
+        name: "compute_" + rule_suffix
         input:
             [f"{inputs_dir}/{data_needs_file}"]
             + sorted(str(path) for path in Path("src/lsff_utils/data_prep").glob("**/*.py"))
@@ -129,40 +140,34 @@ for data_needs_file, staged_output_files in staged_outputs.items():
                 outputs_dir=paths.DATA_PREP_STAGING_ROOT,
             )
 
-# Publish. One rule per inputs file copies its staged CSVs to the results, after the CSVs of
-# every inputs file are staged. The CSVs of the other files are `ancient()`, so a change to one
-# arm publishes only that arm. They must not be `ancient()` for a file with unpublished CSVs:
-# Snakemake skips the timestamp check of a rule downstream of a running one, even through
-# `ancient()`, so it would not publish them.
-def is_published(inputs_file):
-    files = zip(staged_outputs[inputs_file], data_needs_outputs[inputs_file])
-    try:
-        return all(filecmp.cmp(staged, result, shallow=False) for staged, result in files)
-    # Not checked first, because a job reads this file again while others replace results
-    except FileNotFoundError:
-        return False
-
-for data_needs_file, data_needs_output_files in data_needs_outputs.items():
-    # Skipping data prep uses the results that exist as they are
-    if frozen and all(Path(result).exists() for result in data_needs_output_files):
-        continue
+    # Publish: copy the staged CSVs of this file to the results, after the CSVs of every inputs
+    # file are staged. The CSVs of the other files are `ancient()`, so a change to them does not
+    # publish this file. If this file has unpublished CSVs, they are normal inputs, because
+    # Snakemake can otherwise leave this file out when another compute rule runs.
+    data_needs_output_files = data_needs_outputs[data_needs_file]
     other_staged_files = [
         staged
         for other_file, staged_files in staged_outputs.items()
-        if other_file != data_needs_file and not frozen
+        if other_file != data_needs_file
         for staged in staged_files
     ]
 
-    rule:
-        name: "publish_" + data_needs_file.removesuffix(".yaml").replace("/", "_")
-        input:
-            staged=staged_outputs[data_needs_file],
-            others=snakemake_utils.freeze(other_staged_files, is_published(data_needs_file)),
-        output:
-            data_needs_output_files
-        run:
-            for staged, result in zip(input.staged, output):
-                shutil.copyfile(staged, result)
+    # Skipping data prep uses the results that exist, and does not wait for the other files
+    if not (frozen and all(Path(result).exists() for result in data_needs_output_files)):
+        rule:
+            name: "publish_" + rule_suffix
+            input:
+                staged=staged_output_files,
+                others=(
+                    []
+                    if frozen
+                    else snakemake_utils.freeze(other_staged_files, is_published(data_needs_file))
+                ),
+            output:
+                data_needs_output_files
+            run:
+                for staged, result in zip(input.staged, output):
+                    shutil.copyfile(staged, result)
 
 # Data prep's end products for every arm it builds: those whose run_through
 # (0050_config/location_fortificant_vehicles.csv) is data_prep or results. The root
