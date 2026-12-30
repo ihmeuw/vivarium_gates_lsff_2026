@@ -58,12 +58,8 @@ def test_first_run_gives_the_committed_results(built):
     assert results == committed
 
 
-@pytest.mark.parametrize(
-    "failure, options",
-    [("validation", []), ("compute", ["-k"])],
-    ids=["validation", "compute_keep_going"],
-)
-def test_failed_file_changes_no_result(repository, failure, options):
+@pytest.mark.parametrize("failure", ["validation", "compute"])
+def test_failed_file_changes_no_result(repository, failure):
     """If one inputs file fails, no result is changed, deleted or written again, and the next
     run without the problem publishes the edits of both files."""
     before = _read_results(repository)
@@ -73,10 +69,12 @@ def test_failed_file_changes_no_result(repository, failure, options):
     else:
         _set_fortifiability(repository, "wheat", 0.95, strategy="fails")
 
-    returncode, printed = _run(repository, *options, "etl")
+    # `-k` makes sure that rice is computed, whichever file comes first
+    returncode, printed = _run(repository, "-k", "etl")
 
     assert returncode != 0
-    assert "compute_nigeria_wheat" in printed
+    assert "Error in rule compute_nigeria_wheat" in printed
+    assert _get_fortifiability(repository, "rice", folder="build/results") == 0.5
     assert _read_results(repository) == before
 
     _set_fortifiability(repository, "wheat", 0.95)
@@ -195,9 +193,9 @@ def _read_results(repository):
     }
 
 
-def _get_fortifiability(repository, vehicle):
-    """The published fortifiability of a Nigeria arm."""
-    path = repository / f"0100_data_prep/results/fortifiability/nigeria/{vehicle}.csv"
+def _get_fortifiability(repository, vehicle, folder="results"):
+    """The fortifiability of a Nigeria arm in the results or in another folder of data prep."""
+    path = repository / f"0100_data_prep/{folder}/fortifiability/nigeria/{vehicle}.csv"
     return float(path.read_text().splitlines()[1])
 
 
