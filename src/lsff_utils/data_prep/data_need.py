@@ -1,19 +1,15 @@
 """A data need: a value that the downstream models need.
 
-A `DataNeed` holds its table and writes it to a CSV. Some data needs come from the YAML
-inputs, as an `inputs.input_data_need.InputDataNeed`. The others, such as effective coverage,
-are calculated from the data needs of an arm.
+A `DataNeed` holds its table. Some data needs come from the YAML inputs, as an
+`inputs.input_data_need.InputDataNeed`. The others, such as effective coverage, are
+calculated from the data needs of an arm.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep import layout
-
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pandas as pd
 
 
@@ -51,16 +47,6 @@ class DataNeed:
         if self._table is None:
             raise RuntimeError(f"data need '{self.name}' in {self.path} is not computed yet")
         return self._table
-
-    def to_csv(self, outputs_dir: Path) -> None:
-        """Write the table to the data need's own path in the outputs directory.
-
-        `layout.get_output_file` gives the path. Missing directories are made.
-        """
-        table = self.table
-        path = outputs_dir / layout.get_output_file(self.name, self.path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        table.to_csv(path, index=False)
 
 
 def check_no_dot(name: str, owner: str) -> None:

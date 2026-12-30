@@ -15,7 +15,6 @@ from lsff_utils import config_utils
 from lsff_utils.data_prep import arms, compute, outputs
 from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.compute.strategies import ComputeStrategyError, StrategyRegistry
-from lsff_utils.data_prep.data_need import DataNeed
 from lsff_utils.data_prep.inputs import (
     DataNeedGroupKind,
     DataNeedKind,
@@ -292,24 +291,11 @@ def test_coverage_error_names_the_inputs_file(small_inputs_dir):
     assert "iron_intervention_effective_coverage" in str(error.value)
 
 
-def test_data_need_writes_its_table_to_its_own_path(tmp_path):
-    """`to_csv` makes the directories, and the CSV reads back as the table."""
-    table = make_quintile_table([0.5, 0.6, 0.7, 0.8, 0.9])
-    DataNeed("consumption.share", ARM_FILE, table).to_csv(tmp_path / "results")
-    assert list_files(tmp_path / "results") == {"consumption/share/nigeria/wheat.csv"}
-    path = tmp_path / "results/consumption/share/nigeria/wheat.csv"
-    written = pd.read_csv(path, dtype={"wealth_quintile": str})
-    pd.testing.assert_frame_equal(written, table)
-
-
-def test_data_need_that_is_not_computed_has_no_table(tmp_path):
-    """Reading or writing the table before `compute` raises an error that names the data need."""
+def test_data_need_that_is_not_computed_has_no_table():
+    """Reading the table before `compute` raises an error that names the data need."""
     need = make_data_need(value=make_number(0.9))
     with pytest.raises(RuntimeError, match="'fortifiability' in nigeria/wheat.yaml is not"):
         need.table
-    with pytest.raises(RuntimeError, match="not computed yet"):
-        need.to_csv(tmp_path / "results")
-    assert list_files(tmp_path / "results") == set()
 
 
 def test_nothing_is_written_if_an_output_fails(small_inputs_dir, tmp_path):

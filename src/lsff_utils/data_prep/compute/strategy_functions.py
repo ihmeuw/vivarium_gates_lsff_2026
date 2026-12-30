@@ -9,7 +9,7 @@ the same dimensions. By default it is called once per entry, with floats. With
 ``whole_mapping=True`` it is called once, with a Series for each parameter.
 
 The result is written to a CSV with one column per dimension and one ``value`` column
-(``DataNeed.to_csv``), so a strategy must return something that fits in that table:
+(``compute_data_needs``), so a strategy must return something that fits in that table:
 
 - By default, one finite number for the entry.
 - With ``whole_mapping=True``, one Series of finite numbers. Its index levels have the names

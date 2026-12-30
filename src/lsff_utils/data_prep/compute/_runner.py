@@ -44,6 +44,7 @@ def compute_data_needs(
         The directory of the outputs. `layout.get_output_file` gives the paths in it.
     output_files
         The files to write, one for each data need. Each path includes `outputs_dir`.
+        Missing directories are made.
         `outputs.get_required_output_files` lists them, relative to `outputs_dir`.
 
     Raises
@@ -66,16 +67,17 @@ def compute_data_needs(
     if Scope.from_path(inputs_file) == Scope.ARM:
         arm = next(arm for arm in arms.get_configured_arms() if arm.file == inputs_file)
         coverage_needs = coverage.calculate_coverage_needs(needs, arm)
-    need_by_path = {
-        outputs_dir / layout.get_output_file(need.name, need.path): need
+    table_by_path = {
+        outputs_dir / layout.get_output_file(need.name, need.path): need.table
         for need in [*needs.values(), *coverage_needs]
     }
     paths_to_write = [Path(output_file) for output_file in output_files]
-    not_computed = [str(path) for path in paths_to_write if path not in need_by_path]
+    not_computed = [str(path) for path in paths_to_write if path not in table_by_path]
     if not_computed:
         raise ValueError(
             f"{inputs_file}: no data need gives these output files: {', '.join(not_computed)}"
         )
     # Write only when every data need is computed
     for path in paths_to_write:
-        need_by_path[path].to_csv(outputs_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        table_by_path[path].to_csv(path, index=False)
