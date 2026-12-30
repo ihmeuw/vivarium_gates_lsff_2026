@@ -60,6 +60,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 #: The CSVs that data prep writes. They are committed. See lsff_utils.models.data_need_loader.
 DATA_PREP_RESULTS_ROOT = REPO_ROOT / "0100_data_prep" / "results"
 
+#: The CSVs that data prep computed but may not have published yet. They are not committed.
+DATA_PREP_STAGING_ROOT = REPO_ROOT / "0100_data_prep" / "build" / "results"
+
 MATERNAL_PKG_ROOT = REPO_ROOT / "0200_pregnancy_sim"
 CHILD_PKG_ROOT = REPO_ROOT / "0300_child_sim"
 

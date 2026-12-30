@@ -176,8 +176,11 @@ file of the arms that run (finite, non-negative values, shares in [0, 1], all fi
 wealth quintiles) and stops the run if one fails.
 
 Data prep reads the YAML files in ``0100_data_prep/inputs`` (one for each location and
-one for each arm) and writes one CSV per data need to ``0100_data_prep/results``. The
-simulations and the notebooks read those CSVs through
+one for each arm) and writes one CSV per data need to ``0100_data_prep/results``. It
+computes them in ``0100_data_prep/build/results`` first, and copies them to
+``0100_data_prep/results`` only when every YAML file succeeds. If one fails, no result
+changes. A single rule such as ``compute_nigeria_wheat`` writes only to the build folder.
+The simulations and the notebooks read the CSVs in ``0100_data_prep/results`` through
 ``lsff_utils.models.data_need_loader``. If you change the scenarios in ``config.yaml``,
 the arms in ``location_fortificant_vehicles.csv`` or a YAML file, run without
 ``skip_data_prep=true`` and commit the CSVs that change. A test fails if the committed
