@@ -2,25 +2,34 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from lsff_utils.data_prep import arms
+from lsff_utils.data_prep import arms, layout
 from lsff_utils.data_prep.compute import coverage
 from lsff_utils.data_prep.layout import Scope
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Iterable
 
     from lsff_utils.data_prep.data_need import DataNeed
 
 
 def compute_data_needs(
-    inputs_dir: Path, inputs_file: str, extracts_dir: Path, outputs_dir: Path
+    inputs_dir: Path,
+    inputs_file: str,
+    extracts_dir: Path,
+    outputs_dir: Path,
+    output_files: Iterable[str | Path],
 ) -> None:
-    """Compute every data need of one inputs file, and write each one to its own CSV.
+    """Compute the data needs of one inputs file, and write the given output files.
 
     An arm file also gives the data needs that `coverage.calculate_coverage_needs` calculates. No other
     inputs file is read. Nothing is written if a data need cannot be computed.
+
+    A data need whose path is not in `output_files` is computed but not written. A shared
+    file can have one, such as the hemoglobin effect of a vehicle that only inactive arms
+    use.
 
     Parameters
     ----------
@@ -33,13 +42,17 @@ def compute_data_needs(
         The directory of the extracts that lookup sources read.
     outputs_dir
         The directory of the outputs. `layout.get_output_file` gives the paths in it.
+    output_files
+        The files to write, one for each data need. Each path includes `outputs_dir`.
+        `outputs.get_required_output_files` lists them, relative to `outputs_dir`.
 
     Raises
     ------
     InputError
         If loading finds a problem in the inputs file.
     ValueError
-        If the coverage of an arm cannot be calculated. The message names the inputs file.
+        If the coverage of an arm cannot be calculated, or if no data need of the inputs
+        file gives one of the output files. The message names the inputs file.
     ComputeStrategyError
         If a compute strategy fails, or gives anything but one value named `value`.
     """
@@ -53,6 +66,16 @@ def compute_data_needs(
     if Scope.from_path(inputs_file) == Scope.ARM:
         arm = next(arm for arm in arms.get_configured_arms() if arm.file == inputs_file)
         coverage_needs = coverage.calculate_coverage_needs(needs, arm)
+    need_by_path = {
+        outputs_dir / layout.get_output_file(need.name, need.path): need
+        for need in [*needs.values(), *coverage_needs]
+    }
+    paths_to_write = [Path(output_file) for output_file in output_files]
+    not_computed = [str(path) for path in paths_to_write if path not in need_by_path]
+    if not_computed:
+        raise ValueError(
+            f"{inputs_file}: no data need gives these output files: {', '.join(not_computed)}"
+        )
     # Write only when every data need is computed
-    for data_need in [*needs.values(), *coverage_needs]:
-        data_need.to_csv(outputs_dir)
+    for path in paths_to_write:
+        need_by_path[path].to_csv(outputs_dir)

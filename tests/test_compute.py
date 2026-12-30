@@ -114,14 +114,24 @@ def small_inputs_dir(tmp_path, monkeypatch):
     return inputs_dir
 
 
-def compute_file(inputs_dir, inputs_file=ARM_FILE):
+def compute_file(inputs_dir, inputs_file=ARM_FILE, output_files=None):
     """Compute an inputs file, and return the table of each CSV written, by its path.
 
-    The extracts and the outputs are next to the inputs directory.
+    The extracts and the outputs are next to the inputs directory. `output_files` are the
+    files to write, relative to the outputs directory. If it is None, they are the ones that
+    the configured arms require.
     """
     outputs_dir = inputs_dir.parent / "results"
+    if output_files is None:
+        required = outputs.get_required_output_files(arms.get_configured_arms())
+        output_files = required[inputs_file]
     compute.compute_data_needs(
-        inputs_dir, inputs_file, inputs_dir.parent / "extracts", outputs_dir
+        inputs_dir,
+        inputs_file,
+        inputs_dir.parent / "extracts",
+        outputs_dir,
+        # Snakemake gives the paths as strings
+        [str(outputs_dir / output_file) for output_file in output_files],
     )
     return {
         path: pd.read_csv(outputs_dir / path, dtype={"wealth_quintile": str})
@@ -310,10 +320,31 @@ def test_nothing_is_written_if_an_output_fails(small_inputs_dir, tmp_path):
     assert list_files(tmp_path / "results") == set()
 
 
-def test_computed_outputs_include_every_required_output(small_inputs_dir):
-    """The CSVs written for an arm file include all of `get_required_output_files` for that file."""
-    required = outputs.get_required_output_files([ARM, INACTIVE_ARM])[ARM_FILE]
-    assert set(required) <= set(compute_file(small_inputs_dir))
+def test_output_file_that_no_data_need_gives_raises(small_inputs_dir, tmp_path):
+    """The error names the inputs file and each output file that was not computed, and no file
+    is written."""
+    output_files = [
+        "fortifiability/nigeria/wheat.csv",
+        "consumption/mean/nigeria/wheat.csv",
+        "consumption/sd/nigeria/wheat.csv",
+    ]
+    with pytest.raises(ValueError, match=re.escape(ARM_FILE)) as error:
+        compute_file(small_inputs_dir, output_files=output_files)
+    assert "fortifiability" not in str(error.value)
+    assert output_files[1] in str(error.value)
+    assert output_files[2] in str(error.value)
+    assert list_files(tmp_path / "results") == set()
+
+
+def test_data_need_of_an_inactive_arm_is_not_written(small_inputs_dir):
+    """`global.yaml` can keep the data need of a vehicle that only an inactive arm uses. Its
+    CSV is not written."""
+    contents = {
+        "wheat_hb_effect": make_need(2.08, units="g/L"),
+        "rice_hb_effect": make_need(1.5, units="g/L"),
+    }
+    (small_inputs_dir / "global.yaml").write_text(yaml.safe_dump(contents))
+    assert set(compute_file(small_inputs_dir, "global.yaml")) == {"wheat_hb_effect.csv"}
 
 
 def _dry_run(force_option, targets):

@@ -46,9 +46,8 @@ def load_inputs(
     InputError
         If a stage finds a problem in the file.
     """
-    active_arms = [arm for arm in arms.get_configured_arms() if arm.is_active()]
     contents = reader.read_file(inputs_dir, inputs_file)
-    needs = parser.parse_file(inputs_file, contents, active_arms)
+    needs = parser.parse_file(inputs_file, contents, arms.get_configured_arms())
     resolve.resolve_data_needs(needs.values(), inputs_dir, extracts_dir)
     return needs
 

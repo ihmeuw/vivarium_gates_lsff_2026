@@ -28,7 +28,7 @@ class _AllowedDataNeed:
     kind: DataNeedKind
     """The kind that gives the name, such as `{fortificant}_baseline_any_coverage`."""
     requiring_arms: list[Arm] = dataclasses.field(default_factory=list)
-    """The arms that require this data need in the file. Empty if none does."""
+    """The active arms that require this data need in the file. Empty if none does."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -46,7 +46,7 @@ class _AllowedContents:
 
 
 def parse_file(
-    display_path: str, contents: Any, active_arms: Sequence[Arm]
+    display_path: str, contents: Any, arms: Sequence[Arm]
 ) -> dict[str, InputDataNeed]:
     """Check one inputs file and build an InputDataNeed for each data need written in it.
 
@@ -61,9 +61,9 @@ def parse_file(
     contents
         The file's loaded contents, from `reader.read_file`: its top-level mapping, or None
         when the file is empty or missing.
-    active_arms
-        The active arms. They decide which data need names the file may hold and which
-        ones it must hold.
+    arms
+        Every arm of the arm list. They decide which data need names the file may hold. The
+        active arms decide which ones it must hold.
 
     Returns
     -------
@@ -77,16 +77,14 @@ def parse_file(
     InputError
         With every problem found: unknown or misplaced data needs and groups, bad
         fields, unknown compute strategies, problems in the sources, parameters whose
-        names, references or units do not fit, data needs that an arm requires but its
-        file lacks, and a `microdata` section in a file that is not a location file.
+        names, references or units do not fit, data needs that an active arm requires but
+        its file lacks, and a `microdata` section in a file that is not a location file.
     ValueError
         If the data need kinds do not fit together, as `input_data_need.check_kinds`
         describes.
     """
     registry = StrategyRegistry()
-    allowed_contents_by_path = _build_allowed_contents(
-        input_data_need.DATA_NEED_KINDS, active_arms
-    )
+    allowed_contents_by_path = _build_allowed_contents(input_data_need.DATA_NEED_KINDS, arms)
     # The microdata section is not a data need, so no kind gives its name
     scope_for_name: dict[str, Scope] = {fields.MICRODATA_KEY: Scope.LOCATION}
     for path, allowed_contents in allowed_contents_by_path.items():
@@ -127,7 +125,8 @@ def _build_allowed_contents(
     location file, so those files get the names of every arm.
 
     A file may hold a data need that no arm requires. Each allowed data need records the
-    arms that do require it, from `DataNeedKind.required`.
+    active arms that do require it, from `DataNeedKind.required`. An inactive arm requires
+    nothing, but its names are allowed, so the shared files can keep its data needs.
 
     Parameters
     ----------
@@ -164,7 +163,7 @@ def _build_allowed_contents(
                 # Arms can share a file, so another arm may have added the name
                 if short_name not in allowed_data_needs:
                     allowed_data_needs[short_name] = _AllowedDataNeed(need_kind)
-                if need_kind.required(arm):
+                if arm.is_active() and need_kind.required(arm):
                     allowed_data_needs[short_name].requiring_arms.append(arm)
     return allowed_contents_by_path
 
@@ -196,7 +195,7 @@ def _parse_contents(
         not one of them is reported as unknown or misplaced. A data need here that an
         arm requires and that the file lacks is reported as missing.
     scope_for_name
-        The scope of each top-level key that any file of the active arms may hold. A key
+        The scope of each top-level key that any file of the arms may hold. A key
         of the file whose name has another scope is reported with the file it belongs in.
     registry
         Every compute strategy. A data need must name one of them.
