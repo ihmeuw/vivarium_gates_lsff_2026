@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from loguru import logger
+
 from lsff_utils.data_prep import arms, layout
 from lsff_utils.data_prep.compute import coverage
 from lsff_utils.data_prep.layout import Scope
@@ -27,9 +29,9 @@ def compute_data_needs(
     An arm file also gives the data needs that `coverage.calculate_coverage_needs` calculates. No other
     inputs file is read. Nothing is written if a data need cannot be computed.
 
-    A data need whose path is not in `output_files` is computed but not written. A shared
-    file can have one, such as the hemoglobin effect of a vehicle that only inactive arms
-    use.
+    A data need whose path is not in `output_files` is computed but not written, and a log
+    message names its path. A shared file can have one, such as the hemoglobin effect of a
+    vehicle that only inactive arms use.
 
     Parameters
     ----------
@@ -76,6 +78,12 @@ def compute_data_needs(
     if not_computed:
         raise ValueError(
             f"{inputs_file}: no data need gives these output files: {', '.join(not_computed)}"
+        )
+    not_written = [str(path) for path in table_by_path if path not in paths_to_write]
+    if not_written:
+        logger.info(
+            f"{inputs_file}: not written, because no active arm requires them: "
+            f"{', '.join(not_written)}"
         )
     # Write only when every data need is computed
     for path in paths_to_write:

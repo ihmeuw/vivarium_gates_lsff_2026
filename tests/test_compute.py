@@ -10,6 +10,7 @@ from unittest import mock
 import pandas as pd
 import pytest
 import yaml
+from loguru import logger
 
 from lsff_utils import config_utils
 from lsff_utils.data_prep import arms, compute, outputs
@@ -324,13 +325,34 @@ def test_output_file_that_no_data_need_gives_raises(small_inputs_dir, tmp_path):
 
 def test_data_need_of_an_inactive_arm_is_not_written(small_inputs_dir):
     """`global.yaml` can keep the data need of a vehicle that only an inactive arm uses. Its
-    CSV is not written."""
+    CSV is not written, and a log message names the file and the CSV."""
     contents = {
         "wheat_hb_effect": make_need(2.08, units="g/L"),
         "rice_hb_effect": make_need(1.5, units="g/L"),
     }
     (small_inputs_dir / "global.yaml").write_text(yaml.safe_dump(contents))
-    assert set(compute_file(small_inputs_dir, "global.yaml")) == {"wheat_hb_effect.csv"}
+    messages = []
+    handler = logger.add(messages.append, format="{level} {message}")
+    try:
+        tables = compute_file(small_inputs_dir, "global.yaml")
+    finally:
+        logger.remove(handler)
+    assert set(tables) == {"wheat_hb_effect.csv"}
+    (message,) = messages
+    assert message.startswith("INFO global.yaml: not written")
+    assert "rice_hb_effect.csv" in message
+    assert "wheat_hb_effect.csv" not in message
+
+
+def test_no_message_if_every_data_need_is_written(small_inputs_dir):
+    """Nothing is logged for a file whose data needs are all written."""
+    messages = []
+    handler = logger.add(messages.append)
+    try:
+        compute_file(small_inputs_dir)
+    finally:
+        logger.remove(handler)
+    assert messages == []
 
 
 def _dry_run(force_option, targets):
