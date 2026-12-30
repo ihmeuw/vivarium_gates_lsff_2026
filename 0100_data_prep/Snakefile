@@ -1,3 +1,5 @@
+import filecmp
+import shutil
 from pathlib import Path
 
 from lsff_utils import paths, snakemake_utils
@@ -79,25 +81,26 @@ for microdata_location, microdata_survey, microdata_settings in microdata_to_ext
             )
 
 # Data needs. One rule per YAML inputs file computes the file's data needs and writes one CSV
-# for each, so a change to one arm's YAML runs only that arm's rule. See
+# for each to the staging folder, so a change to one arm's YAML runs only that arm's rule. See
 # `layout.get_output_file` for the paths. Unless data prep is skipped, the snapshot step and
 # the extract steps of the file's location are inputs, so the rules run after a new extract is
 # taken. The microdata extracts of the location are inputs too, and a change to the extracts
 # of another location does not run the rule. They are found by a glob and not named, because a
 # named input must exist or be the output of a rule, and no rule has an extract as its output.
+required_output_files = outputs.get_required_output_files(arms.get_configured_arms())
+staged_outputs = {
+    inputs_file: [str(paths.DATA_PREP_STAGING_ROOT / output_file) for output_file in output_files]
+    for inputs_file, output_files in required_output_files.items()
+}
 data_needs_outputs = {
-    inputs_file: [
-        str(paths.DATA_PREP_RESULTS_ROOT / output_file) for output_file in output_files
-    ]
-    for inputs_file, output_files in outputs.get_required_output_files(
-        arms.get_configured_arms()
-    ).items()
+    inputs_file: [str(paths.DATA_PREP_RESULTS_ROOT / output_file) for output_file in output_files]
+    for inputs_file, output_files in required_output_files.items()
 }
 
 # The Gates Foundation snapshot holds every location, so every rule reads it
 shared_extracts = list(extracts_dir.glob(layout.GATES_FOUNDATION_EXTRACT_FILE))
 
-for data_needs_file, data_needs_output_files in data_needs_outputs.items():
+for data_needs_file, staged_output_files in staged_outputs.items():
     # The other extracts are in extracts/<location>/. global.yaml has no location, so its
     # rule has only the snapshot
     location_extracts = []
@@ -119,7 +122,7 @@ for data_needs_file, data_needs_output_files in data_needs_outputs.items():
             ),
             [] if frozen else snapshot_step + location_steps,
         output:
-            data_needs_output_files
+            staged_output_files
         params:
             inputs_file=data_needs_file,
         run:
@@ -127,8 +130,43 @@ for data_needs_file, data_needs_output_files in data_needs_outputs.items():
                 inputs_dir=inputs_dir,
                 inputs_file=params.inputs_file,
                 extracts_dir=extracts_dir,
-                outputs_dir=paths.DATA_PREP_RESULTS_ROOT,
+                outputs_dir=paths.DATA_PREP_STAGING_ROOT,
             )
+
+# Publish. One rule per inputs file copies its staged CSVs to the results, after the CSVs of
+# every inputs file are staged. The CSVs of the other files are `ancient()`, so a change to one
+# arm publishes only that arm. They must not be `ancient()` for a file with unpublished CSVs:
+# Snakemake skips the timestamp check of a rule downstream of a running one, even through
+# `ancient()`, so it would not publish them.
+def is_published(inputs_file):
+    files = zip(staged_outputs[inputs_file], data_needs_outputs[inputs_file])
+    try:
+        return all(filecmp.cmp(staged, result, shallow=False) for staged, result in files)
+    # Not checked first, because a job reads this file again while others replace results
+    except FileNotFoundError:
+        return False
+
+for data_needs_file, data_needs_output_files in data_needs_outputs.items():
+    # Skipping data prep uses the results that exist as they are
+    if frozen and all(Path(result).exists() for result in data_needs_output_files):
+        continue
+    other_staged_files = [
+        staged
+        for other_file, staged_files in staged_outputs.items()
+        if other_file != data_needs_file and not frozen
+        for staged in staged_files
+    ]
+
+    rule:
+        name: "publish_" + data_needs_file.removesuffix(".yaml").replace("/", "_")
+        input:
+            staged=staged_outputs[data_needs_file],
+            others=snakemake_utils.freeze(other_staged_files, is_published(data_needs_file)),
+        output:
+            data_needs_output_files
+        run:
+            for staged, result in zip(input.staged, output):
+                shutil.copyfile(staged, result)
 
 # Data prep's end products for every arm it builds: those whose run_through
 # (0050_config/location_fortificant_vehicles.csv) is data_prep or results. The root
