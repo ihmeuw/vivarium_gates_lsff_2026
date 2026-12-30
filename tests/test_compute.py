@@ -333,11 +333,11 @@ def _dry_run(force_option, targets):
 
 
 def test_snakemake_runs_only_the_rule_of_the_arm():
-    """A Snakemake dry run for one output of Nigeria wheat plans `compute_nigeria_wheat` and no other compute rule. Skipped if Snakemake is not installed."""
+    """A Snakemake dry run for one staged output of Nigeria wheat plans `compute_nigeria_wheat` and no other compute rule. Skipped if Snakemake is not installed."""
     pytest.importorskip("snakemake")
-    output_file = str(REPOSITORY / "0100_data_prep/results/fortifiability/nigeria/wheat.csv")
+    staged = REPOSITORY / "0100_data_prep/build/results/fortifiability/nigeria/wheat.csv"
     # Forced, because Snakemake plans nothing for an output that is up to date
-    result = _dry_run("-f", targets=[output_file])
+    result = _dry_run("-f", targets=[str(staged)])
     printed = result.stdout + result.stderr
     assert result.returncode == 0, printed
     rules = set(re.findall(r"\bcompute_\w+", printed))
