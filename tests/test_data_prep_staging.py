@@ -136,14 +136,20 @@ def test_skip_data_prep_uses_the_committed_results(tmp_path):
 
 
 def test_skip_data_prep_builds_only_missing_results(tmp_path):
-    """With `skip_data_prep=true`, a missing rice result runs only the rules of rice."""
+    """With `skip_data_prep=true`, a missing rice result runs only the rules of rice, and an
+    outdated staged CSV is computed again."""
     repository = _copy_repository(tmp_path)
+    _set_fortifiability(repository, "rice", 0.5)
+    returncode, printed = _run(repository, "compute_nigeria_rice")
+    assert returncode == 0, printed
+    _set_fortifiability(repository, "rice", 0.6)
     (repository / "0100_data_prep/results/fortifiability/nigeria/rice.csv").unlink()
 
     returncode, printed = _run(repository, "etl", config=["skip_data_prep=true"])
 
     assert returncode == 0, printed
     assert _get_rules(printed) == {"compute_nigeria_rice", "publish_nigeria_rice"}
+    assert _get_fortifiability(repository, "rice") == 0.6
 
 
 def _copy_repository(target):

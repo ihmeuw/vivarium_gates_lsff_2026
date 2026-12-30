@@ -9,10 +9,9 @@ from lsff_utils.data_prep.extract.snapshot import gates_foundation_is_new, snaps
 from lsff_utils.data_prep.inputs import load_microdata_settings
 from snakemake.io import directory, touch
 
-# When a run opts out of data prep, every input here is marked `ancient()` so
-# that nothing in this stage reruns over a timestamp, and the extract steps are not
-# inputs, so a new workbook or a changed survey setting does not rerun it either.
-# Outputs that are actually missing are still built. See `snakemake_utils.freeze`.
+# When a run opts out of data prep, the results that exist have no rule, so nothing here
+# reruns over a timestamp. The extract steps are not inputs, so a new workbook or a changed
+# survey setting does not rerun it either. An inputs file with a missing result is still built.
 frozen = config["skip_data_prep"]
 
 inputs_dir = Path("0100_data_prep/inputs")
@@ -113,13 +112,10 @@ for data_needs_file, staged_output_files in staged_outputs.items():
     rule:
         name: "compute_" + data_needs_file.removesuffix(".yaml").replace("/", "_")
         input:
-            snakemake_utils.freeze(
-                [f"{inputs_dir}/{data_needs_file}"]
-                + sorted(str(path) for path in Path("src/lsff_utils/data_prep").glob("**/*.py"))
-                + sorted(str(path) for path in (inputs_dir / "data").glob("**/*.csv"))
-                + sorted(str(path) for path in shared_extracts + location_extracts),
-                frozen,
-            ),
+            [f"{inputs_dir}/{data_needs_file}"]
+            + sorted(str(path) for path in Path("src/lsff_utils/data_prep").glob("**/*.py"))
+            + sorted(str(path) for path in (inputs_dir / "data").glob("**/*.csv"))
+            + sorted(str(path) for path in shared_extracts + location_extracts),
             [] if frozen else snapshot_step + location_steps,
         output:
             staged_output_files
