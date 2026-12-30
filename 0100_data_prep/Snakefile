@@ -100,12 +100,14 @@ data_needs_outputs = {
 shared_extracts = list(extracts_dir.glob(layout.GATES_FOUNDATION_EXTRACT_FILE))
 
 
+# Whether the staged CSVs of an inputs file have the same content as its results
 def is_published(inputs_file):
     files = zip(staged_outputs[inputs_file], data_needs_outputs[inputs_file])
     try:
         return all(filecmp.cmp(staged, result, shallow=False) for staged, result in files)
-    # No exists() check first: each job reads this Snakefile again, and another job can
-    # replace a result between the check and the comparison
+    # A missing CSV means that the file is not published. We catch the error because an exists()
+    # check is not safe: Snakemake also runs this code at the start of each job, and a publish
+    # job that runs at the same time can delete a result between the check and the comparison.
     except FileNotFoundError:
         return False
 
@@ -140,10 +142,13 @@ for data_needs_file, staged_output_files in staged_outputs.items():
                 outputs_dir=paths.DATA_PREP_STAGING_ROOT,
             )
 
-    # Publish: copy the staged CSVs of this file to the results, after the CSVs of every inputs
-    # file are staged. The CSVs of the other files are `ancient()`, so a change to them does not
-    # publish this file. If this file has unpublished CSVs, they are normal inputs, because
-    # Snakemake can otherwise leave this file out when another compute rule runs.
+    # Publish: copy the staged CSVs of this file to the results after the CSVs of every inputs
+    # file are staged. All staged CSVs are inputs, so all compute rules run before any publish
+    # rule. The CSVs of the other files are `ancient()`, so an edit to one arm does not publish
+    # every arm and rerun the later steps of every arm. The exception is a file with staged CSVs
+    # that are not published, for example after a failed run. If its other inputs are
+    # `ancient()`, Snakemake can skip its publish rule when another compute rule runs.
+    # `freeze` marks the files as `ancient()` when its second argument is true.
     data_needs_output_files = data_needs_outputs[data_needs_file]
     other_staged_files = [
         staged
@@ -153,7 +158,7 @@ for data_needs_file, staged_output_files in staged_outputs.items():
     ]
 
     # Skipping data prep uses the results that exist, and does not wait for the other files
-    if not (frozen and all(Path(result).exists() for result in data_needs_output_files)):
+    if not frozen or not all(Path(result).exists() for result in data_needs_output_files):
         rule:
             name: "publish_" + rule_suffix
             input:
@@ -166,6 +171,8 @@ for data_needs_file, staged_output_files in staged_outputs.items():
             output:
                 data_needs_output_files
             run:
+                # Copy, not move: the other publish rules need the staged CSVs too, and without
+                # them the next edit to one arm computes and publishes every arm
                 for staged, result in zip(input.staged, output):
                     shutil.copyfile(staged, result)
 
