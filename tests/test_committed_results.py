@@ -23,14 +23,15 @@ def computed_dir(tmp_path_factory):
     """A results directory that is computed from the committed inputs."""
     outputs_dir = tmp_path_factory.mktemp("results")
     with mock.patch.object(config_utils, "CONFIG_DIR", REPO_ROOT / "0050_config"):
-        inputs_files = list(outputs.get_required_output_files(arms.get_configured_arms()))
-        assert inputs_files, "the arm list has no active arm"
-        for inputs_file in inputs_files:
+        required = outputs.get_required_output_files(arms.get_configured_arms())
+        assert required, "the arm list has no active arm"
+        for inputs_file, output_files in required.items():
             compute.compute_data_needs(
                 DATA_PREP_DIR / "inputs",
                 inputs_file,
                 DATA_PREP_DIR / "extracts",
                 outputs_dir,
+                [outputs_dir / output_file for output_file in output_files],
             )
     return outputs_dir
 

@@ -1,13 +1,14 @@
+import dataclasses
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from lsff_utils import config_utils
-from lsff_utils.data_prep import arms, compute, outputs
+from lsff_utils.data_prep import arms, compute, layout, outputs
 from lsff_utils.data_prep.arms import Arm
 from lsff_utils.data_prep.compute.strategies import UNITS
-from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, parser
+from lsff_utils.data_prep.inputs import DATA_NEED_KINDS, InputError, load_inputs, parser
 from lsff_utils.data_prep.inputs.errors import ProblemCollector
 from lsff_utils.data_prep.inputs.source import Source
 from lsff_utils.data_prep.layout import Scope
@@ -423,8 +424,50 @@ def test_committed_inputs_give_every_required_output(real_arms, tmp_path):
         arm.get_file(scope) for arm in real_arms if arm.is_active() for scope in Scope
     }
     for inputs_file, output_files in required.items():
+        paths = [tmp_path / output_file for output_file in output_files]
         compute.compute_data_needs(
-            data_prep / "inputs", inputs_file, data_prep / "extracts", tmp_path
+            data_prep / "inputs", inputs_file, data_prep / "extracts", tmp_path, paths
         )
-        missing = [path for path in output_files if not (tmp_path / path).is_file()]
+        missing = [path for path in paths if not path.is_file()]
         assert not missing, inputs_file
+
+
+def test_shared_inputs_need_no_edit_when_an_arm_is_inactive(real_arms, monkeypatch):
+    """With any one arm of the real arm list set to `none`, the committed shared files still
+    load, and they give every output that the other active arms require."""
+    data_prep = REPO_ROOT / "0100_data_prep"
+    for inactive_arm in filter(Arm.is_active, real_arms):
+        configured_arms = [
+            dataclasses.replace(arm, run_through="none") if arm == inactive_arm else arm
+            for arm in real_arms
+        ]
+        monkeypatch.setattr(arms, "get_configured_arms", lambda: configured_arms)
+        required = outputs.get_required_output_files(configured_arms)
+        assert inactive_arm.file not in required
+        for inputs_file, output_files in required.items():
+            # The file of an arm does not depend on the other arms
+            if Scope.from_path(inputs_file) == Scope.ARM:
+                continue
+            needs = load_inputs(data_prep / "inputs", inputs_file, data_prep / "extracts")
+            given = {layout.get_output_file(name, inputs_file) for name in needs}
+            assert set(output_files) <= given, (inactive_arm, inputs_file)
+
+
+def test_data_need_of_an_inactive_arm_is_allowed_but_not_required(inputs_dir):
+    """`global.yaml` can keep the data need of a vehicle that only an inactive arm uses, and
+    can leave it out. A name that no arm gives is still an error."""
+    inactive_rice = Arm("nigeria", "rice", ("iron",), ("intervention",), run_through="none")
+    path = inputs_dir / "global.yaml"
+    assert set(load(inputs_dir, "global.yaml", (NIGERIA_WHEAT, inactive_rice))) == {
+        "wheat_hb_effect"
+    }
+    text = path.read_text()
+    assert text.count("wheat_hb_effect:") == 1
+    rice_need = text[text.index("wheat_hb_effect:") :].replace("wheat_hb", "rice_hb")
+    path.write_text(f"{text}\n{rice_need}")
+    assert set(load(inputs_dir, "global.yaml", (NIGERIA_WHEAT, inactive_rice))) == {
+        "wheat_hb_effect",
+        "rice_hb_effect",
+    }
+    with pytest.raises(InputError, match="unknown data need 'rice_hb_effect'"):
+        load(inputs_dir, "global.yaml", (NIGERIA_WHEAT,))

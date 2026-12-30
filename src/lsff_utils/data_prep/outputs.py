@@ -20,8 +20,8 @@ def get_required_output_files(arms: Sequence[Arm]) -> dict[str, list[str]]:
 
     They are the data needs that an active arm requires and, for an arm file, the ones that
     `coverage.get_coverage_names` lists. They come from the data need kinds and the
-    arms, so no inputs file is read. A data need that no arm requires is not listed, though
-    it is written if an inputs file gives it.
+    arms, so no inputs file is read. A data need that no active arm requires is not
+    listed, and `compute.compute_data_needs` does not write it.
 
     Returns
     -------
